@@ -206,7 +206,6 @@ function issueToken(userId?: string) {
     const issued = issueEmailConfirmToken({
       userId: userId || USER_ID,
       email: NEW_EMAIL,
-      now: new Date("2026-11-19T12:00:00.000Z"),
     });
     assert.ok(issued);
     return issued!.token;
