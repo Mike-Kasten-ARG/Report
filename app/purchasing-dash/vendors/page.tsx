@@ -48,14 +48,17 @@ export default function PurchasingVendorsPage() {
     [query.branch, query.month, query.warehouse, query.year, router]
   );
 
-  useEffect(() => {
+  const retry = useCallback(() => {
     setLoading(true);
     setError(null);
     fetch("/api/purchasing/vendors" + query.suffix)
       .then((r) => r.json())
       .then((d) => {
         if (d?.error) setError(d.error);
-        else setData(d);
+        else {
+          setData(d);
+          setError(null);
+        }
         setLoading(false);
       })
       .catch((err) => {
@@ -64,17 +67,21 @@ export default function PurchasingVendorsPage() {
       });
   }, [query.suffix]);
 
-  if (loading && !data) {
-    return <DashPageSkeleton title="Vendors" kpis={4} tables={1} />;
-  }
+  useEffect(() => {
+    retry();
+  }, [retry]);
 
-  if (error) {
+  if (error && !data) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Vendors</h1>
-        <UiError error={error} />
+        <UiError title="" error={error} onRetry={retry} />
       </div>
     );
+  }
+
+  if (loading && !data) {
+    return <DashPageSkeleton title="Vendors" kpis={4} tables={1} />;
   }
 
   const catalogs = data?.catalogs || {};

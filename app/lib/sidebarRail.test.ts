@@ -1,15 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   SIDEBAR_FILTERS_OPEN_KEY,
   countActiveSidebarFilters,
   hrefWithSidebarFilters,
   homeNavMatches,
+  isPurchasingDashPath,
   matchingNavSubtabs,
   navSectionMatches,
   navSubtabActive,
   sidebarFilterChips,
   sidebarFilterSummary,
+  sidebarYearIdleChip,
   stripSidebarFilterParams,
 } from "./sidebarRail";
 
@@ -101,6 +104,55 @@ test("sidebarFilterChips always expose year, salesperson, branch, and tenant", f
     }),
     false
   );
+});
+
+test("purchasing-dash idle year chip is MTD, matching the vendor rollup", function () {
+  assert.equal(isPurchasingDashPath("/purchasing-dash/vendors"), true);
+  assert.equal(isPurchasingDashPath("/purchasing-dash"), true);
+  assert.equal(isPurchasingDashPath("/inventory-dash/overview"), false);
+  assert.deepEqual(sidebarYearIdleChip("/purchasing-dash/vendors"), {
+    value: "MTD",
+    compact: "MTD",
+    option: "MTD",
+  });
+  assert.deepEqual(sidebarYearIdleChip("/invoice-dash/overview"), {
+    value: "Last 3 years",
+    compact: "3yr",
+    option: "Last 3 years",
+  });
+  const chips = sidebarFilterChips({
+    tenantLabel: "Y&B",
+    year: "all",
+    month: "all",
+    salesman: "all",
+    branch: "all",
+    productLines: [],
+    priceGroups: [],
+    pathname: "/purchasing-dash/vendors",
+  });
+  const year = chips.find(function (chip) {
+    return chip.id === "year";
+  });
+  assert.equal(year && year.value, "MTD");
+  assert.equal(year && year.compact, "MTD");
+  assert.equal(year && year.active, false);
+  assert.match(sidebarFilterSummary({ ...empty, pathname: "/purchasing-dash/vendors" }), /MTD/);
+  assert.doesNotMatch(sidebarFilterSummary({ ...empty, pathname: "/purchasing-dash/vendors" }), /3yr|Last 3 years/);
+  const yearSet = sidebarFilterChips({
+    ...empty,
+    year: "2024",
+    pathname: "/purchasing-dash/vendors",
+  });
+  assert.equal(
+    yearSet.find(function (chip) {
+      return chip.id === "year";
+    })?.value,
+    "2024"
+  );
+  const filters = readFileSync("app/components/SidebarFilters.tsx", "utf8");
+  assert.match(filters, /sidebarYearIdleChip\(pathname\)/);
+  assert.match(filters, /\{yearIdle\.option\}/);
+  assert.doesNotMatch(filters, /<option value="all">Last 3 years<\/option>/);
 });
 
 test("tenant label is not an active overlay filter", function () {
