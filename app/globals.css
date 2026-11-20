@@ -909,6 +909,10 @@ html[data-theme="light"] [fill="#C2185B47"] {
 html[data-theme="light"] [stroke="#2d2240"] {
   stroke: var(--chart-grid-hex) !important;
 }
+html[data-theme="light"] [stroke="#c2185b"],
+html[data-theme="light"] [stroke="#C2185B"] {
+  stroke: var(--m-accent-hex) !important;
+}
 html[data-theme="light"] .ar-paid-on-time-chart [stroke="#3b82f6"],
 html[data-theme="light"] .ar-paid-on-time-chart [stroke="#3B82F6"] {
   stroke: var(--ar-paid-disc-stroke) !important;

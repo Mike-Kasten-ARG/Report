@@ -1,7 +1,8 @@
 /**
  * Issue #641 item 1 — probe the 14-day CURRENT_DATE window.
- * Remaining UTC-day sites (AP Open, open orders, inventory, ops, predictive)
- * stay with #626 item 3; this file only locks purchasing's 14-day receipts.
+ * #642 already moved leftover UTC-day sites (AP Open, open orders, ops,
+ * predictive) off CURRENT_DATE. This file locks purchasing's 14-day receipts
+ * and that those sites stay off CURRENT_DATE.
  *
  * Clocks (EST, UTC-5 after 2026 DST end):
  *   7:30 PM ET Nov 10 = 2026-11-11 00:30:00+00  (NY 2026-11-10, UTC 2026-11-11)
@@ -85,7 +86,7 @@ test("#641 14-day recent receipts use NY today, not CURRENT_DATE; inventory is 8
     "app/lib/predictive/sales.ts",
   ];
   for (let i = 0; i < leftover626.length; i++) {
-    assert.equal(repoSrc(leftover626[i]).indexOf("CURRENT_DATE"), -1, leftover626[i] + " still #626");
+    assert.equal(repoSrc(leftover626[i]).indexOf("CURRENT_DATE"), -1, leftover626[i] + " still CURRENT_DATE");
   }
 });
 

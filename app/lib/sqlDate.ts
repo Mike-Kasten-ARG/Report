@@ -25,8 +25,9 @@ function sqlYyToYear(yyExpr: string) {
 }
 
 /**
- * Calendar-valid Y-M-D (leap-year aware). `y`/`m`/`d` are SQL text or int exprs.
- * Used so 2024-02-30 never reaches `::timestamp` / `to_date`.
+ * Calendar-valid Y-M-D (leap-year aware, year >= 1). `y`/`m`/`d` are SQL text
+ * or int exprs. Used so 2024-02-30 / 0000-01-01 never reach `::timestamp` /
+ * `to_date`.
  */
 export function sqlYmdIsValid(yExpr: string, mExpr: string, dExpr: string) {
   const y = "((" + yExpr + ")::int)";
@@ -40,7 +41,7 @@ export function sqlYmdIsValid(yExpr: string, mExpr: string, dExpr: string) {
     leap +
     " THEN 29 ELSE 28 END" +
     " WHEN 3 THEN 31 WHEN 4 THEN 30 WHEN 5 THEN 31 WHEN 6 THEN 30 WHEN 7 THEN 31 WHEN 8 THEN 31 WHEN 9 THEN 30 WHEN 10 THEN 31 WHEN 11 THEN 30 WHEN 12 THEN 31 ELSE 0 END";
-  return "(" + m + " BETWEEN 1 AND 12 AND " + d + " BETWEEN 1 AND (" + dim + "))";
+  return "(" + y + " >= 1 AND " + m + " BETWEEN 1 AND 12 AND " + d + " BETWEEN 1 AND (" + dim + "))";
 }
 
 export function sqlDate(expr: string) {

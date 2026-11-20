@@ -782,7 +782,16 @@ test("Light Paid on Time strokes are ≥3:1 apart; grid is ≥3:1 on the card; D
   assert.match(css, /html\[data-theme="dark"\] \[stroke="#2d2240"\]/);
   assert.doesNotMatch(css, /^\[stroke="#c2185b"\]/m);
   assert.doesNotMatch(css, /^\[stroke="#2d2240"\]/m);
+  assert.match(css, /html\[data-theme="light"\] \[stroke="#c2185b"\]/);
   assert.match(css, /html\[data-theme="light"\] \[stroke="#2d2240"\]/);
+  const lightC218Idx = css.indexOf('html[data-theme="light"] [stroke="#c2185b"]');
+  assert.ok(lightC218Idx >= 0, "missing Light #c2185b stroke remap");
+  const lightC218Block = css.slice(lightC218Idx, css.indexOf("}", lightC218Idx) + 1);
+  assert.match(lightC218Block, /stroke:\s*var\(--m-accent-hex\)/);
+  const lightAccent = lightBlock.match(/--m-accent-hex:\s*(#[0-9a-fA-F]+)/);
+  assert.ok(lightAccent, "Light --m-accent-hex missing");
+  assert.equal(lightAccent[1].toLowerCase(), LIGHT_THEME_TOKENS.accent.toLowerCase());
+  assert.equal(LIGHT_THEME_TOKENS.accent.toLowerCase(), "#0b57d0");
   const lightGridIdx = css.indexOf('html[data-theme="light"] [stroke="#2d2240"]');
   assert.ok(lightGridIdx >= 0, "missing Light grid remap");
   const lightGridBlock = css.slice(lightGridIdx, css.indexOf("}", lightGridIdx) + 1);
@@ -811,6 +820,29 @@ test("Light Paid on Time strokes are ≥3:1 apart; grid is ≥3:1 on the card; D
   const rootBlock = css.slice(css.indexOf(":root {"), css.indexOf('html[data-theme="dark"]'));
   assert.doesNotMatch(rootBlock, /--ar-paid-disc-stroke|--ar-paid-nondisc-stroke|--chart-grid-hex:\s*#7a8ea6/);
   assert.match(rootBlock, /--chart-grid-hex: var\(--m-border-hex\)/);
+});
+
+test("Light #c2185b series stroke remaps to main accent; Paid on Time override stays more specific", function () {
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  const lightBlock = css.slice(
+    css.indexOf('html[data-theme="light"] {'),
+    css.indexOf("\nhtml {", css.indexOf('html[data-theme="light"] {'))
+  );
+  const accent = (lightBlock.match(/--m-accent-hex:\s*(#[0-9a-fA-F]+)/) || [])[1];
+  assert.equal(String(accent).toLowerCase(), LIGHT_THEME_TOKENS.accent.toLowerCase());
+  assert.equal(LIGHT_THEME_TOKENS.accent.toLowerCase(), "#0b57d0");
+  const genericIdx = css.indexOf('html[data-theme="light"] [stroke="#c2185b"]');
+  const paidIdx = css.indexOf('html[data-theme="light"] .ar-paid-on-time-chart [stroke="#c2185b"]');
+  assert.ok(genericIdx >= 0, "missing Light generic #c2185b stroke remap");
+  assert.ok(paidIdx >= 0, "missing Paid on Time #c2185b override");
+  const generic = css.slice(genericIdx, css.indexOf("}", genericIdx) + 1);
+  const paid = css.slice(paidIdx, css.indexOf("}", paidIdx) + 1);
+  assert.match(generic, /stroke:\s*var\(--m-accent-hex\)/);
+  assert.match(paid, /stroke:\s*var\(--ar-paid-nondisc-stroke\)/);
+  assert.doesNotMatch(generic, /ar-paid-nondisc-stroke/);
+  const writers = readFileSync(join(process.cwd(), "app/operations-dash/writers/page.tsx"), "utf8");
+  assert.match(writers, /name="Lines" stroke="#c2185b"/);
+  assert.doesNotMatch(writers, /ar-paid-on-time-chart/);
 });
 
 test("appearance stays client-only — no schema, NTE, or env writes", function () {
