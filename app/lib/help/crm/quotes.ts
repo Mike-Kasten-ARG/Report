@@ -16,7 +16,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Status comes from the warehouse, not a CRM editor. Converted means a booked sales order is linked for that tenant and quote # — converted always wins. Otherwise a quote is expired if the warehouse marked it expired or its valid-until date is before today (US Eastern). Everything else is open.",
+          text: "Status comes from the warehouse, not a CRM editor. Converted means a booked sales order is linked for that tenant and quote # — converted always wins. Otherwise a quote is expired if its valid-until date is a real calendar date before today (US Eastern). A warehouse E flag does not expire a quote whose valid-until is today or later — same rule as BI Quotes. Invalid or empty dates stay open. Everything else is open.",
         },
         {
           type: "callout",
@@ -79,7 +79,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
             "Status — open, expired, or converted.",
             "Conversion rate — converted ÷ all warehouse quotes. Closed win is converted ÷ (converted + expired).",
             "Time to convert — median days from quote date to conversion date. Missing dates stay blank.",
-            "Lost / expired — warehouse expired flag, or valid-until before today (US Eastern). Converted still wins. There is no separate lost letter.",
+            "Lost / expired — valid-until before today (US Eastern). Converted still wins. An E flag with a future valid-until stays open, matching BI. Invalid dates stay open. There is no separate lost letter.",
             "Order $ vs quote $ — booked sales-order dollars when the SO is still on the extract. Missing extract is not $0.",
             "Account — the matching customer on this book.",
             "Booked SO — the converted sales-order number. Entry date is month/day/year.",

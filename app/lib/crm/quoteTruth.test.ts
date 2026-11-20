@@ -19,7 +19,7 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-test("deriveQuoteStatus: converted wins, then E flag or exp_date before NY today, else open", function () {
+test("deriveQuoteStatus: converted wins, then exp_date before NY today, else open", function () {
   const now = new Date("2026-11-10T17:00:00.000Z");
   assert.equal(
     deriveQuoteStatus({ converted: true, allStatus: "Q,F,V", expDate: "01/07/2025", now: now }),
@@ -31,6 +31,10 @@ test("deriveQuoteStatus: converted wins, then E flag or exp_date before NY today
   );
   assert.equal(
     deriveQuoteStatus({ converted: false, allStatus: "Q,E,V", expDate: "12/31/2099", now: now }),
+    "open"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,E,V", expDate: "01/07/2025", now: now }),
     "expired"
   );
   assert.equal(
@@ -81,6 +85,18 @@ test("Inform money and MM/DD/YYYY dates parse for quote dollars", function () {
   assert.equal(parseInformMoney(""), null);
   assert.equal(parseInformDate("01/02/2025"), "2025-01-02");
   assert.equal(parseInformDate("2025-01-09"), "2025-01-09");
+  assert.equal(parseInformDate(""), "");
+  assert.equal(parseInformDate("02/31/2026"), "");
+  assert.equal(parseInformDate("13/40/2025"), "");
+  assert.equal(parseInformDate("2026-02-31"), "");
+  assert.equal(parseInformDate("0000-01-01"), "");
+  assert.equal(parseInformDate("01/01/0000"), "");
+  assert.equal(parseInformDate("12/31/99"), "2099-12-31");
+  assert.equal(parseInformDate("2/30/2024"), "");
+  assert.equal(parseInformDate("02/29/01"), "");
+  assert.equal(parseInformDate("04/31/00"), "");
+  assert.equal(parseInformDate("02/29/25"), "");
+  assert.equal(parseInformDate("02/29/24"), "2024-02-29");
 });
 
 test("warehouse quote maps cust_num onto existing customer and SO deep-link", function () {
@@ -133,9 +149,9 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /public\.nte_so_h/);
   assert.match(src, /public\.nte_so_d/);
   assert.match(src, /TRIM\(h\.cust_num\)/);
-  assert.match(src, /position\('E' in COALESCE\(h\.all_status/);
+  assert.doesNotMatch(src, /position\('E' in COALESCE\(h\.all_status/);
   assert.match(src, /NY_TODAY_SQL/);
-  assert.match(src, /collections\/aging/);
+  assert.match(src, /from "\.\.\/years"/);
   assert.doesNotMatch(src, /CURRENT_DATE/);
   assert.doesNotMatch(src, /quoteDashboardStatus/);
   const modelSrc = readFileSync(join(here, "quoteTruthModel.ts"), "utf8");
