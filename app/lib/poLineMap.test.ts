@@ -145,7 +145,50 @@ test("PO-detail header LIMIT 1 is ordered by newest PO date then tenant and PO#"
   assert.match(headerSql, /sqlDate\(bits\.dateCol\) \+ " DESC NULLS LAST, "/);
   assert.match(headerSql, /TRIM\(h\.tenant_id::text\), TRIM\(\(" \+\s*poCol\s*\+\s*"\)::text\)/);
   assert.match(headerSql, /ORDER BY " \+\s*headerOrder\s*\+\s*" LIMIT 1"/);
+  assert.match(headerSql, /tenantAnd\("h", q, headerParams\)/);
+  assert.match(detailFn, /TRIM\(h\.tenant_id::text\) as tenant_id/);
+  assert.match(detailFn, /tenantId: tenantId/);
   const orderAt = headerSql.indexOf("ORDER BY");
   const limitAt = headerSql.indexOf("LIMIT 1");
   assert.ok(orderAt >= 0 && limitAt > orderAt, "ORDER BY must precede LIMIT 1");
+});
+
+test("PGlite PO-detail header tie-break prefers newest date then TRIM(tenant_id)", async function () {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { sqlDate } = await import("./sqlDate");
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "CREATE TABLE public.po_h_clock (po_num text, po_date text, tenant_id text);" +
+        "INSERT INTO public.po_h_clock (po_num, po_date, tenant_id) VALUES" +
+        " ('PO1', '2024-01-01', 'zeta')," +
+        " ('PO1', '2024-06-01', 'zeta')," +
+        " ('PO1', '2024-06-01', 'alpha')," +
+        " ('PO2', '2024-06-01', 'zeta')," +
+        " ('PO2', '2024-06-01', 'alpha');"
+    );
+    const order =
+      sqlDate("h.po_date") + " DESC NULLS LAST, TRIM(h.tenant_id::text), TRIM((h.po_num)::text)";
+    const newest = await db.query<{ tenant_id: string; po_date: string }>(
+      "SELECT TRIM(h.tenant_id::text) as tenant_id, to_char(" +
+        sqlDate("h.po_date") +
+        ", 'YYYY-MM-DD') as po_date FROM public.po_h_clock h WHERE TRIM((h.po_num)::text) = TRIM($1) ORDER BY " +
+        order +
+        " LIMIT 1",
+      ["PO1"]
+    );
+    assert.equal(newest.rows[0].po_date, "2024-06-01");
+    assert.equal(newest.rows[0].tenant_id, "alpha");
+    const tied = await db.query<{ tenant_id: string }>(
+      "SELECT TRIM(h.tenant_id::text) as tenant_id FROM public.po_h_clock h WHERE TRIM((h.po_num)::text) = TRIM($1) AND " +
+        sqlDate("h.po_date") +
+        " = DATE '2024-06-01' ORDER BY " +
+        order +
+        " LIMIT 1",
+      ["PO2"]
+    );
+    assert.equal(tied.rows[0].tenant_id, "alpha");
+  } finally {
+    await db.close();
+  }
 });

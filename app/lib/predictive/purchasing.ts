@@ -1,3 +1,4 @@
+import { headersWithoutInternalBriefSecret } from "../auth/sessionTenant";
 import { getSql } from "../db";
 import { dashHref } from "../dashHref";
 import { loadLateInbound, loadVendors } from "../purchasingLib";
@@ -25,7 +26,7 @@ function predictRequest(ctx: PredictContext) {
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
   const qs = params.toString();
   return new Request("http://predict.local/api/purchasing/overview" + (qs ? "?" + qs : ""), {
-    headers: ctx.request.headers,
+    headers: headersWithoutInternalBriefSecret(ctx.request.headers),
     method: "GET",
   });
 }

@@ -8,6 +8,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -154,7 +155,7 @@ export default function ArPaidInvoicesPage() {
         <div className="xl:col-span-7">
           <ChartContainer title="Paid on Time %">
             <p className="text-[10px] text-m-text-muted mb-2">Discounted vs non-discounted customers.</p>
-            <div className="h-64">
+            <div className="ar-paid-on-time-chart h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   data={timeline}
@@ -168,6 +169,7 @@ export default function ArPaidInvoicesPage() {
                   <XAxis dataKey="month" tick={TICK} />
                   <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
                   <Tooltip formatter={(v: any) => Number(v || 0).toFixed(1) + "%"} />
+                  <Legend />
                   <Area type="monotone" dataKey="discounted" stroke="#3b82f6" fill="rgba(59,130,246,0.35)" name="Discounted Customer" />
                   <Area type="monotone" dataKey="nonDiscounted" stroke="#c2185b" fill="rgba(194,24,91,0.28)" name="Non-Discounted Customer" />
                 </AreaChart>

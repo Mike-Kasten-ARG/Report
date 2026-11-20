@@ -2,7 +2,11 @@ import { GET as getArOpen } from "../../api/ar/open/route";
 import { GET as getArPaid } from "../../api/ar/paid/route";
 import { GET as getApOpen } from "../../api/ap/open/route";
 import { GET as getApPaid } from "../../api/ap/paid/route";
-import { COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR, internalBriefRequest } from "../auth/sessionTenant";
+import {
+  COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR,
+  headersWithoutInternalBriefSecret,
+  internalBriefRequest,
+} from "../auth/sessionTenant";
 import { buildLacking, buildOverview, buildValue, loadInventoryBundle } from "../inventoryLib";
 import { tenantUiLabel } from "../auth/tenantFilter";
 import { freezeSectionKpis } from "./freeze";
@@ -33,7 +37,7 @@ async function callGet(handler: (req: Request) => Promise<Response>, request: Re
 
 function sessionRequest(request: Request, path: string) {
   return new Request("http://mom.local" + path, {
-    headers: request.headers,
+    headers: headersWithoutInternalBriefSecret(request.headers),
     method: "GET",
   });
 }

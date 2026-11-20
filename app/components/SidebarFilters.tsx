@@ -11,6 +11,7 @@ import {
   readSidebarFiltersOpen,
   sidebarFilterChips,
   sidebarFilterSummary,
+  sidebarYearIdleChip,
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
 import { tenantListHasId, uniqueTenantsById, type FilterTenant } from "../lib/auth/tenantFilter";
@@ -187,7 +188,9 @@ export default function SidebarFilters({
     branch: selectedBranch,
     productLines: dimensionChipLabels(selectedProductLines, productLineOptions, demoMode, overlayProductLinePickerLabel),
     priceGroups: dimensionChipLabels(selectedPriceGroups, priceGroupOptions, demoMode, overlayProductLinePickerLabel),
+    pathname: pathname,
   };
+  const yearIdle = sidebarYearIdleChip(pathname);
   const activeCount = countActiveSidebarFilters({
     tenantLabel: snapshot.tenantLabel,
     year: selectedYear,
@@ -294,7 +297,7 @@ export default function SidebarFilters({
             className="ui-input mb-2"
             title="Year"
           >
-            <option value="all">Last 3 years</option>
+            <option value="all">{yearIdle.option}</option>
             {selectedYear !== "all" && !yearOptions.includes(Number(selectedYear)) && (
               <option value={selectedYear}>{selectedYear}</option>
             )}
