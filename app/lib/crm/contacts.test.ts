@@ -431,6 +431,63 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
   assert.deepEqual(noContactTenant, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
 });
 
+test("by-id AND tenantSql is required on the wrapWithAccountName no-customer-join path", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const wrapSrc = readFileSync(join(here, "contactsSource.ts"), "utf8");
+  const wrapFn = wrapSrc.slice(wrapSrc.indexOf("export function wrapWithAccountName"));
+  assert.match(wrapFn, /if \(!join \|\| !map\.nteCustomerId\) \{/);
+  assert.doesNotMatch(wrapFn, /if \(!join \|\| !map\.nteCustomerId\) return innerSql/);
+  assert.match(wrapFn, /contactBoundTenantSql/);
+  const contactsSrc = readFileSync(join(here, "contacts.ts"), "utf8");
+  const byId = contactsSrc.slice(
+    contactsSrc.indexOf("export async function loadCrmContact"),
+    contactsSrc.indexOf("const composite = decodeCompositeContactId")
+  );
+  assert.match(byId, /tenantSql \? " AND " \+ tenantSql/);
+  const map = { nteCustomerId: "nte_customer_id", tenantId: "tenant_id" };
+  const byIdInner =
+    'SELECT * FROM "public"."nte_contacts" WHERE TRIM("id"::text) = $1 AND ' +
+    'lower(TRIM(COALESCE("party_type"::text, \'\'))) = \'customer\' AND TRIM("tenant_id"::text) = ANY($2::text[]) LIMIT 2';
+  assert.match(byIdInner, /TRIM\("id"::text\) = \$1/);
+  assert.match(byIdInner, /AND TRIM\("tenant_id"::text\) = ANY/);
+  assert.throws(
+    function () {
+      wrapWithAccountName(byIdInner, map, null);
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+    }
+  );
+  const wrapParams: unknown[] = [];
+  const wrapped = wrapWithAccountName(byIdInner, map, null, "subquery", undefined, {
+    tenantId: CRM_YB_TENANT_ID,
+    companyTag: CRM_YB_COMPANY_TAG,
+    params: wrapParams,
+  });
+  assert.notEqual(wrapped, byIdInner);
+  assert.match(wrapped, /SELECT t\.\* FROM \(/);
+  assert.match(wrapped, / WHERE TRIM\(t\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.match(wrapped, /TRIM\("id"::text\) = \$1/);
+  assert.doesNotMatch(wrapped, new RegExp(CRM_YB_TENANT_ID));
+  assert.deepEqual(wrapParams, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+  const closedParams: unknown[] = [];
+  const closed = wrapWithAccountName(
+    byIdInner,
+    { nteCustomerId: "nte_customer_id" },
+    null,
+    "subquery",
+    undefined,
+    {
+      tenantId: CRM_YB_TENANT_ID,
+      companyTag: CRM_YB_COMPANY_TAG,
+      params: closedParams,
+    }
+  );
+  assert.notEqual(closed, byIdInner);
+  assert.match(closed, / WHERE FALSE/);
+  assert.deepEqual(closedParams, []);
+});
+
 test("loadCrmContacts COUNT and partyTypes queries use tenant-scoped helpers", function () {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, "contacts.ts"), "utf8");

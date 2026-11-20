@@ -31,10 +31,15 @@ import CashFlowCompsTable from "../../components/CashFlowCompsTable";
 import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
+/** Light overrides --cf-* under html[data-theme="light"]. Dark uses the hex fallbacks. */
+const CASH_FLOW_CHROME = {
+  cash: "var(--cf-cash, #14b8a6)",
+  investing: "var(--cf-investing, #f59e0b)",
+};
 const COLORS = {
-  cash: "#14b8a6",
+  cash: CASH_FLOW_CHROME.cash,
   operating: "#3b82f6",
-  investing: "#f59e0b",
+  investing: CASH_FLOW_CHROME.investing,
   financing: "#a855f7",
   other: "#9e8fb8",
   in: "#22c55e",
@@ -455,9 +460,9 @@ export default function GlCashFlowPage() {
                   <Cell key={i} fill={row.net >= 0 ? COLORS.in : COLORS.out} />
                 ))}
               </Bar>
-              <Line yAxisId="right" type="monotone" dataKey="endCash" name="Ending cash" stroke={COLORS.cash} strokeWidth={2} dot={false} />
+              <Line yAxisId="right" type="monotone" dataKey="endCash" name="Ending cash" stroke="#14b8a6" style={{ stroke: COLORS.cash }} strokeWidth={2} dot={false} />
               <Line yAxisId="left" type="monotone" dataKey="operating" name="Operations" stroke={COLORS.operating} dot={false} />
-              <Line yAxisId="left" type="monotone" dataKey="investing" name="Investing" stroke={COLORS.investing} dot={false} />
+              <Line yAxisId="left" type="monotone" dataKey="investing" name="Investing" stroke="#f59e0b" style={{ stroke: COLORS.investing }} dot={false} />
               <Line yAxisId="left" type="monotone" dataKey="financing" name="Financing" stroke={COLORS.financing} dot={false} />
             </ComposedChart>
           </ResponsiveContainer>

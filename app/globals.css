@@ -105,6 +105,9 @@ html[data-theme="light"] {
   --m-skel: var(--m-text-muted);
   --m-skel-fill: 0.2;
   --m-skel-fill-strong: 0.3;
+  /* Cash-flow HTML chrome. JSX uses var(--cf-*, #hex) so Dark keeps the fallback. */
+  --cf-cash: var(--m-accent-2-hex);
+  --cf-investing: var(--chart-3);
 }
 
 html {
