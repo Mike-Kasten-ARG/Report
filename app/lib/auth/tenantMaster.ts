@@ -5,7 +5,12 @@
 
 import { todoSetupMessage } from "./setupHttpCopy";
 
-const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+export const TENANT_TAG_TAKEN = "A tenant with that company tag already exists";
+export const TENANT_SLUG_TAKEN = "A tenant with that slug already exists";
+export const TENANT_TAG_HAS_DATA = "Company tag cannot change because warehouse or app data already uses it.";
+export const TENANT_IDENTITY_REQUIRED = "name, slug, or companyTag is required";
 
 export const TENANTS_WRITE_GRANT_SQL =
   "GRANT SELECT, INSERT, UPDATE ON public.tenants TO authenticator;";
@@ -57,15 +62,47 @@ export function parseCreateTenantInput(input: { name?: unknown; companyTag?: unk
 }
 
 export type ParsedUpdateTenant = {
-  name: string;
+  name?: string;
+  slug?: string;
+  companyTag?: string;
 };
 
-/** Edit display name only. Company tag is the nte_* identity and stays immutable. */
-export function parseUpdateTenantInput(input: { name?: unknown }): ParsedUpdateTenant {
-  const name = normalizeTenantName(input.name);
-  if (!name) throw new Error("Name is required");
-  if (name.length > 80) throw new Error("Name must be 80 characters or fewer");
-  return { name: name };
+export function parseCompanyTagInput(value: unknown): string {
+  const companyTag = normalizeCompanyTag(value);
+  if (!companyTag) throw new Error("Company tag is required and must match this company's id (for example mg).");
+  if (!TAG_RE.test(companyTag)) {
+    throw new Error("Company tag must be 1–32 letters, numbers, underscore, or hyphen (no spaces).");
+  }
+  return companyTag;
+}
+
+export function parseSlugInput(value: unknown): string {
+  const slug = slugFromCompanyTag(String(value == null ? "" : value));
+  if (!slug || !TAG_RE.test(slug)) throw new Error("Slug must be 1–32 letters, numbers, underscore, or hyphen.");
+  return slug;
+}
+
+/** Master-only name / slug / zero-footprint company tag. */
+export function parseUpdateTenantInput(input: {
+  name?: unknown;
+  slug?: unknown;
+  companyTag?: unknown;
+}): ParsedUpdateTenant {
+  const out: ParsedUpdateTenant = {};
+  if (input.name != null) {
+    const name = normalizeTenantName(input.name);
+    if (!name) throw new Error("Name is required");
+    if (name.length > 80) throw new Error("Name must be 80 characters or fewer");
+    out.name = name;
+  }
+  if (input.slug != null && String(input.slug).trim() !== "") {
+    out.slug = parseSlugInput(input.slug);
+  }
+  if (input.companyTag != null && String(input.companyTag).trim() !== "") {
+    out.companyTag = parseCompanyTagInput(input.companyTag);
+  }
+  if (!out.name && !out.slug && !out.companyTag) throw new Error(TENANT_IDENTITY_REQUIRED);
+  return out;
 }
 
 export type UnmappedNteTag = {

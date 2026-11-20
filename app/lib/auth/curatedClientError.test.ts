@@ -5,7 +5,12 @@ import { CRM_ROLES_SETUP_PUBLIC, CRM_SALESMAN_SETUP_PUBLIC, crmMasterClientError
 import { CRM_SALESMAN_WRITE_ERROR } from "./crmSalesmanAdmin";
 import { PRODUCT_ACCESS_SETUP_PUBLIC, managedTenantErrorResponse } from "./managedTenantHttp";
 import { PRODUCT_ACCESS_SETUP_ERROR } from "./productAccessStore";
-import { TENANTS_WRITE_SETUP_PUBLIC, tenantsWriteSetupError } from "./tenantMaster";
+import {
+  TENANT_SLUG_TAKEN,
+  TENANT_TAG_HAS_DATA,
+  TENANTS_WRITE_SETUP_PUBLIC,
+  tenantsWriteSetupError,
+} from "./tenantMaster";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../http/internalError";
 
 const SQL = "relation public.nte_invoice_h does not exist LEAK-SQL-STACK at Object.query";
@@ -63,14 +68,14 @@ test("managed tenant catch keeps curated 400s and hides SQL", async function () 
   }
 });
 
-test("empty tenant PATCH is 400 name, active, or products is required", async function () {
+test("empty tenant PATCH is 400 name, slug, companyTag, active, or products is required", async function () {
   const res = managedTenantErrorResponse(
-    new Error("name, active, or products is required"),
+    new Error("name, slug, companyTag, active, or products is required"),
     "admin/tenants/id"
   );
   const body = await readJson(res);
   assert.equal(res.status, 400);
-  assert.equal(body.error, "name, active, or products is required");
+  assert.equal(body.error, "name, slug, companyTag, active, or products is required");
   assert.equal(body.code, undefined);
 });
 
@@ -79,6 +84,19 @@ test("products is required stays a tenant 400", async function () {
   const body = await readJson(res);
   assert.equal(res.status, 400);
   assert.equal(body.error, "products is required");
+});
+
+test("slug taken and tag-has-data stay curated 400s without internals", async function () {
+  const slug = managedTenantErrorResponse(new Error(TENANT_SLUG_TAKEN), "admin/tenants/id");
+  const slugBody = await readJson(slug);
+  assert.equal(slug.status, 400);
+  assert.equal(slugBody.error, TENANT_SLUG_TAKEN);
+
+  const tag = managedTenantErrorResponse(new Error(TENANT_TAG_HAS_DATA), "admin/tenants/id");
+  const tagBody = await readJson(tag);
+  assert.equal(tag.status, 400);
+  assert.equal(tagBody.error, TENANT_TAG_HAS_DATA);
+  assert.equal(String(tagBody.error).indexOf("nte_") < 0, true);
 });
 
 test("tenant GRANT setup is 503 curated copy without extra SQL", async function () {

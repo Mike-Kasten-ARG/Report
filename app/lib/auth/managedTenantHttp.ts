@@ -13,7 +13,14 @@ import {
   TENANT_DELETE_LAST_ACTIVE,
   TENANTS_DELETED_AT_SETUP_ERROR,
 } from "./tenantDelete";
-import { TENANTS_WRITE_SETUP_PUBLIC, TENANTS_WRITE_SETUP_TODO } from "./tenantMaster";
+import {
+  TENANT_IDENTITY_REQUIRED,
+  TENANT_SLUG_TAKEN,
+  TENANT_TAG_HAS_DATA,
+  TENANT_TAG_TAKEN,
+  TENANTS_WRITE_SETUP_PUBLIC,
+  TENANTS_WRITE_SETUP_TODO,
+} from "./tenantMaster";
 
 const CLIENT_400 = new Set([
   "Company tag is required and must match this company's id (for example mg).",
@@ -29,7 +36,12 @@ const CLIENT_400 = new Set([
   TENANT_DELETE_LAST_ACTIVE,
   "Failed to create tenant",
   "name, active, or products is required",
+  "name, slug, companyTag, active, or products is required",
   "products is required",
+  TENANT_IDENTITY_REQUIRED,
+  TENANT_SLUG_TAKEN,
+  TENANT_TAG_TAKEN,
+  TENANT_TAG_HAS_DATA,
 ]);
 
 const CLIENT_404 = new Set(["Tenant not found", TENANT_ALREADY_DELETED]);

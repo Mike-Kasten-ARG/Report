@@ -4,8 +4,10 @@ import {
   mergeUnmappedNteTags,
   normalizeCompanyTag,
   parseCreateTenantInput,
+  parseSlugInput,
   parseUpdateTenantInput,
   slugFromCompanyTag,
+  TENANT_IDENTITY_REQUIRED,
   TENANTS_WRITE_GRANT_SQL,
   tenantsWriteSetupError,
 } from "./tenantMaster";
@@ -31,14 +33,23 @@ test("parseCreateTenantInput requires a compact company tag and fills name/slug"
   }, /letters, numbers/);
 });
 
-test("parseUpdateTenantInput edits display name only", function () {
+test("parseUpdateTenantInput normalizes name, slug, and company tag", function () {
   assert.deepEqual(parseUpdateTenantInput({ name: "  MG Co  " }), { name: "MG Co" });
+  assert.deepEqual(parseUpdateTenantInput({ slug: "SUP" }), { slug: "sup" });
+  assert.deepEqual(parseUpdateTenantInput({ companyTag: "YB" }), { companyTag: "yb" });
+  assert.equal(parseSlugInput(" MG-2 "), "mg-2");
   assert.throws(function () {
     parseUpdateTenantInput({ name: "   " });
   }, /Name is required/);
   assert.throws(function () {
     parseUpdateTenantInput({ name: "x".repeat(81) });
   }, /80 characters/);
+  assert.throws(function () {
+    parseUpdateTenantInput({ slug: "nope!" });
+  }, /Slug must be 1–32/);
+  assert.throws(function () {
+    parseUpdateTenantInput({});
+  }, new RegExp(TENANT_IDENTITY_REQUIRED));
 });
 
 test("unmapped NTE tags ignore tags already on public.tenants", function () {
