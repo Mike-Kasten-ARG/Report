@@ -108,6 +108,12 @@ html[data-theme="light"] {
   /* Cash-flow HTML chrome. JSX uses var(--cf-*, #hex) so Dark keeps the fallback. */
   --cf-cash: var(--m-accent-2-hex);
   --cf-investing: var(--chart-3);
+  /* Grid: #8ea0b5 is 2.68:1 on the Light card; this is ≥3:1. Border stays #8ea0b5. */
+  --chart-grid-hex: #7a8ea6;
+  --chart-grid: 122 142 166;
+  /* Paid on Time overlapping strokes. Generic Light remaps both series to nearby blues. */
+  --ar-paid-disc-stroke: #3b82f6;
+  --ar-paid-nondisc-stroke: var(--m-text-hex);
 }
 
 html {
@@ -541,13 +547,13 @@ input[type="range"].score-slider::-moz-range-thumb {
 [fill="#c2185b"] {
   fill: var(--m-accent-hex) !important;
 }
-[stroke="#c2185b"] {
+html[data-theme="dark"] [stroke="#c2185b"] {
   stroke: var(--m-accent-hex) !important;
 }
 [fill="#6d2b78"] {
   fill: var(--m-accent-2-hex) !important;
 }
-[stroke="#2d2240"] {
+html[data-theme="dark"] [stroke="#2d2240"] {
   stroke: var(--m-border-hex) !important;
 }
 [fill="#2d2240"] {
@@ -899,6 +905,49 @@ html[data-theme="light"] [fill="rgba(194, 24, 91, 0.28)"],
 html[data-theme="light"] [fill="#c2185b47"],
 html[data-theme="light"] [fill="#C2185B47"] {
   fill: rgb(var(--m-accent) / 0.28) !important;
+}
+html[data-theme="light"] [stroke="#2d2240"] {
+  stroke: var(--chart-grid-hex) !important;
+}
+html[data-theme="light"] [stroke="#c2185b"],
+html[data-theme="light"] [stroke="#C2185B"] {
+  stroke: var(--m-accent-hex) !important;
+}
+html[data-theme="light"] .ar-paid-on-time-chart [stroke="#3b82f6"],
+html[data-theme="light"] .ar-paid-on-time-chart [stroke="#3B82F6"] {
+  stroke: var(--ar-paid-disc-stroke) !important;
+}
+html[data-theme="light"] .ar-paid-on-time-chart [stroke="#c2185b"],
+html[data-theme="light"] .ar-paid-on-time-chart [stroke="#C2185B"] {
+  stroke: var(--ar-paid-nondisc-stroke) !important;
+}
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-icon[stroke="#3b82f6"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-icon[stroke="#3B82F6"] {
+  stroke: var(--ar-paid-disc-stroke) !important;
+}
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-icon[fill="#3b82f6"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-icon[fill="#3B82F6"] {
+  fill: var(--ar-paid-disc-stroke) !important;
+}
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-icon[stroke="#c2185b"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-icon[stroke="#C2185B"] {
+  stroke: var(--ar-paid-nondisc-stroke) !important;
+}
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-icon[fill="#c2185b"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-icon[fill="#C2185B"] {
+  fill: var(--ar-paid-nondisc-stroke) !important;
+}
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-item-text[style*="3b82f6"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-item-text[style*="3B82F6"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-item-text[style*="59, 130, 246"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-item-text[style*="59,130,246"] {
+  color: var(--chart-4) !important;
+}
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-item-text[style*="c2185b"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-item-text[style*="C2185B"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-item-text[style*="194, 24, 91"],
+html[data-theme="light"] .ar-paid-on-time-chart .recharts-legend-item-text[style*="194,24,91"] {
+  color: var(--ar-paid-nondisc-stroke) !important;
 }
 
 html[data-theme="light"] .ui-card,

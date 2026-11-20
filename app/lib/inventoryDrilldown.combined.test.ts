@@ -78,6 +78,25 @@ test("single-tenant inventory drilldown does not add a tenant column or overwrit
   assert.deepEqual(attachDrillTenant(SINGLE, row, "bf"), row);
 });
 
+test("DRILL_TENANT_COLUMN is the shared combined-drill Tenant column, including AR", function () {
+  const scope = read("app/lib/tenantScopeQuery.ts");
+  const drills = [
+    "app/lib/loadArDrilldown.ts",
+    "app/lib/loadApDrilldown.ts",
+    "app/lib/loadInvoiceDrilldown.ts",
+    "app/lib/loadOpenOrderDrilldown.ts",
+    "app/lib/loadInventoryDrilldown.ts",
+  ];
+  assert.match(scope, /export const DRILL_TENANT_COLUMN = \{ key: "tenantLabel", label: "Tenant" \}/);
+  assert.match(scope, /return \[DRILL_TENANT_COLUMN as T\]\.concat\(columns\)/);
+  for (let i = 0; i < drills.length; i++) {
+    const src = read(drills[i]);
+    assert.match(src, /withTenantColumn/, drills[i] + " should prepend the shared Tenant column in combined mode");
+    assert.match(src, /attachDrillTenant/, drills[i] + " should stamp tenantLabel from the book scope");
+    assert.doesNotMatch(src, /key:\s*"tenant"/, drills[i] + " should not invent a second Tenant column key");
+  }
+});
+
 test("inventory drilldown All uses tenant-scoped bundle grain and combined tenant helpers", function () {
   const drill = read("app/lib/loadInventoryDrilldown.ts");
   const lib = read("app/lib/inventoryLib.ts");
@@ -91,6 +110,11 @@ test("inventory drilldown All uses tenant-scoped bundle grain and combined tenan
   assert.equal(drill.indexOf("app/lib/tenant-scope"), -1);
   assert.equal(drill.indexOf("resolveCompanyTag"), -1);
   assert.match(lib, /inventorySkuKey\(tenant, prod\)/);
+  assert.match(lib, /inventorySkuKey\(tenant, prod\) \+ "\\t" \+ warehouse/);
+  assert.match(lib, /compareInventorySku/);
+  assert.match(lib, /addProduct\(demandAcc\[key\]\.tenant, demandAcc\[key\]\.prod\)/);
+  assert.doesNotMatch(lib, /addProduct\(tab >= 0/);
+  assert.doesNotMatch(lib, /key\.slice\(tab/);
   assert.match(lib, /GROUP BY 1, 2, 3/);
   assert.doesNotMatch(lib, /if \(cell\.overallRank && !rankByProd\[prod\]\)/);
   assert.doesNotMatch(lib, /if \(!attrByProd\[prod\]\)/);

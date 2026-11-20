@@ -81,7 +81,8 @@ test("Vendors page and export labels come from kpiLabel, not a hardcoded YTD", f
   const route = readRepo("app/api/purchasing/vendors/route.ts");
   assert.match(route, /vendorRollupPeriodLabels\(data\.kpiLabel\)/);
   assert.match(route, /period\.orderedHeader/);
-  assert.match(route, /period\.receivedTooltip/);
+  assert.match(route, /period\.receivedHeader/);
+  assert.doesNotMatch(route, /period\.receivedTooltip/);
   assert.doesNotMatch(route, /"YTD ordered"/);
   assert.doesNotMatch(route, /"Received YTD, by receipt date"/);
   const helper = readRepo("app/lib/purchasingQuery.ts");

@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyDemoOverlay } from "./demo/overlay";
 import {
+  compareInventorySku,
   compareNullableNumber,
   coreWarehouseTotalsFromValueRows,
   fillAndSortDemandSeries,
   groupWarehouseDonut,
+  inventorySkuKey,
   lastDemandWeekStarts,
   normalizeWarehouseKey,
   normalizeWeekIso,
@@ -67,6 +69,69 @@ function product(prod: string, extras?: Partial<InventoryBundle["products"][numb
     demandType: extras && extras.demandType ? extras.demandType : "Uniform Demand",
   };
 }
+
+test("inventorySkuKey case-folds tenant and SKU and keeps an empty-tenant key", function () {
+  assert.equal(inventorySkuKey("BF", "Sku-Share"), inventorySkuKey("bf", "SKU-SHARE"));
+  assert.equal(inventorySkuKey(" bf ", " SKU-SHARE "), "bf\tsku-share");
+  assert.equal(inventorySkuKey("", "SKU-SHARE"), "\tsku-share");
+  assert.equal(inventorySkuKey(null, "SKU-SHARE"), "\tsku-share");
+  assert.notEqual(inventorySkuKey("", "SKU-SHARE"), inventorySkuKey("bf", "SKU-SHARE"));
+  assert.notEqual(inventorySkuKey("", "SKU-SHARE"), "SKU-SHARE");
+  assert.notEqual(inventorySkuKey("", "SKU-SHARE"), "sku-share");
+});
+
+test("compareInventorySku tie-breaks by prod then tenant", function () {
+  assert.ok(compareInventorySku({ prod: "A", tenant: "cpg" }, { prod: "B", tenant: "bf" }) < 0);
+  assert.ok(compareInventorySku({ prod: "A", tenant: "bf" }, { prod: "A", tenant: "cpg" }) < 0);
+  assert.equal(compareInventorySku({ prod: "A", tenant: "bf" }, { prod: "A", tenant: "bf" }), 0);
+});
+
+test("compareInventorySku pins mixed-case and digit ties in UTF-16 order", function () {
+  function sku(prod: string, tenant: string) {
+    return { prod: prod, tenant: tenant };
+  }
+  const sameTenant = [sku("abc10", "bf"), sku("ABC2", "bf"), sku("Abc2", "bf"), sku("abc1", "bf")];
+  assert.deepEqual(
+    sameTenant
+      .slice()
+      .sort(compareInventorySku)
+      .map(function (row) {
+        return row.prod;
+      }),
+    ["ABC2", "Abc2", "abc1", "abc10"]
+  );
+
+  const sameProd = [sku("abc1", "cpg"), sku("abc1", "BF"), sku("abc1", "bf")];
+  assert.deepEqual(
+    sameProd
+      .slice()
+      .sort(compareInventorySku)
+      .map(function (row) {
+        return row.tenant;
+      }),
+    ["BF", "bf", "cpg"]
+  );
+
+  const mixed = [
+    sku("abc10", "cpg"),
+    sku("Abc2", "bf"),
+    sku("abc1", "cpg"),
+    sku("ABC2", "bf"),
+    sku("abc1", "bf"),
+    sku("Abc2", "cpg"),
+    sku("abc10", "bf"),
+    sku("ABC2", "cpg"),
+  ];
+  assert.deepEqual(
+    mixed
+      .slice()
+      .sort(compareInventorySku)
+      .map(function (row) {
+        return row.prod + "\t" + row.tenant;
+      }),
+    ["ABC2\tbf", "ABC2\tcpg", "Abc2\tbf", "Abc2\tcpg", "abc1\tbf", "abc1\tcpg", "abc10\tbf", "abc10\tcpg"]
+  );
+});
 
 test("normalizeWeekIso prefers the calendar date, not a month label or weekday dump", function () {
   assert.equal(normalizeWeekIso(new Date("2026-08-31T00:00:00.000Z")), "2026-08-31");
@@ -420,6 +485,32 @@ test("core and slices warehouse totals match when nte_inventory_value has whole-
   assert.deepEqual(core, slices);
   assert.equal(core.find((row) => row.label === "2")?.value, 36860.84);
   assert.equal(core.find((row) => row.label === "1")?.value, 3913006.96 + 100);
+});
+
+test("pickLatestInventoryValueRows folds tenant+SKU case so mixed-case loads do not double-count", function () {
+  const rows = [
+    {
+      tenant_id: "BF",
+      prod_num: "sku-a",
+      loaded_at: "2026-10-01T00:00:00.000Z",
+      "01_stock_value": 10,
+      "01_oh": 1,
+    },
+    {
+      tenant_id: "bf",
+      prod_num: "SKU-A",
+      loaded_at: "2026-10-18T06:00:00.000Z",
+      "01_stock_value": 20,
+      "01_oh": 2,
+    },
+  ];
+  const picked = pickLatestInventoryValueRows(rows);
+  assert.equal(picked.length, 1);
+  assert.equal(picked[0]["01_stock_value"], 20);
+  const core = coreWarehouseTotalsFromValueRows(rows);
+  const slices = slicesWarehouseTotalsFromValueRows(rows);
+  assert.deepEqual(core, slices);
+  assert.equal(core.find((row) => row.label === "1")?.value, 20);
 });
 
 test("combined inventory All warehouse totals equal the sum of per-tenant totals", function () {

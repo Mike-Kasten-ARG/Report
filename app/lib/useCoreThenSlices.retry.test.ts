@@ -371,6 +371,25 @@ test("Inventory and Purchasing Overview full-page errors render curated copy and
   assert.equal(html.indexOf("canceling statement"), -1);
 });
 
+test("Vendors full-page errors render curated copy and Retry", function () {
+  const vendors = overviewFullPageErrorBlock("app/purchasing-dash/vendors/page.tsx");
+  assert.match(vendors, /<UiError title="" error=\{error\} onRetry=\{retry\} \/>/);
+  const page = fs.readFileSync(path.join(process.cwd(), "app/purchasing-dash/vendors/page.tsx"), "utf8");
+  assert.match(page, /const retry = useCallback/);
+  assert.match(page, /useEffect\(\(\) => \{\s*retry\(\);/);
+  const html = renderToStaticMarkup(
+    createElement(UiError, {
+      title: "",
+      error: "canceling statement due to statement timeout",
+      onRetry: function () {},
+    })
+  );
+  assert.match(html, /<button type="button"/);
+  assert.match(html, />Retry</);
+  assert.match(html, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
+  assert.equal(html.indexOf("statement timeout"), -1);
+});
+
 async function assertOverviewCoreRetryRefetch(
   t: { after: (fn: () => void) => void },
   opts: {

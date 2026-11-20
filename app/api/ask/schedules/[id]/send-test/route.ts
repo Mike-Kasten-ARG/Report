@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAskSavedSession } from "../../../../../lib/askSaved/session";
 import { sendTestAskScheduleMail } from "../../../../../lib/askSchedules";
+import { briefingInternalSecretMissingResponse } from "../../../../../lib/auth/sessionTenant";
 import { internalErrorResponse } from "../../../../../lib/http/internalError";
 
 export const runtime = "nodejs";
@@ -11,6 +12,8 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
   try {
     const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
+    const missingSecret = briefingInternalSecretMissingResponse();
+    if (missingSecret) return missingSecret;
     const result = await sendTestAskScheduleMail({
       request: request,
       scheduleId: ctx.params.id,

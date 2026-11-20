@@ -24,6 +24,25 @@ const STOCK: StockRow[] = [
   { tenant: "cpg", prod: "SKU-SHARE", warehouse: "1", oh: 3, stock_value: 240000, unit_cost: 80000, loaded_at: "2026-10-17T06:00:00.000Z" },
 ];
 
+type WeeklyRow = {
+  tenant: string;
+  prod: string;
+  week: string;
+  units: number;
+  sales: number;
+  gp: number;
+  product_line?: string;
+  price_group?: string;
+  vendor?: string;
+};
+
+/** Demand-only SKUs (no stock row). Unique tags so the 30s bundle cache does not collide with bf/cpg. */
+const WEEKLY: WeeklyRow[] = [
+  { tenant: "fold-bf", prod: "ABC-1", week: "2026-10-12", units: 4, sales: 40, gp: 8, product_line: "Line", vendor: "Acme" },
+  { tenant: "fold-bf", prod: "abc-1", week: "2026-10-05", units: 2, sales: 20, gp: 4, product_line: "Line", vendor: "Acme" },
+  { tenant: "fold-cpg", prod: "ABC-1", week: "2026-10-12", units: 3, sales: 30, gp: 6, product_line: "Line", vendor: "Acme" },
+];
+
 const sqlCalls: { text: string; values: unknown[] }[] = [];
 
 function boundTags(values: unknown[]): string[] {
@@ -49,6 +68,13 @@ function createSql() {
     if (/nte_inventory_value/.test(text)) {
       return Promise.resolve(
         STOCK.filter(function (row) {
+          return tags.indexOf(row.tenant) >= 0;
+        })
+      );
+    }
+    if (/nte_invoice_d/.test(text)) {
+      return Promise.resolve(
+        WEEKLY.filter(function (row) {
           return tags.indexOf(row.tenant) >= 0;
         })
       );
@@ -83,12 +109,17 @@ const EMPTY_Q = {
 };
 
 const SCOPE = { tenantTags: ["bf", "cpg"] };
+const FOLD_SCOPE = { tenantTags: ["fold-bf", "fold-cpg"] };
 
 let loadInventoryBundle: typeof import("./inventoryLib").loadInventoryBundle;
 let buildOverview: typeof import("./inventoryLib").buildOverview;
+let buildLacking: typeof import("./inventoryLib").buildLacking;
+let lackingExportRows: typeof import("./inventoryLib").lackingExportRows;
+let catalogsFrom: typeof import("./inventoryLib").catalogsFrom;
+let filterCells: typeof import("./inventoryLib").filterCells;
 
 before(async function () {
-  ({ loadInventoryBundle, buildOverview } = await import("./inventoryLib"));
+  ({ loadInventoryBundle, buildOverview, buildLacking, lackingExportRows, catalogsFrom, filterCells } = await import("./inventoryLib"));
 });
 
 afterEach(function () {
@@ -154,5 +185,68 @@ describe("inventory overview combined scope", { concurrency: false }, function (
       }
     );
     assert.equal(sqlCalls.length, 0);
+  });
+
+  test("demand-only SKU keeps stored case in shorts, CSV, Ask rows, and SKU filter", async function () {
+    const all = await loadInventoryBundle(null, { companyTag: null, tenantScope: FOLD_SCOPE });
+    const bf = await loadInventoryBundle("fold-bf", { companyTag: "fold-bf", tenantScope: FOLD_SCOPE });
+    const cpg = await loadInventoryBundle("fold-cpg", { companyTag: "fold-cpg", tenantScope: FOLD_SCOPE });
+
+    assert.deepEqual(
+      all.products.map(function (row) {
+        return row.tenant + ":" + row.prod;
+      }).sort(),
+      ["fold-bf:ABC-1", "fold-cpg:ABC-1"]
+    );
+    assert.equal(bf.products.length, 1);
+    assert.equal(bf.products[0].prod, "ABC-1");
+    assert.equal(bf.products[0].tenant, "fold-bf");
+    assert.equal(bf.products[0].units12w, 6);
+    assert.equal(cpg.products[0].prod, "ABC-1");
+    assert.equal(cpg.products[0].tenant, "fold-cpg");
+    assert.equal(cpg.products[0].units12w, 3);
+    assert.equal(all.products.length, bf.products.length + cpg.products.length);
+
+    const catalogs = catalogsFrom(all);
+    assert.ok(catalogs.products.indexOf("ABC-1") >= 0);
+    assert.equal(catalogs.products.indexOf("abc-1"), -1);
+    const overview = buildOverview(all, EMPTY_Q, { now: new Date("2026-10-18T16:00:00.000Z") });
+    assert.ok(overview.catalogs.products.indexOf("ABC-1") >= 0);
+    assert.equal(overview.catalogs.products.indexOf("abc-1"), -1);
+
+    const hit = filterCells(all, Object.assign({}, EMPTY_Q, { products: ["ABC-1"] }), { demandOnly: true });
+    assert.equal(hit.products.length, 2);
+    assert.ok(
+      hit.products.every(function (row) {
+        return row.prod === "ABC-1";
+      })
+    );
+    const miss = filterCells(all, Object.assign({}, EMPTY_Q, { products: ["abc-1"] }), { demandOnly: true });
+    assert.equal(miss.products.length, 0);
+
+    const lacking = buildLacking(all, EMPTY_Q);
+    const csv = lackingExportRows(all, EMPTY_Q);
+    function askPick(row: { tenant?: string; prod?: string; oh?: number; shortQty?: number }) {
+      return { tenant: row.tenant, prod: row.prod, oh: row.oh, shortQty: row.shortQty };
+    }
+    const worst = lacking.worst.map(askPick);
+    const zeroOh = lacking.zeroOh.map(askPick);
+    const incoming = lacking.incoming.map(askPick);
+    function assertOriginalCase(rows: Array<{ prod?: string }>) {
+      assert.ok(rows.length > 0);
+      for (let i = 0; i < rows.length; i++) {
+        assert.equal(rows[i].prod, "ABC-1");
+        assert.notEqual(rows[i].prod, "abc-1");
+      }
+    }
+    assertOriginalCase(lacking.worst);
+    assertOriginalCase(lacking.zeroOh);
+    assertOriginalCase(lacking.incoming);
+    assertOriginalCase(csv);
+    assertOriginalCase(worst);
+    assertOriginalCase(zeroOh);
+    assertOriginalCase(incoming);
+    assert.equal(lacking.kpis.zeroOhWithDemand, 2);
+    assertReadOnlySql();
   });
 });

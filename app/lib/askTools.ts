@@ -1990,7 +1990,7 @@ const ASK_TOOLS: AskToolDef[] = [
             asOf: data.asOf,
             kpis: data.kpis,
             worst: firstN(data.worst, 8).map(function (row: any) {
-              return pick(row, ["prod", "vendor", "rank", "oh", "onPo", "shortQty", "shortValue", "weeksCover"]);
+              return pick(row, ["tenant", "prod", "vendor", "rank", "oh", "onPo", "shortQty", "shortValue", "weeksCover"]);
             }),
             zeroOh: firstN(data.zeroOh, 6),
           },
@@ -2025,10 +2025,10 @@ const ASK_TOOLS: AskToolDef[] = [
               return pick(row, ["label", "gmroi", "turns", "gmPct", "value", "gp12w"]);
             }),
             topGmroi: firstN(data.topGmroi, 6).map(function (row: any) {
-              return pick(row, ["prod", "vendor", "rank", "gmroi", "turns", "gmPct", "value", "gp12w"]);
+              return pick(row, ["tenant", "prod", "vendor", "rank", "gmroi", "turns", "gmPct", "value", "gp12w"]);
             }),
             lowGmroi: firstN(data.lowGmroi, 6).map(function (row: any) {
-              return pick(row, ["prod", "vendor", "rank", "gmroi", "turns", "value", "gp12w"]);
+              return pick(row, ["tenant", "prod", "vendor", "rank", "gmroi", "turns", "value", "gp12w"]);
             }),
           },
           sources: [source("GMROI / Turns", href(scoped, "/inventory-dash/gmroi"), "SKU GMROI / inventory turns")],

@@ -71,6 +71,31 @@ test("All inventory UOM map keeps per-tenant pricing for a shared SKU", function
   );
 });
 
+test("UOM lookup does not fall back to a SKU-only key from another tenant", function () {
+  const map = {};
+  applyUomRows(map, [{ tenant: "bf", prod: "SKU-SHARE", stockUom: "EA", pricingUom: "M" }]);
+  assert.deepEqual(uomForProduct(map, "SKU-SHARE", undefined, "cpg"), { stockUom: "EA", pricingUom: "EA" });
+  assert.deepEqual(uomForProduct(map, "SKU-SHARE"), { stockUom: "EA", pricingUom: "EA" });
+});
+
+test("empty-tenant UOM key stays distinct from a named tenant on the same SKU", function () {
+  const map = {};
+  applyUomRows(map, [
+    { tenant: "", prod: "SKU-SHARE", stockUom: "EA", pricingUom: "M" },
+    { tenant: "bf", prod: "SKU-SHARE", stockUom: "EA", pricingUom: "C" },
+  ]);
+  assert.deepEqual(uomForProduct(map, "SKU-SHARE"), { stockUom: "EA", pricingUom: "M" });
+  assert.deepEqual(uomForProduct(map, "SKU-SHARE", undefined, ""), { stockUom: "EA", pricingUom: "M" });
+  assert.deepEqual(uomForProduct(map, "SKU-SHARE", undefined, "bf"), { stockUom: "EA", pricingUom: "C" });
+});
+
+test("UOM tenant+SKU key is case-folded", function () {
+  const map = {};
+  applyUomRows(map, [{ tenant: "BF", prod: "Sku-Share", stockUom: "EA", pricingUom: "M" }]);
+  assert.deepEqual(uomForProduct(map, "SKU-SHARE", undefined, "bf"), { stockUom: "EA", pricingUom: "M" });
+  assert.deepEqual(uomForProduct(map, "sku-share", undefined, "Bf"), { stockUom: "EA", pricingUom: "M" });
+});
+
 test("stock-value CSV stays numeric and does not append a pricing unit", function () {
   const csv = buildCsvText({
     columns: [
@@ -107,4 +132,6 @@ test("inventory UOM SQL is read-only NTE with tenant equality and no product-mas
   assert.equal(src.indexOf("JOIN public.nte_"), -1);
   assert.match(src, /catch\s*\{/);
   assert.match(src, /return \{\}/);
+  assert.match(src, /function uomMapKey\([\s\S]*?return inventorySkuKey\(tenant, prod\)/);
+  assert.doesNotMatch(src, /keyed \|\| map\[String\(prod/);
 });

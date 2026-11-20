@@ -10,7 +10,7 @@
 import { crmScopeAllowsCustomer, crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { clientError } from "../http/clientError";
 import { getCrmAccountByIdOrCustNum } from "./accounts";
-import { crmTenantMatchers, type CrmAccount } from "./accountsModel";
+import { crmTenantMatchers, isCrmTenantUuid, resolveCrmTenantId, type CrmAccount } from "./accountsModel";
 import {
   CRM_ACTIVITIES_TABLE,
   CRM_TODAY_TZ,
@@ -442,8 +442,8 @@ function emptyAccountKeys(opts: ListCrmFollowUpsOpts): ListCrmFollowUpsOpts {
  */
 async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<ListCrmFollowUpsOpts> {
   if (!requestedAccountFilter(opts)) return opts;
-  const inputKeys = followUpAccountKeys(opts);
-  if (!opts.scope || !inputKeys.length) return emptyAccountKeys(opts);
+  const keys = followUpAccountKeys(opts);
+  if (!opts.scope || !keys.length) return emptyAccountKeys(opts);
   const bound: string[] = [];
   const seen: Record<string, boolean> = {};
   function addBound(raw: unknown) {
@@ -452,11 +452,11 @@ async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<List
     seen[value] = true;
     bound.push(value);
   }
-  for (let i = 0; i < inputKeys.length; i++) {
+  for (let i = 0; i < keys.length; i++) {
     try {
       const account = await getCrmAccountByIdOrCustNum({
         tenantId: opts.tenantId,
-        accountKey: inputKeys[i],
+        accountKey: keys[i],
         scope: opts.scope,
       });
       if (!account) continue;
@@ -588,6 +588,17 @@ function followUpAccountCustNum(account: CrmAccount, fallback: string): string {
   return account.informCustomerId || account.accountNumber || fallback;
 }
 
+/** crm_activities.tenant_id comes from the resolved account, never from gated session input. */
+function followUpWriteTenantId(account: CrmAccount, sessionTenant: string): string {
+  const session = text(sessionTenant);
+  if (!isCrmTenantUuid(session)) throw new Error("Account not found");
+  const raw = text(account.tenantId);
+  if (!raw) throw new Error("Account not found");
+  const resolved = isCrmTenantUuid(raw) ? raw : resolveCrmTenantId({ tenantId: raw, tenantCompanyTag: raw });
+  if (!resolved || resolved !== session) throw new Error("Account not found");
+  return resolved;
+}
+
 async function loadCrmFollowUpAccount(opts: {
   tenantId: string;
   accountCustNum: unknown;
@@ -687,6 +698,7 @@ export async function createCrmFollowUp(input: {
   const followUpAt = parseFollowUpAt(input.followUpAt);
   const createdBy = text(input.createdBy) || null;
   const id = newId();
+  const writeTenant = followUpWriteTenantId(account, input.tenantId);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
@@ -697,7 +709,7 @@ export async function createCrmFollowUp(input: {
       throw new Error(crmMissingColumnError("public.crm_activities", "account_cust_num", "ADD COLUMN account_cust_num text"));
     }
     const names: string[] = [ident(cols.id), ident(cols.tenant), ident(cols.type), ident(cols.body)];
-    const values: unknown[] = [id, input.tenantId, type, body];
+    const values: unknown[] = [id, writeTenant, type, body];
     if (cols.accountCustNum) {
       names.push(ident(cols.accountCustNum));
       values.push(writeCustNum);
@@ -868,7 +880,7 @@ async function listDueOpportunityNextActions(opts: {
 }
 
 /** Warehouse cust nums known out of book. UUID/opaque keys stay for stamp (legacy). */
-function todayFollowUpKnownOutOfBook(
+export function todayFollowUpKnownOutOfBook(
   scope: CrmBookScope,
   row: { accountCustNum?: string | null; accountId?: string | null; nteCustomerId?: string | null }
 ): boolean {

@@ -9,6 +9,7 @@ import {
   type SalesmanScope,
 } from "../auth/salesmanFilter";
 import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
+import { headersWithoutInternalBriefSecret } from "../auth/sessionTenant";
 import { TenantAuthError } from "../auth/tenantAuthError";
 import { INTERNAL_ERROR_MESSAGE } from "../http/publicErrorMessage";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
@@ -129,7 +130,7 @@ export function scopedRequest(
   }
   const qs = params.toString();
   return new Request("http://360.local" + path + (qs ? "?" + qs : ""), {
-    headers: request.headers,
+    headers: headersWithoutInternalBriefSecret(request.headers),
     method: "GET",
   });
 }

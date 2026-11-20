@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { internalBriefActorFromSession, requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
+import {
+  briefingInternalSecretMissingResponse,
+  internalBriefActorFromSession,
+  requireApiSessionTenant,
+} from "../../../lib/auth/sessionTenant";
 import { composeMorningBrief } from "../../../lib/briefing/compose";
 import { getBriefingSettings } from "../../../lib/briefing/settings";
 import { buildBriefPdf } from "../../../lib/export/briefPdf";
@@ -15,6 +19,8 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireApiSessionTenant();
     if (!scoped.ok) return scoped.response;
+    const missingSecret = briefingInternalSecretMissingResponse();
+    if (missingSecret) return missingSecret;
     const tenant = scoped.tenant;
     const settings = await getBriefingSettings(tenant.tenantId);
     const url = new URL(request.url);

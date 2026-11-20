@@ -33,6 +33,18 @@ export const LIGHT_THEME_TOKENS: ThemeTokens = {
   accent2: "#0f766e",
 };
 
+/** Light CartesianGrid. `--m-border-hex` #8ea0b5 is 2.68:1 on white. */
+export const LIGHT_CHART_GRID_HEX = "#7a8ea6";
+
+/**
+ * Light Paid on Time overlapping strokes. Generic Light remaps turn both
+ * series into nearby blues (~1.08:1). This pair is ≥3:1; Dark JSX hexes stay.
+ */
+export const LIGHT_AR_PAID_ON_TIME_STROKES = {
+  discounted: "#3b82f6",
+  nonDiscounted: "#102033",
+} as const;
+
 export const LIGHT_HIERARCHY = {
   "alert-critical": { channels: "185 28 28", hex: "#b91c1c" },
   forecast: { channels: "12 101 124", hex: "#0c657c" },

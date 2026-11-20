@@ -260,7 +260,7 @@ export function contactTenantAnySql(
   params: unknown[],
   paramIndex: number,
   alias?: string | null
-): string | null {
+): string {
   const col = contactJoinTenantColumn(map);
   if (!col) return "FALSE";
   if (!matchers.length) {
@@ -278,7 +278,7 @@ export function bindContactTenantAnySql(
   params: unknown[],
   paramIndex: number,
   alias?: string | null
-): string | null {
+): string {
   const matchers = requireNteTenantMatchers(String(tenantId || ""), companyTag);
   return contactTenantAnySql(map, matchers, params, paramIndex, alias);
 }

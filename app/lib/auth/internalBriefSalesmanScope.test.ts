@@ -21,6 +21,7 @@ import {
   internalBriefActorFromScope,
   internalBriefActorFromSession,
   internalBriefRequest,
+  internalBriefSecret,
   nestedInternalBriefRequest,
   parseInternalBriefSalesmanScopeHeader,
   requireApiTenant,
@@ -125,11 +126,14 @@ test("requireApiTenant internal: missing or invalid scope fails closed (403, res
   if (missing.ok) return;
   assert.equal(missing.response.status, 403);
 
+  const derived = internalBriefSecret();
+  const invalidHeaders: Record<string, string> = {
+    "x-mcubed-company-tag": "yb",
+    [INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER]: "{bad",
+  };
+  if (derived) invalidHeaders[INTERNAL_BRIEF_SECRET_HEADER] = derived;
   const invalid = new Request("http://briefing.internal/api/kpis", {
-    headers: {
-      "x-mcubed-company-tag": "yb",
-      [INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER]: "{bad",
-    },
+    headers: invalidHeaders,
   });
   const bad = await requireApiTenant(invalid);
   assert.equal(bad.ok, false);

@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { internalBriefActorFromSession, requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
+import {
+  briefingInternalSecretMissingResponse,
+  internalBriefActorFromSession,
+  requireApiSessionTab,
+} from "../../../../lib/auth/sessionTenant";
 import { filtersFromBody, MIKES_REPORT_BUILDER_TAB_ID, sendTestReportMail } from "../../../../lib/reports";
 import { internalErrorResponse } from "../../../../lib/http/internalError";
 
@@ -11,6 +15,8 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
   try {
     const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
+    const missingSecret = briefingInternalSecretMissingResponse();
+    if (missingSecret) return missingSecret;
     const body = await request.json().catch(function () {
       return {};
     });

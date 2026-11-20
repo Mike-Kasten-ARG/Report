@@ -22,6 +22,8 @@ export type CrmAccount = {
   email: string;
   creditHold: boolean;
   informCustomerId: string;
+  /** nte_customer.tenant_id when selected. Required on follow-up writes. */
+  tenantId?: string;
   salesman?: string;
   addressLine?: string;
   city?: string;
@@ -238,6 +240,8 @@ export function mapCrmAccountRow(row: Record<string, unknown> | null | undefined
           : row.cust_num
     ),
   };
+  const tenantId = textField(row.tenant_id != null ? row.tenant_id : row.tenantId);
+  if (tenantId) account.tenantId = tenantId;
   const salesman = polishPersonName(
     row.salesman != null ? row.salesman : row.slsman != null ? row.slsman : row.slsmn != null ? row.slsmn : row.slmn_name_full
   );
