@@ -168,8 +168,15 @@ test("#626 leftover SQL sites use NY today, not CURRENT_DATE; operators preserve
 
   const purchasing = repoSrc("app/lib/purchasingLib.ts");
   const exec = repoSrc("app/lib/executiveOverview.ts");
-  assert.equal(purchasing.indexOf("CURRENT_DATE") >= 0, true, "leave #621 purchasing receipts");
-  assert.equal(exec.indexOf("CURRENT_DATE") >= 0, true, "leave #621 executive overview");
+  assert.equal(purchasing.indexOf("CURRENT_DATE"), -1, "#621 purchasing receipts now NY today");
+  assert.equal(exec.indexOf("CURRENT_DATE"), -1, "#621 executive overview now NY today");
+  assert.equal(
+    purchasing.indexOf(' >= (" + QUOTE_DASHBOARD_TODAY_SQL + " - ') >= 0,
+    true,
+    "#621 purchasing recent receipts use NY today"
+  );
+  assert.equal(exec.indexOf(NY_TODAY_SQL + " - (") >= 0, true, "#621 exec SO age uses NY today");
+  assert.equal(exec.indexOf(") < " + NY_TODAY_SQL) >= 0, true, "#621 exec AP overdue uses NY today");
 });
 
 test("#626 PGlite fixtures that read warehouse dates stay text and use the parse CASE", function () {
