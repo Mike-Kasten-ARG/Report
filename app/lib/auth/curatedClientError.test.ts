@@ -6,6 +6,7 @@ import { CRM_SALESMAN_WRITE_ERROR } from "./crmSalesmanAdmin";
 import { PRODUCT_ACCESS_SETUP_PUBLIC, managedTenantErrorResponse } from "./managedTenantHttp";
 import { PRODUCT_ACCESS_SETUP_ERROR } from "./productAccessStore";
 import {
+  TENANT_SLUG_SPACES,
   TENANT_SLUG_TAKEN,
   TENANT_TAG_HAS_DATA,
   TENANTS_WRITE_SETUP_PUBLIC,
@@ -87,6 +88,11 @@ test("products is required stays a tenant 400", async function () {
 });
 
 test("slug taken and tag-has-data stay curated 400s without internals", async function () {
+  const spaces = managedTenantErrorResponse(new Error(TENANT_SLUG_SPACES), "admin/tenants/id");
+  const spacesBody = await readJson(spaces);
+  assert.equal(spaces.status, 400);
+  assert.equal(spacesBody.error, TENANT_SLUG_SPACES);
+
   const slug = managedTenantErrorResponse(new Error(TENANT_SLUG_TAKEN), "admin/tenants/id");
   const slugBody = await readJson(slug);
   assert.equal(slug.status, 400);

@@ -15,6 +15,7 @@ import {
 } from "./tenantDelete";
 import {
   TENANT_IDENTITY_REQUIRED,
+  TENANT_SLUG_SPACES,
   TENANT_SLUG_TAKEN,
   TENANT_TAG_HAS_DATA,
   TENANT_TAG_TAKEN,
@@ -28,6 +29,7 @@ const CLIENT_400 = new Set([
   "Name is required",
   "Name must be 80 characters or fewer",
   "Slug must be 1–32 letters, numbers, underscore, or hyphen.",
+  TENANT_SLUG_SPACES,
   "tenantId is required",
   "A tenant with that company tag or slug already exists",
   "Cannot deactivate the last active tenant",

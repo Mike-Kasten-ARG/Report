@@ -50,6 +50,10 @@ function resetStore() {
   };
 }
 
+function isIdentitySql(text: string) {
+  return /FOR UPDATE/i.test(text) && /INSERT INTO public\.audit_events/i.test(text);
+}
+
 function handleSql(text: string, values: unknown[]) {
   sqlCalls.push({ text: text, values: values });
 
@@ -57,38 +61,59 @@ function handleSql(text: string, values: unknown[]) {
     return [{ can_insert: true, can_update: true }];
   }
 
-  if (/\$tenant_update\$/i.test(text) || (/FOR UPDATE/i.test(text) && /INSERT INTO public\.audit_events/i.test(text))) {
-    const id = SS_ID;
+  if (isIdentitySql(text)) {
+    const id = String(values[0] || SS_ID);
     const tenant = tenants[id];
-    if (!tenant || tenant.deleted_at) throw new Error("TENANT_NOT_FOUND");
-    const newName = (text.match(/v_new_name text := '([^']*)'/) || [])[1] || tenant.name;
-    const newSlug = (text.match(/v_new_slug text := '([^']*)'/) || [])[1] || tenant.slug;
-    const newTag = (text.match(/v_new_tag text := '([^']*)'/) || [])[1] || tenant.company_tag;
-    if (newTag.toLowerCase() !== tenant.company_tag.toLowerCase()) {
+    if (!tenant || tenant.deleted_at) {
+      return [{ status: "TENANT_NOT_FOUND" }];
+    }
+    const slugChanging = !!values[1];
+    const newSlug = String(values[2]);
+    const tagChanging = !!values[3];
+    const newTag = String(values[4]);
+    const newName = String(values[5]);
+    if (tagChanging) {
       const clash = Object.keys(tenants).some(function (tid) {
         return tid !== id && tenants[tid].company_tag.toLowerCase() === newTag.toLowerCase();
       });
-      if (clash) throw new Error("TAG_TAKEN");
+      if (clash) return [{ status: "TAG_TAKEN" }];
       if (failCount) throw new Error("TAG_LOOKUP_FAILED");
-      if (footprintTables.length) throw new Error("TAG_HAS_DATA:" + footprintTables[0]);
+      if (footprintTables.length) return [{ status: "TAG_HAS_DATA" }];
     }
-    if (newSlug.toLowerCase() !== tenant.slug.toLowerCase()) {
+    if (slugChanging) {
       const clash = Object.keys(tenants).some(function (tid) {
         return tid !== id && tenants[tid].slug.toLowerCase() === newSlug.toLowerCase();
       });
-      if (clash) throw new Error("SLUG_TAKEN");
+      if (clash) return [{ status: "SLUG_TAKEN" }];
     }
     if (failAudit) throw new Error("audit failed");
     const before = { name: tenant.name, slug: tenant.slug, companyTag: tenant.company_tag };
     tenant.name = newName;
     tenant.slug = newSlug;
     tenant.company_tag = newTag;
+    let after: { name: string; slug: string; companyTag: string };
+    try {
+      after = JSON.parse(String(values[9] || "{}"));
+    } catch {
+      after = { name: newName, slug: newSlug, companyTag: newTag };
+    }
     auditRows.push({
-      action: AUDIT_ACTIONS.TENANT_UPDATE,
+      action: values[8],
       before: before,
-      after: { name: newName, slug: newSlug, companyTag: newTag },
+      after: after,
+      ip: values[10],
+      userAgent: values[11],
     });
-    return [];
+    return [
+      {
+        status: "ok",
+        audit_n: 1,
+        id: tenant.id,
+        name: tenant.name,
+        slug: tenant.slug,
+        company_tag: tenant.company_tag,
+      },
+    ];
   }
 
   if (/to_regclass\(/i.test(text) && /SELECT/i.test(text)) {
@@ -148,10 +173,16 @@ mock.module(new URL("../db.ts", import.meta.url).href, {
 
 let updateManagedTenantIdentity: typeof import("./tenantUpdate").updateManagedTenantIdentity;
 let probeTagKeyedFootprint: typeof import("./tenantUpdate").probeTagKeyedFootprint;
+let buildTenantIdentityUpdateQuery: typeof import("./tenantUpdate").buildTenantIdentityUpdateQuery;
 let buildTenantIdentityUpdateSql: typeof import("./tenantUpdate").buildTenantIdentityUpdateSql;
 
 before(async function () {
-  ({ updateManagedTenantIdentity, probeTagKeyedFootprint, buildTenantIdentityUpdateSql } = await import("./tenantUpdate"));
+  ({
+    updateManagedTenantIdentity,
+    probeTagKeyedFootprint,
+    buildTenantIdentityUpdateQuery,
+    buildTenantIdentityUpdateSql,
+  } = await import("./tenantUpdate"));
 });
 
 test("name and slug update writes one audit row with before/after in the same transaction", async function () {
@@ -169,15 +200,21 @@ test("name and slug update writes one audit row with before/after in the same tr
   assert.deepEqual(auditRows[0].before, { name: "Supply Solutions", slug: "ss", companyTag: "ss" });
   assert.deepEqual(auditRows[0].after, { name: "Supply", slug: "supply", companyTag: "ss" });
   const txn = sqlCalls.filter(function (call) {
-    return /\$tenant_update\$/i.test(call.text);
+    return isIdentitySql(call.text);
   });
   assert.equal(txn.length, 1);
   assert.match(txn[0].text, /deleted_at IS NULL/);
   assert.match(txn[0].text, /FOR UPDATE/);
-  assert.match(txn[0].text, /LOWER\(TRIM\(slug\)\)/);
-  assert.match(txn[0].text, /LOWER\(TRIM\(company_tag\)\)/);
+  assert.match(txn[0].text, /LOWER\(TRIM\(t\.slug\)\)/);
+  assert.match(txn[0].text, /LOWER\(TRIM\(t\.company_tag\)\)/);
   assert.match(txn[0].text, /INSERT INTO public\.audit_events/);
+  assert.match(txn[0].text, /\bip\b/);
+  assert.match(txn[0].text, /user_agent/);
+  assert.equal(txn[0].values[5], "Supply");
+  assert.equal(txn[0].values[2], "supply");
   assert.doesNotMatch(txn[0].text, /INSERT INTO public\.nte_|UPDATE public\.nte_|DELETE FROM public\.nte_/i);
+  assert.doesNotMatch(txn[0].text, /\$tenant_update\$/);
+  assert.equal(txn[0].text.indexOf("Supply") < 0, true);
 });
 
 test("slug collision is case-insensitive and includes a deleted tenant", async function () {
@@ -282,30 +319,41 @@ test("audit failure rolls back the tenant row", async function () {
 });
 
 test("generated SQL re-checks COUNT(*) for every tag-keyed table inside the locked transaction", function () {
-  const sql = buildTenantIdentityUpdateSql({
+  const query = buildTenantIdentityUpdateQuery({
     tenantId: SS_ID,
     name: "SS",
     slug: "ss",
     companyTag: "ssty",
+    slugChanging: false,
+    tagChanging: true,
     actorUserId: ACTOR_ID,
     actorUsername: "master",
+    presentTables: TAG_KEYED_TABLES,
   });
+  const sql = query.text;
   assert.match(sql, /FOR UPDATE/);
-  assert.match(sql, /SELECT COUNT\(\*\)::bigint FROM %s WHERE TRIM\((?:tenant_id|company_tag)::text\) = \$1/);
-  assert.match(sql, /IF v_n IS NULL THEN/);
-  assert.match(sql, /IF v_n <> 0 THEN/);
-  assert.match(sql, /EXCEPTION WHEN OTHERS THEN/);
-  assert.match(sql, /TAG_LOOKUP_FAILED/);
+  assert.match(sql, /SELECT COUNT\(\*\)::bigint FROM public\./);
+  assert.match(sql, /TRIM\((?:tenant_id|company_tag)::text\)/);
   for (let i = 0; i < TAG_KEYED_TABLES.length; i++) {
-    assert.match(sql, new RegExp("to_regclass\\('public\\." + TAG_KEYED_TABLES[i].table + "'\\)"));
+    assert.match(sql, new RegExp("public\\." + TAG_KEYED_TABLES[i].table + "\\b"));
   }
+  assert.match(sql, /public\.terms_csv/);
+  assert.match(sql, /TRIM\(tenant_id::text\) = TRIM\(\(SELECT company_tag FROM locked\)\)/);
   const forUpdateAt = sql.indexOf("FOR UPDATE");
   const firstCountAt = sql.indexOf("SELECT COUNT(*)::bigint");
   assert.ok(forUpdateAt >= 0 && firstCountAt > forUpdateAt);
   assert.doesNotMatch(sql, /INSERT INTO public\.nte_|UPDATE public\.nte_|DELETE FROM public\.nte_/i);
+  assert.doesNotMatch(sql, /\$tenant_update\$/);
+  assert.equal(query.values[5], "SS");
+  assert.equal(query.values[4], "ssty");
+  assert.equal(sql.indexOf("ssty") < 0, true);
+  assert.equal(sql.indexOf("'SS'") < 0, true);
   const src = readFileSync(join(process.cwd(), "app/lib/auth/tenantUpdate.ts"), "utf8");
   assert.match(src, /sql\.transaction/);
   assert.match(src, /deleted_at IS NULL/);
+  assert.doesNotMatch(src, /sqlLit/);
+  assert.doesNotMatch(src, /\$tenant_update\$/);
+  assert.equal(typeof buildTenantIdentityUpdateSql, "function");
 });
 
 test("probeTagKeyedFootprint reports empty vs hit tables and fails closed on lookup error", async function () {
@@ -323,4 +371,67 @@ test("probeTagKeyedFootprint reports empty vs hit tables and fails closed on loo
     },
     { message: TENANT_TAG_HAS_DATA }
   );
+});
+
+test("name with dollar-quotes, quotes, semicolons and backslashes round-trips as a bound parameter", async function () {
+  resetStore();
+  const nasty = "Acme $tenant_update$; DROP TABLE tenants; -- \\quotes\\ 'name'";
+  const result = await updateManagedTenantIdentity(
+    SS_ID,
+    { name: nasty },
+    { actorUserId: ACTOR_ID, actorUsername: "master" }
+  );
+  assert.equal(result.name, nasty);
+  assert.equal(tenants[SS_ID].name, nasty);
+  const txn = sqlCalls.filter(function (call) {
+    return isIdentitySql(call.text);
+  });
+  assert.equal(txn.length, 1);
+  assert.equal(txn[0].values[5], nasty);
+  assert.equal(txn[0].text.indexOf(nasty) < 0, true);
+  assert.doesNotMatch(txn[0].text, /\$tenant_update\$/);
+  assert.doesNotMatch(txn[0].text, /DROP TABLE/);
+});
+
+test("name-only save keeps the stored slug casing", async function () {
+  resetStore();
+  tenants[SS_ID].slug = "YB";
+  tenants[SS_ID].company_tag = "yb";
+  const result = await updateManagedTenantIdentity(
+    SS_ID,
+    { name: "YB Co", slug: "YB" },
+    { actorUserId: ACTOR_ID, actorUsername: "master" }
+  );
+  assert.equal(result.name, "YB Co");
+  assert.equal(result.slug, "YB");
+  assert.equal(tenants[SS_ID].slug, "YB");
+  const txn = sqlCalls.filter(function (call) {
+    return isIdentitySql(call.text);
+  });
+  assert.equal(txn[0].values[1], false);
+  assert.equal(txn[0].values[2], "YB");
+});
+
+test("tenant.update audit row binds IP and user agent", async function () {
+  resetStore();
+  const request = new Request("http://local.test/api/admin/tenants/" + SS_ID, {
+    method: "PATCH",
+    headers: {
+      "x-forwarded-for": "203.0.113.9, 10.0.0.1",
+      "user-agent": "TenantEditTest/1.0",
+    },
+  });
+  await updateManagedTenantIdentity(
+    SS_ID,
+    { name: "Supply" },
+    { actorUserId: ACTOR_ID, actorUsername: "master", request: request }
+  );
+  assert.equal(auditRows.length, 1);
+  assert.equal(auditRows[0].ip, "203.0.113.9");
+  assert.equal(auditRows[0].userAgent, "TenantEditTest/1.0");
+  const txn = sqlCalls.filter(function (call) {
+    return isIdentitySql(call.text);
+  });
+  assert.equal(txn[0].values[10], "203.0.113.9");
+  assert.equal(txn[0].values[11], "TenantEditTest/1.0");
 });

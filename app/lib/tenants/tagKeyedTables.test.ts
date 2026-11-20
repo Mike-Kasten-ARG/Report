@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import {
+  TAG_KEYED_SCHEMA_COLUMNS,
+  TAG_KEYED_SCHEMA_DISCOVERY_SQL,
+  TAG_KEYED_SCHEMA_EXTRAS,
   TAG_KEYED_TABLES,
   TAG_KEYED_TABLE_NAMES,
   allTagFootprintProbeSql,
   countTagRowsSql,
   isKnownTagKeyedTable,
+  tagKeyedGapsFromSchema,
   toRegclassSelectSql,
 } from "./tagKeyedTables";
 
@@ -41,6 +45,10 @@ const IGNORE_UUID_KEYED = new Set([
   "crm_audit_events",
   "crm_prospects",
   "crm_geo_cache",
+  "crm_activities",
+  "nte_customer",
+  "nte_contacts",
+  "nte_product",
   "collection_assignments",
   "collection_assignment_history",
   "collection_promises",
@@ -108,12 +116,60 @@ test("tag-keyed list has unique tables and NTE probes never write", function () 
   assert.match(probe, /to_regclass\('public\.terms_csv'\)/);
   assert.match(probe, /to_regclass\('public\.y_b_gl_finrep'\)/);
   assert.match(probe, /to_regclass\('public\.import_health_snapshots'\)/);
+  assert.match(probe, /to_regclass\('public\.nte_inventory_transfers'\)/);
+  assert.match(probe, /to_regclass\('public\.nte_po_links'\)/);
+  assert.match(probe, /to_regclass\('public\.nte_terms'\)/);
   assert.match(probe, /TAG_LOOKUP_FAILED/);
   assert.doesNotMatch(probe, /INSERT |UPDATE |DELETE /i);
   const src = readFileSync(join(process.cwd(), "app/lib/tenants/tagKeyedTables.ts"), "utf8");
   assert.doesNotMatch(src, /INSERT INTO public\.nte_|UPDATE public\.nte_|DELETE FROM public\.nte_/i);
   assert.match(toRegclassSelectSql(), /to_regclass\('public\.crm_territories'\)/);
   assert.match(countTagRowsSql(TAG_KEYED_TABLES[0]), /COUNT\(\*\)::int AS n/);
+  const terms = TAG_KEYED_TABLES.filter(function (row) {
+    return row.table === "terms_csv";
+  })[0];
+  const finrep = TAG_KEYED_TABLES.filter(function (row) {
+    return row.table === "y_b_gl_finrep";
+  })[0];
+  assert.equal(terms.keyColumn, "tenant_id");
+  assert.equal(finrep.keyColumn, "tenant_id");
+  assert.match(countTagRowsSql(terms), /TRIM\(tenant_id::text\) = \$1/);
+  assert.match(countTagRowsSql(finrep), /TRIM\(tenant_id::text\) = \$1/);
+});
+
+test("information_schema snapshot of company-tag-like columns is fully covered", function () {
+  assert.match(TAG_KEYED_SCHEMA_DISCOVERY_SQL, /information_schema\.columns/);
+  assert.match(TAG_KEYED_SCHEMA_DISCOVERY_SQL, /information_schema\.tables/);
+  assert.match(TAG_KEYED_SCHEMA_DISCOVERY_SQL, /company_tag/);
+  assert.match(TAG_KEYED_SCHEMA_DISCOVERY_SQL, /tenant_id/);
+  const gaps = tagKeyedGapsFromSchema(TAG_KEYED_SCHEMA_COLUMNS);
+  assert.deepEqual(gaps, [], gaps.join("\n"));
+  const extraOk: Record<string, boolean> = {};
+  for (let i = 0; i < TAG_KEYED_SCHEMA_EXTRAS.length; i++) extraOk[TAG_KEYED_SCHEMA_EXTRAS[i]] = true;
+  const snapshot: Record<string, string> = {};
+  for (let i = 0; i < TAG_KEYED_SCHEMA_COLUMNS.length; i++) {
+    snapshot[TAG_KEYED_SCHEMA_COLUMNS[i].table_name] = TAG_KEYED_SCHEMA_COLUMNS[i].column_name;
+  }
+  const uncovered: string[] = [];
+  for (let i = 0; i < TAG_KEYED_TABLES.length; i++) {
+    const row = TAG_KEYED_TABLES[i];
+    if (extraOk[row.table]) continue;
+    if (!snapshot[row.table]) {
+      uncovered.push(row.table + " not in TAG_KEYED_SCHEMA_COLUMNS");
+      continue;
+    }
+    if (snapshot[row.table] !== row.keyColumn) {
+      uncovered.push(row.table + " snapshot " + snapshot[row.table] + " vs " + row.keyColumn);
+    }
+  }
+  assert.deepEqual(uncovered, [], uncovered.join("\n"));
+  assert.ok(TAG_KEYED_TABLE_NAMES.indexOf("nte_inventory_transfers") >= 0);
+  assert.ok(TAG_KEYED_TABLE_NAMES.indexOf("nte_po_links") >= 0);
+  assert.ok(TAG_KEYED_TABLE_NAMES.indexOf("nte_terms") >= 0);
+  const missingFromList = tagKeyedGapsFromSchema(
+    TAG_KEYED_SCHEMA_COLUMNS.concat([{ table_name: "nte_brand_new_tag_table", column_name: "tenant_id" }])
+  );
+  assert.ok(missingFromList.length >= 1, "completeness helper must fail when a schema table is missing");
 });
 
 test("FAILS if a tag-keyed table or query exists in code/schema but is missing from the list", function () {

@@ -105,7 +105,7 @@ export async function PATCH(
       tenant = await updateManagedTenant(
         tenantId,
         { name: patch.name, slug: patch.slug, companyTag: patch.companyTag },
-        { actorUserId: actor.actorId, actorUsername: actor.actorLabel }
+        { actorUserId: actor.actorId, actorUsername: actor.actorLabel, request: request }
       );
     }
 

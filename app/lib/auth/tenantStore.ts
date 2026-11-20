@@ -102,7 +102,13 @@ export async function getManagedTenant(tenantId: string): Promise<ManagedTenant 
 export async function updateManagedTenant(
   tenantId: string,
   input: { name?: unknown; slug?: unknown; companyTag?: unknown },
-  actor?: { actorUserId?: string | null; actorUsername?: string | null }
+  actor?: {
+    actorUserId?: string | null;
+    actorUsername?: string | null;
+    request?: Request;
+    ip?: string | null;
+    userAgent?: string | null;
+  }
 ) {
   const { updateManagedTenantIdentity } = await import("./tenantUpdate");
   return updateManagedTenantIdentity(tenantId, input, actor);

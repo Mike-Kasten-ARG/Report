@@ -92,7 +92,7 @@ export function parseAdminTenantPatch(body: Record<string, unknown>): AdminTenan
       companyTag: body.companyTag,
     });
     if (parsed.name) patch.name = parsed.name;
-    if (parsed.slug) patch.slug = parsed.slug;
+    if (parsed.slug) patch.slug = String(body.slug).trim();
     if (parsed.companyTag) patch.companyTag = parsed.companyTag;
   }
   if (typeof body.active === "boolean") {

@@ -9,6 +9,7 @@ export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 export const TENANT_TAG_TAKEN = "A tenant with that company tag already exists";
 export const TENANT_SLUG_TAKEN = "A tenant with that slug already exists";
+export const TENANT_SLUG_SPACES = "Slug cannot contain spaces.";
 export const TENANT_TAG_HAS_DATA = "Company tag cannot change because warehouse or app data already uses it.";
 export const TENANT_IDENTITY_REQUIRED = "name, slug, or companyTag is required";
 
@@ -77,9 +78,17 @@ export function parseCompanyTagInput(value: unknown): string {
 }
 
 export function parseSlugInput(value: unknown): string {
-  const slug = slugFromCompanyTag(String(value == null ? "" : value));
+  const trimmed = String(value == null ? "" : value).trim();
+  if (/\s/.test(trimmed)) throw new Error(TENANT_SLUG_SPACES);
+  const slug = trimmed.toLowerCase();
   if (!slug || !TAG_RE.test(slug)) throw new Error("Slug must be 1–32 letters, numbers, underscore, or hyphen.");
   return slug;
+}
+
+/** True when the submitted slug is the stored value (trim only — do not rewrite case). */
+export function slugUnchanged(incoming: unknown, stored: string | null | undefined): boolean {
+  if (incoming == null) return true;
+  return String(incoming).trim() === String(stored == null ? "" : stored).trim();
 }
 
 /** Master-only name / slug / zero-footprint company tag. */

@@ -66,7 +66,7 @@ test("serialize + patch planning matches public.tenants fields", function () {
   assert.deepEqual(parseAdminTenantPatch({ products: { bi: true, crm: false, collections: true } }), {
     products: { bi: true, crm: false, collections: true },
   });
-  assert.deepEqual(parseAdminTenantPatch({ slug: "SUP" }), { slug: "sup" });
+  assert.deepEqual(parseAdminTenantPatch({ slug: "SUP" }), { slug: "SUP" });
   assert.deepEqual(parseAdminTenantPatch({ companyTag: "YB" }), { companyTag: "yb" });
   assert.throws(function () {
     parseAdminTenantPatch({});

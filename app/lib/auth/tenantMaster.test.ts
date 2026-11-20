@@ -7,6 +7,7 @@ import {
   parseSlugInput,
   parseUpdateTenantInput,
   slugFromCompanyTag,
+  slugUnchanged,
   TENANT_IDENTITY_REQUIRED,
   TENANTS_WRITE_GRANT_SQL,
   tenantsWriteSetupError,
@@ -39,6 +40,12 @@ test("parseUpdateTenantInput normalizes name, slug, and company tag", function (
   assert.deepEqual(parseUpdateTenantInput({ companyTag: "YB" }), { companyTag: "yb" });
   assert.equal(parseSlugInput(" MG-2 "), "mg-2");
   assert.throws(function () {
+    parseSlugInput("yb 2");
+  }, /Slug cannot contain spaces/);
+  assert.throws(function () {
+    parseUpdateTenantInput({ slug: "yb 2" });
+  }, /Slug cannot contain spaces/);
+  assert.throws(function () {
     parseUpdateTenantInput({ name: "   " });
   }, /Name is required/);
   assert.throws(function () {
@@ -50,6 +57,9 @@ test("parseUpdateTenantInput normalizes name, slug, and company tag", function (
   assert.throws(function () {
     parseUpdateTenantInput({});
   }, new RegExp(TENANT_IDENTITY_REQUIRED));
+  assert.equal(slugUnchanged("YB", "YB"), true);
+  assert.equal(slugUnchanged(" YB ", "YB"), true);
+  assert.equal(slugUnchanged("yb", "YB"), false);
 });
 
 test("unmapped NTE tags ignore tags already on public.tenants", function () {
