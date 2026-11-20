@@ -192,9 +192,14 @@ export function parseInformMoney(value: unknown): number | null {
  * Shared with informDateSql: only a real MM/DD/YYYY, MM/DD/YY (2000+YY),
  * or ISO YYYY-MM-DD with year >= 1. Hyphen MDY, 5-digit years, and
  * Date.parse junk are invalid ("" → open).
+ * Postgres TRIM() strips spaces only; JS String.trim() also strips tabs
+ * and newlines, so space-only trim here. Tab/newline padding is invalid.
  */
 export function parseInformDate(value: unknown): string {
-  const raw = textField(value);
+  const raw =
+    value instanceof Date
+      ? value.toISOString()
+      : String(value == null ? "" : value).replace(/^ +| +$/g, "");
   if (!raw) return "";
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
     return calendarIsoFromParts(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)), Number(raw.slice(8, 10)));

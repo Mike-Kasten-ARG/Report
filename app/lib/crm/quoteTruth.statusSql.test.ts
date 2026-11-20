@@ -157,6 +157,14 @@ const DATE_CASES: Array<{
   { name: "hyphen MDY Feb 31 is open, not Date.parse rollover", expDate: "02-31-2026", parseIso: "", expected: "open" },
   { name: "ISO year 0050 is year 50 not 1950", expDate: "0050-01-01", parseIso: "0050-01-01", expected: "expired" },
   { name: "5-digit MDY is not year 1000", expDate: "01/01/10000", parseIso: "", expected: "open" },
+  { name: "tab before past MDY is open", expDate: "\t01/07/2025", parseIso: "", expected: "open" },
+  { name: "tab after past MDY is open", expDate: "01/07/2025\t", parseIso: "", expected: "open" },
+  { name: "newline before past MDY is open", expDate: "\n01/07/2025", parseIso: "", expected: "open" },
+  { name: "newline after past MDY is open", expDate: "01/07/2025\n", parseIso: "", expected: "open" },
+  { name: "tab before future MDY is open", expDate: "\t12/31/2099", parseIso: "", expected: "open" },
+  { name: "tab after future MDY is open", expDate: "12/31/2099\t", parseIso: "", expected: "open" },
+  { name: "newline before future MDY is open", expDate: "\n12/31/2099", parseIso: "", expected: "open" },
+  { name: "newline after future MDY is open", expDate: "12/31/2099\n", parseIso: "", expected: "open" },
 ];
 
 test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not throw", async function () {
@@ -215,6 +223,14 @@ test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not
       { name: "hyphen MDY Feb 31", expDate: "02-31-2026", expected: "open" },
       { name: "ISO year 0050", expDate: "0050-01-01", expected: "expired" },
       { name: "5-digit MDY", expDate: "01/01/10000", expected: "open" },
+      { name: "tab before past MDY", expDate: "\t01/07/2025", expected: "open" },
+      { name: "tab after past MDY", expDate: "01/07/2025\t", expected: "open" },
+      { name: "newline before past MDY", expDate: "\n01/07/2025", expected: "open" },
+      { name: "newline after past MDY", expDate: "01/07/2025\n", expected: "open" },
+      { name: "tab before future MDY", expDate: "\t12/31/2099", expected: "open" },
+      { name: "tab after future MDY", expDate: "12/31/2099\t", expected: "open" },
+      { name: "newline before future MDY", expDate: "\n12/31/2099", expected: "open" },
+      { name: "newline after future MDY", expDate: "12/31/2099\n", expected: "open" },
     ];
     for (let i = 0; i < followUps.length; i++) {
       const row = followUps[i];
