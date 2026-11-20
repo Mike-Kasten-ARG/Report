@@ -989,6 +989,12 @@ async function loadPoDetail(schema, po: string, q, receiptScope: ReceiptFeedScop
   if (!poCol) return { header: null, lines: [], receipts: [], todos: ["TODO(backend): cannot load PO detail without a PO number column."] };
   const bits = headerSelectList(schema);
   const headerParams = [po];
+  // Newest parsed PO date in the already-bound tenant scope; tenant + PO# break ties.
+  const headerOrder =
+    (bits.dateCol ? sqlDate(bits.dateCol) + " DESC NULLS LAST, " : "") +
+    "TRIM(h.tenant_id::text), TRIM((" +
+    poCol +
+    ")::text)";
   const headerRows = await runSql(
     "SELECT " +
       bits.select +
@@ -996,6 +1002,8 @@ async function loadPoDetail(schema, po: string, q, receiptScope: ReceiptFeedScop
       poCol +
       ")::text) = TRIM($1)" +
       tenantAnd("h", q, headerParams) +
+      " ORDER BY " +
+      headerOrder +
       " LIMIT 1",
     headerParams
   );
@@ -1337,6 +1345,7 @@ export async function loadReceipts(q) {
 
 export async function loadVendors(q) {
   q = { ...q, po: null, q: null };
+  const kpiLabel = purchasingKpiBounds(q).label;
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
   const receiptScope = await loadReceiptFeedScope(schema, q);
@@ -1346,6 +1355,7 @@ export async function loadVendors(q) {
       todos,
       rows: [],
       catalogs: emptyCatalogs(),
+      kpiLabel,
       ...receiptFeedFields(receiptScope),
       ruleNote: todoNote(todos),
     };
@@ -1411,6 +1421,7 @@ export async function loadVendors(q) {
   const recDate = rIdent(schema, "recDate");
   const recVendor = rIdent(schema, "vendor");
   let receivedRows: any[] = [];
+  // Received YTD: parsed receipt date, q.kpiStart..q.kpiEnd, loaded tags, mapped ext.
   if (receiptFeedLoaded && recAmt && recDate && recVendor) {
     const recParams = [q.kpiStart, q.kpiEnd];
     receivedRows = await runSql(
@@ -1564,6 +1575,7 @@ export async function loadVendors(q) {
     todos,
     rows: out,
     catalogs: { vendors: names.slice(), buyers: [], warehouses: [] },
+    kpiLabel,
     ...receiptFeedFields(receiptScope),
     ruleNote: withReceiptNote(
       "Vendor rollup from purchase orders, plus receipts and lines when present. " + todoNote(todos),
