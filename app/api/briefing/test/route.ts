@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { runMorningBrief } from "../../../lib/briefing/run";
-import { requireApiSessionTab, restrictedSalesmanResponse } from "../../../lib/auth/sessionTenant";
+import {
+  briefingInternalSecretMissingResponse,
+  requireApiSessionTab,
+  restrictedSalesmanResponse,
+} from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
 import { curatedRouteErrorResponse } from "../../../lib/http/curatedRouteError";
@@ -15,6 +19,8 @@ export async function POST(request: Request) {
     if (!scoped.ok) return scoped.response;
     const denied = restrictedSalesmanResponse(scoped.tenant);
     if (denied) return denied;
+    const missingSecret = briefingInternalSecretMissingResponse();
+    if (missingSecret) return missingSecret;
     const result = await runMorningBrief({
       request: request,
       tenantId: scoped.tenant.tenantId,

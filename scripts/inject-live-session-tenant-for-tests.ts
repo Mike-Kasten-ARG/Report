@@ -8,3 +8,9 @@ import { installLiveSessionUserForTests } from "../app/lib/auth/liveSessionUser"
 
 installLiveSessionTenantForTests();
 installLiveSessionUserForTests();
+
+// briefing.internal HMAC is derived from CRON_SECRET. Tests that call
+// internalBriefRequest need a non-empty value; fail-closed cases unset it.
+if (!String(process.env.CRON_SECRET || "").trim()) {
+  process.env.CRON_SECRET = "askmike-test-cron-secret";
+}

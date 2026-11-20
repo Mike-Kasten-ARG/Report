@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
   canAccessProduct,
@@ -72,13 +73,61 @@ function sessionSlsmanCodes(value: unknown): string[] {
 
 export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
 export const INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER = "x-mcubed-salesman-scope";
-/** Same header PR #404 verifies with timingSafeEqual; strip it on non-internal nested GETs. */
+/** Verified with timingSafeEqual against HMAC-SHA256(CRON_SECRET). Strip on nested non-internal GETs. */
 export const INTERNAL_BRIEF_SECRET_HEADER = "x-mcubed-internal-secret";
+/** Domain-separated HMAC message. Derived value must never equal CRON_SECRET itself. */
+export const INTERNAL_BRIEF_SECRET_INFO = "askmike:briefing.internal:v1";
+/** JSON body when CRON_SECRET is missing/empty. Do not mention the derived value. */
+export const INTERNAL_BRIEF_NOT_CONFIGURED = "Service unavailable";
 
 export function headersWithoutInternalBriefSecret(headers: Headers): Headers {
   const next = new Headers(headers);
   next.delete(INTERNAL_BRIEF_SECRET_HEADER);
   return next;
+}
+
+/**
+ * HMAC-SHA256(key=CRON_SECRET, msg=INTERNAL_BRIEF_SECRET_INFO) as hex.
+ * Null when CRON_SECRET is missing or empty — fail closed, no hostname-only trust.
+ */
+export function internalBriefSecret(): string | null {
+  const cron = String(process.env.CRON_SECRET || "").trim();
+  if (!cron) return null;
+  return createHmac("sha256", cron).update(INTERNAL_BRIEF_SECRET_INFO, "utf8").digest("hex");
+}
+
+export function requireBriefingInternalSecret(): string {
+  const secret = internalBriefSecret();
+  if (!secret) {
+    throw new Error(INTERNAL_BRIEF_NOT_CONFIGURED);
+  }
+  return secret;
+}
+
+/** Route-level fail-closed: 503 JSON before any briefing work/sends. */
+export function briefingInternalSecretMissingResponse(): NextResponse | null {
+  if (internalBriefSecret()) return null;
+  return NextResponse.json({ error: INTERNAL_BRIEF_NOT_CONFIGURED }, { status: 503 });
+}
+
+function timingSafeStringEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left, "utf8");
+  const b = Buffer.from(right, "utf8");
+  if (a.length !== b.length) {
+    const dummy = a.length > 0 ? a : b;
+    if (dummy.length > 0) timingSafeEqual(dummy, dummy);
+    return false;
+  }
+  if (a.length === 0) return false;
+  return timingSafeEqual(a, b);
+}
+
+function internalBriefSecretAuthorized(request: Request): boolean {
+  const expected = internalBriefSecret();
+  if (!expected) return false;
+  const provided = String(request.headers.get(INTERNAL_BRIEF_SECRET_HEADER) || "").trim();
+  if (!provided) return false;
+  return timingSafeStringEqual(provided, expected);
 }
 
 /**
@@ -144,9 +193,9 @@ export function readInternalBriefActor(request: Request): InternalBriefActor | n
 
 /**
  * Nested GET for Ask/report tools. Only stays on briefing.internal when the
- * parent is already a verified internal request (same check requireApiTenant
- * uses). Never promotes a user/session request. Re-applies companyTag + actor
- * via internalBriefRequest so PR #404's secret header rebases in one place.
+ * parent is already a verified internal request (host + derived secret, same
+ * check requireApiTenant uses). Never promotes a user/session request.
+ * Re-applies companyTag, actor, and the derived secret via internalBriefRequest.
  */
 export function nestedInternalBriefRequest(
   request: Request,
@@ -394,12 +443,16 @@ export function salesmanByTenantCodesFromScope(scope: SalesmanScope): string[] |
   return null;
 }
 
-export function isInternalBriefRequest(request: Request) {
+export function isInternalBriefHost(request: Request) {
   try {
     return new URL(request.url).hostname === "briefing.internal";
   } catch {
     return false;
   }
+}
+
+export function isInternalBriefRequest(request: Request) {
+  return isInternalBriefHost(request) && internalBriefSecretAuthorized(request);
 }
 
 export function internalBriefRequest(
@@ -408,12 +461,14 @@ export function internalBriefRequest(
   companyTag: string,
   actor: InternalBriefActor | null
 ) {
-  const headers = new Headers(request.headers);
+  const secret = requireBriefingInternalSecret();
+  const headers = headersWithoutInternalBriefSecret(request.headers);
   headers.delete(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER);
   const tag = String(companyTag || "").trim();
   if (tag) headers.set(INTERNAL_BRIEF_COMPANY_TAG_HEADER, tag);
   const encoded = encodeInternalBriefSalesmanScope(actor);
   if (encoded) headers.set(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER, encoded);
+  headers.set(INTERNAL_BRIEF_SECRET_HEADER, secret);
   return new Request("http://briefing.internal" + path, { headers: headers });
 }
 
