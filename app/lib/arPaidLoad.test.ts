@@ -247,8 +247,12 @@ test("sidebar Last 3 years still maps to the YoY window, not a per-screen year",
   const year2026 = parseYearMonth(new Request("http://local.test/api/ar/paid?year=2026"), now);
   assert.equal(year2026.startDate, "2026-01-01");
   const src = read("app/components/SidebarFilters.tsx");
-  assert.match(src, /Last 3 years/);
+  const rail = read("app/lib/sidebarRail.ts");
+  assert.match(rail, /value: "Last 3 years"/);
+  assert.match(rail, /option: "Last 3 years"/);
+  assert.match(src, /sidebarYearIdleChip\(pathname\)/);
   assert.match(src, /option value="all"/);
+  assert.match(src, /\{yearIdle\.option\}/);
 });
 
 test("AR paid KPI period/month filter is also applied to Adjustments by GL, and paid_date is parsed once", function () {

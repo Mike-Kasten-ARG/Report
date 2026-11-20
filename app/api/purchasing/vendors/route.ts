@@ -32,7 +32,7 @@ export async function GET(request: Request) {
         { key: "openCount", label: "Open POs", format: "number" },
         { key: "openValue", label: "Open $", format: "money" },
         { key: "orderedYtd", label: period.orderedHeader, format: "money" },
-        { key: "receivedYtd", label: period.receivedTooltip, format: "money" },
+        { key: "receivedYtd", label: period.receivedHeader, format: "money" },
         { key: "avgLeadDays", label: "Avg lead days", format: "number" },
         { key: "pctComplete", label: "Pct complete", format: "number" },
         { key: "overdueOpens", label: "Overdue opens", format: "number" },
