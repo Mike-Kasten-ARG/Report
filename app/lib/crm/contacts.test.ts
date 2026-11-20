@@ -40,6 +40,7 @@ import {
   bindContactTenantAnySql,
   contactListCountSql,
   contactListPartyTypesSql,
+  contactTenantAnySql,
 } from "./contactsSource";
 import { crmContactsDatabaseUrlFromEnv } from "./contactsDb";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
@@ -311,6 +312,75 @@ test("contact list COUNT and partyTypes SQL bind tenant ANY and fail closed with
   );
   assert.match(closedTypes, /AND FALSE AND NULLIF/);
   assert.deepEqual(closedTypeParams, []);
+});
+
+test("contact list COUNT binds tenant ANY at $k+1 when where.params are pre-seeded", function () {
+  const countParams: unknown[] = ["%ada%", "AP"];
+  const countSql = contactListCountSql(
+    '"public"."nte_contacts"',
+    "name ILIKE $1 AND contact_type = $2",
+    { tenantId: "tenant_id", nteCustomerId: "nte_customer_id" },
+    CRM_YB_TENANT_ID,
+    CRM_YB_COMPANY_TAG,
+    countParams
+  );
+  assert.match(
+    countSql,
+    /WHERE name ILIKE \$1 AND contact_type = \$2 AND TRIM\("tenant_id"::text\) = ANY\(\$3::text\[\]\)/
+  );
+  assert.doesNotMatch(countSql, /ANY\(\$1::text\[\]\)/);
+  assert.doesNotMatch(countSql, /ANY\(\$2::text\[\]\)/);
+  assert.deepEqual(countParams, ["%ada%", "AP", [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+  assert.doesNotMatch(countSql, new RegExp(CRM_YB_TENANT_ID));
+  assert.doesNotMatch(countSql, /'yb'/i);
+});
+
+test("contact meta helpers throw Pick one tenant on empty tags", function () {
+  const map = { tenantId: "tenant_id", nteCustomerId: "nte_customer_id" };
+  function isPickOne(e: unknown) {
+    return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+  }
+
+  const bindParams: unknown[] = ["pre"];
+  assert.throws(function () {
+    bindContactTenantAnySql(map, "", null, bindParams, bindParams.length + 1);
+  }, isPickOne);
+  assert.deepEqual(bindParams, ["pre"]);
+  assert.throws(function () {
+    bindContactTenantAnySql(map, "   ", "   ", [], 1);
+  }, isPickOne);
+
+  const countParams: unknown[] = ["%ada%"];
+  assert.throws(function () {
+    contactListCountSql('"public"."nte_contacts"', "TRUE", map, "", null, countParams);
+  }, isPickOne);
+  assert.deepEqual(countParams, ["%ada%"]);
+
+  const typeParams: unknown[] = [];
+  assert.throws(function () {
+    contactListPartyTypesSql(
+      '"public"."nte_contacts"',
+      { partyType: "party_type", tenantId: "tenant_id", nteCustomerId: "nte_customer_id" },
+      "",
+      undefined,
+      typeParams
+    );
+  }, isPickOne);
+  assert.deepEqual(typeParams, []);
+
+  const anyParams: unknown[] = [];
+  assert.throws(function () {
+    contactTenantAnySql(map, [], anyParams, 1);
+  }, isPickOne);
+  assert.deepEqual(anyParams, []);
+
+  assert.throws(function () {
+    wrapWithAccountName("SELECT 1", map, null, "subquery", undefined, {
+      tenantId: "",
+      companyTag: null,
+      params: [],
+    });
+  }, isPickOne);
 });
 
 test("wrapWithAccountName left-joins customer name without rewriting filters", function () {
