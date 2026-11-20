@@ -45,6 +45,23 @@ test("column does not exist is not a missing table", function () {
   assert.equal(parseMissingColumnName(invoiceIds), "invoice_ids");
 });
 
+test("missing column on .cause is still a missing column", function () {
+  const wrapped = new Error("TODO(backend): ALTER missing column note_type") as Error & { cause?: unknown };
+  wrapped.cause = new Error('column "note_type" does not exist');
+  assert.equal(isCollectionsMissingColumn(wrapped), true);
+  assert.equal(isCollectionsMissingRelation(wrapped), false);
+
+  const loop = new Error("loop") as Error & { cause?: unknown };
+  loop.cause = loop;
+  assert.equal(isCollectionsMissingColumn(loop), false);
+
+  const outer = new Error("TODO(backend): setup") as Error & { cause?: unknown };
+  const col = new Error('column "collector_label" does not exist') as Error & { cause?: unknown };
+  outer.cause = col;
+  col.cause = outer;
+  assert.equal(isCollectionsMissingColumn(outer), true);
+});
+
 test("setup error never returns the raw driver message", function () {
   const todo = "TODO(backend): GRANT SELECT on collection_notes.";
   assert.equal(collectionsSetupErrorMessage(new Error(todo), todo), todo);

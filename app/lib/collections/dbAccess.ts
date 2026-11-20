@@ -64,8 +64,18 @@ export function isCollectionsMissingRelation(e: unknown): boolean {
 
 export function isCollectionsMissingColumn(e: unknown): boolean {
   if (collectionsSqlState(e) === SQLSTATE_UNDEFINED_COLUMN) return true;
-  const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
-  return /column ["']?.+["']? does not exist/.test(msg);
+  const seen = new Set<object>();
+  let cur: unknown = e;
+  for (let depth = 0; depth < 5 && cur != null; depth++) {
+    if (cur && typeof cur === "object") {
+      if (seen.has(cur)) break;
+      seen.add(cur);
+    }
+    const msg = collectionsErrorMessage(cur).toLowerCase();
+    if (/column ["']?.+["']? does not exist/.test(msg)) return true;
+    cur = cur && typeof cur === "object" ? (cur as { cause?: unknown }).cause : undefined;
+  }
+  return false;
 }
 
 export function parseMissingColumnName(e: unknown): string | null {

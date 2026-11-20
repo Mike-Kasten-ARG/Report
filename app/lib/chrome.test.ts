@@ -131,6 +131,7 @@ test("Collections mobile top bar keeps the product name and does not cap it to 9
   assert.match(mobileAsk, /sm:hidden/);
   assert.match(mobileAsk, />AI</);
   assert.match(mobileAsk, /hidden sm:inline/);
+  assert.match(mobileAsk, /aria-label="Ask Mike"/);
   assert.match(mobileAsk, /Ask Mike/);
 
   const trigger = switcher.slice(

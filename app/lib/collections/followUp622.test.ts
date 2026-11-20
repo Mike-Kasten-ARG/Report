@@ -55,3 +55,9 @@ test("#622 Collections mobile header drops the 9rem name cap", function () {
   assert.doesNotMatch(header, /max-w-\[9rem\]/);
   assert.match(header, /flex min-w-0 flex-1/);
 });
+
+test("#622 mobile AI chip keeps aria-label Ask Mike", function () {
+  const askHost = read("app/components/CollectionsAskMikeHost.tsx");
+  const mobileAsk = askHost.slice(askHost.indexOf("export function CollectionsAskMikeMobileButton"));
+  assert.match(mobileAsk, /aria-label="Ask Mike"/);
+});
