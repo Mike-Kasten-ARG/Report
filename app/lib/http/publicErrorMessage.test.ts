@@ -43,6 +43,13 @@ test("apiUiErrorText keeps 4xx and 503 API copy and hides 5xx/network/parse SQL"
   assert.equal(apiUiErrorText(dup, 400), dup);
   assert.equal(apiUiErrorText(logo, 400), logo);
   assert.equal(apiUiErrorText("Collector assignment is not available yet.", 503), "Collector assignment is not available yet.");
+  assert.equal(
+    apiUiErrorText(
+      "Collections setup/permissions are incomplete. Ask the database owner to grant the app role and create missing tables.",
+      503
+    ),
+    "Collections setup/permissions are incomplete. Ask the database owner to grant the app role and create missing tables."
+  );
   assert.equal(apiUiErrorText(SQL_LEAK, 500), PUBLIC_UI_ERROR_MESSAGE);
   assert.equal(apiUiErrorText(SQL_LEAK, 0), PUBLIC_UI_ERROR_MESSAGE);
   assert.equal(apiUiErrorText(PARSE_LEAK), PUBLIC_UI_ERROR_MESSAGE);

@@ -108,6 +108,33 @@ test("collectionsHttpResponse 503 setup copy never includes appended SQL", async
   }
 });
 
+test("collectionsHttpResponse uses generic 500 copy for connection and syntax errors", async function () {
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = function () {
+    logged.push(Array.prototype.slice.call(arguments));
+  };
+  try {
+    const conn = collectionsHttpResponse(new Error("Connection terminated unexpectedly"), "collections/letters/sends");
+    const connBody = await readJson(conn);
+    assert.equal(conn.status, 500);
+    assert.equal(connBody.error, INTERNAL_ERROR_MESSAGE);
+    assert.equal(connBody.code, INTERNAL_ERROR_CODE);
+    assert.notEqual(connBody.error, COLLECTIONS_GENERIC_SETUP);
+    assert.equal(JSON.stringify(connBody).indexOf("Connection terminated") < 0, true);
+
+    const syn = collectionsHttpResponse(new Error('syntax error at or near "SELECT"'), "collections/assignments");
+    const synBody = await readJson(syn);
+    assert.equal(syn.status, 500);
+    assert.equal(synBody.error, INTERNAL_ERROR_MESSAGE);
+    assert.notEqual(synBody.error, COLLECTIONS_GENERIC_SETUP);
+    assert.equal(JSON.stringify(synBody).indexOf("syntax error") < 0, true);
+    assert.ok(logged.length >= 1);
+  } finally {
+    console.error = original;
+  }
+});
+
 test("collectionsHttpResponse does not treat raw DB text as a 400", async function () {
   const leak =
     'null value in column "customerId" violates not-null constraint DETAIL: Fail amount required';

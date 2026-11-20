@@ -10,6 +10,7 @@ import {
   fetchLetterSends,
   LETTERS_SENDS_PATH,
 } from "./letterClient";
+import { COLLECTIONS_GENERIC_SETUP } from "./httpError";
 
 test("parseLetterTypesPayload accepts locked array [{ id, name, key }]", function () {
   assert.deepEqual(
@@ -119,6 +120,13 @@ test("fetchLetterSends reads the outbound ledger", async function () {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   });
   assert.equal(unauth.status, 401);
+
+  const setup = await fetchLetterSends(null, async function () {
+    return new Response(JSON.stringify({ error: COLLECTIONS_GENERIC_SETUP }), { status: 503 });
+  });
+  assert.equal(setup.status, 503);
+  assert.equal(setup.error, COLLECTIONS_GENERIC_SETUP);
+  assert.equal(setup.events.length, 0);
 });
 
 test("printCollectionLettersPdf returns application/pdf via fetch→blob", async function () {

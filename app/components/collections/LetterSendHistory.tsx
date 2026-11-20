@@ -17,6 +17,7 @@ export default function LetterSendHistory({ refreshKey }: { refreshKey?: number 
   const [result, setResult] = useState<LetterSendListResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState(0);
 
   useEffect(
     function () {
@@ -26,6 +27,7 @@ export default function LetterSendHistory({ refreshKey }: { refreshKey?: number 
         if (cancelled) return;
         setLoading(false);
         setResult(next);
+        setStatus(next.status);
         setError(next.status === 401 ? "Unauthorized" : next.error);
       });
       return function () {
@@ -47,7 +49,7 @@ export default function LetterSendHistory({ refreshKey }: { refreshKey?: number 
       {loading ? <UiLoading label="Loading send history" /> : null}
       {error && !events.length ? (
         <div className="mt-3">
-          <UiError error={error} />
+          <UiError error={error} status={status} />
         </div>
       ) : null}
       {!loading && !events.length && !error ? (

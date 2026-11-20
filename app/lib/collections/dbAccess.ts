@@ -10,6 +10,13 @@ export const SQLSTATE_UNDEFINED_TABLE = "42P01";
 export const SQLSTATE_INSUFFICIENT_PRIVILEGE = "42501";
 export const SQLSTATE_UNDEFINED_COLUMN = "42703";
 
+function collectionsErrorMessage(e: unknown): string {
+  if (e && typeof e === "object" && "message" in e) {
+    return String((e as { message?: unknown }).message || "");
+  }
+  return String(e == null ? "" : e);
+}
+
 export function collectionsSqlState(e: unknown): string {
   let cur: unknown = e;
   for (let depth = 0; depth < 5 && cur && typeof cur === "object"; depth++) {
@@ -31,17 +38,28 @@ export function collectionsWrappedSetupError(setupError: (e: unknown) => string,
 
 export function isCollectionsPermissionError(e: unknown): boolean {
   if (collectionsSqlState(e) === SQLSTATE_INSUFFICIENT_PRIVILEGE) return true;
-  const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
-  return msg.indexOf("permission denied") >= 0;
+  let cur: unknown = e;
+  for (let depth = 0; depth < 5 && cur != null; depth++) {
+    const msg = collectionsErrorMessage(cur).toLowerCase();
+    if (msg.indexOf("permission denied") >= 0) return true;
+    cur = cur && typeof cur === "object" ? (cur as { cause?: unknown }).cause : undefined;
+  }
+  return false;
 }
 
 export function isCollectionsMissingRelation(e: unknown): boolean {
   const code = collectionsSqlState(e);
   if (code === SQLSTATE_UNDEFINED_TABLE) return true;
-  if (code === SQLSTATE_UNDEFINED_COLUMN || isCollectionsMissingColumn(e)) return false;
-  const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
-  if (msg.indexOf("undefined table") >= 0) return true;
-  return /relation ["']?.+["']? does not exist/.test(msg);
+  if (code === SQLSTATE_UNDEFINED_COLUMN) return false;
+  let cur: unknown = e;
+  for (let depth = 0; depth < 5 && cur != null; depth++) {
+    const msg = collectionsErrorMessage(cur).toLowerCase();
+    if (/column ["']?.+["']? does not exist/.test(msg)) return false;
+    if (msg.indexOf("undefined table") >= 0) return true;
+    if (/relation ["']?.+["']? does not exist/.test(msg)) return true;
+    cur = cur && typeof cur === "object" ? (cur as { cause?: unknown }).cause : undefined;
+  }
+  return false;
 }
 
 export function isCollectionsMissingColumn(e: unknown): boolean {
@@ -101,17 +119,21 @@ export async function collectionsTablesReadable(
   }
 }
 
+export function isCollectionsSetupClassified(e: unknown): boolean {
+  const code = collectionsSqlState(e);
+  if (
+    code === SQLSTATE_UNDEFINED_TABLE ||
+    code === SQLSTATE_INSUFFICIENT_PRIVILEGE ||
+    code === SQLSTATE_UNDEFINED_COLUMN
+  ) {
+    return true;
+  }
+  return isCollectionsMissingRelation(e) || isCollectionsPermissionError(e) || isCollectionsMissingColumn(e);
+}
+
 export function wrapCollectionsDb<T>(fn: () => Promise<T>, setupError: (e: unknown) => string): Promise<T> {
   return fn().catch(function (e: unknown) {
-    const code = collectionsSqlState(e);
-    if (
-      code === SQLSTATE_UNDEFINED_TABLE ||
-      code === SQLSTATE_INSUFFICIENT_PRIVILEGE ||
-      code === SQLSTATE_UNDEFINED_COLUMN ||
-      isCollectionsMissingRelation(e) ||
-      isCollectionsPermissionError(e) ||
-      isCollectionsMissingColumn(e)
-    ) {
+    if (isCollectionsSetupClassified(e)) {
       throw collectionsWrappedSetupError(setupError, e);
     }
     throw e;
@@ -119,12 +141,12 @@ export function wrapCollectionsDb<T>(fn: () => Promise<T>, setupError: (e: unkno
 }
 
 /**
- * List reads degrade only on SQLSTATE 42P01 (undefined_table).
- * 42501 from CREATE is handled by collectionsEnsureCreated returning false.
- * 42703, SELECT 42501, TODO(backend) copy, connection/timeout/syntax stay 503.
+ * List reads degrade on SQLSTATE 42P01, or the same undefined-table wording
+ * when Neon omits `.code`. 42501 CREATE is handled by collectionsEnsureCreated.
+ * 42703, SELECT 42501, connection, timeout, and syntax stay 503/500 — not empty.
  */
 export function isCollectionsReadDegrade(e: unknown): boolean {
-  return collectionsSqlState(e) === SQLSTATE_UNDEFINED_TABLE;
+  return isCollectionsMissingRelation(e);
 }
 
 /**
@@ -142,9 +164,14 @@ export async function collectionsEnsureCreated(
     return true;
   } catch (e: unknown) {
     const code = collectionsSqlState(e);
-    if (code === SQLSTATE_INSUFFICIENT_PRIVILEGE || code === SQLSTATE_UNDEFINED_TABLE) {
+    if (
+      code === SQLSTATE_INSUFFICIENT_PRIVILEGE ||
+      code === SQLSTATE_UNDEFINED_TABLE ||
+      isCollectionsPermissionError(e) ||
+      isCollectionsMissingRelation(e)
+    ) {
       return false;
     }
-    throw collectionsWrappedSetupError(setupError, e);
+    throw e;
   }
 }

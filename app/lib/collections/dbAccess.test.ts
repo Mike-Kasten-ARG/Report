@@ -11,6 +11,7 @@ import {
   isCollectionsMissingRelation,
   isCollectionsPermissionError,
   isCollectionsReadDegrade,
+  isCollectionsSetupClassified,
   parseMissingColumnName,
   wrapCollectionsDb,
 } from "./dbAccess";
@@ -166,7 +167,7 @@ test("wrapCollectionsDb maps missing column onto collectionsDbSetupError ALTER c
   );
 });
 
-test("read degrade is SQLSTATE 42P01 only, not TODO prefix or 42501/42703", function () {
+test("read degrade is undefined-table (42P01 or message), not TODO prefix or 42501/42703", function () {
   assert.equal(isCollectionsReadDegrade(dbError('relation "collection_assignments" does not exist', "42P01")), true);
   const wrappedMissing = collectionsWrappedSetupError(function () {
     return "TODO(backend): create public.collection_assignments";
@@ -178,7 +179,12 @@ test("read degrade is SQLSTATE 42P01 only, not TODO prefix or 42501/42703", func
   assert.equal(isCollectionsReadDegrade(dbError('column "collector_label" does not exist', "42703")), false);
   assert.equal(isCollectionsReadDegrade(new Error("TODO(backend): GRANT SELECT on collection_assignments.")), false);
   assert.equal(isCollectionsReadDegrade(new Error("Connection terminated unexpectedly")), false);
-  assert.equal(isCollectionsReadDegrade(new Error('relation "collection_assignments" does not exist')), false);
+  assert.equal(isCollectionsReadDegrade(new Error('relation "collection_assignments" does not exist')), true);
+  const wrappedNoCode = collectionsWrappedSetupError(function () {
+    return "TODO(backend): create public.collection_assignments";
+  }, new Error('relation "collection_assignments" does not exist'));
+  assert.equal(isCollectionsReadDegrade(wrappedNoCode), true);
+  assert.equal(isCollectionsReadDegrade(new Error("permission denied for table collection_assignments")), false);
 });
 
 test("wrapCollectionsDb keeps NeonDbError SQLSTATE on the wrapped TODO throw", async function () {
@@ -209,6 +215,54 @@ test("collectionsEnsureCreated degrades when CREATE is denied on a missing table
     },
     async function () {
       throw dbError("permission denied for schema public", "42501");
+    },
+    function () {
+      return "TODO(backend): create public.collection_assignments";
+    }
+  );
+  assert.equal(present, false);
+});
+
+test("wrapCollectionsDb does not map connection or syntax errors onto setup copy", async function () {
+  const conn = new Error("Connection terminated unexpectedly");
+  await assert.rejects(
+    function () {
+      return wrapCollectionsDb(async function () {
+        throw conn;
+      }, function () {
+        return "TODO(backend): unused";
+      });
+    },
+    function (err: unknown) {
+      assert.equal(err, conn);
+      assert.equal(isCollectionsSetupClassified(err), false);
+      return true;
+    }
+  );
+  const syn = dbError('syntax error at or near "SELECT"', "42601");
+  await assert.rejects(
+    function () {
+      return wrapCollectionsDb(async function () {
+        throw syn;
+      }, function () {
+        return "TODO(backend): unused";
+      });
+    },
+    function (err: unknown) {
+      assert.equal(err, syn);
+      assert.equal(isCollectionsSetupClassified(err), false);
+      return true;
+    }
+  );
+});
+
+test("collectionsEnsureCreated degrades when CREATE is denied with no .code", async function () {
+  const present = await collectionsEnsureCreated(
+    async function () {
+      throw new Error('relation "collection_assignments" does not exist');
+    },
+    async function () {
+      throw new Error("permission denied for schema public");
     },
     function () {
       return "TODO(backend): create public.collection_assignments";
