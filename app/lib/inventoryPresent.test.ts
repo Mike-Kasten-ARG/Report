@@ -86,6 +86,53 @@ test("compareInventorySku tie-breaks by prod then tenant", function () {
   assert.equal(compareInventorySku({ prod: "A", tenant: "bf" }, { prod: "A", tenant: "bf" }), 0);
 });
 
+test("compareInventorySku pins mixed-case and digit ties in UTF-16 order", function () {
+  function sku(prod: string, tenant: string) {
+    return { prod: prod, tenant: tenant };
+  }
+  const sameTenant = [sku("abc10", "bf"), sku("ABC2", "bf"), sku("Abc2", "bf"), sku("abc1", "bf")];
+  assert.deepEqual(
+    sameTenant
+      .slice()
+      .sort(compareInventorySku)
+      .map(function (row) {
+        return row.prod;
+      }),
+    ["ABC2", "Abc2", "abc1", "abc10"]
+  );
+
+  const sameProd = [sku("abc1", "cpg"), sku("abc1", "BF"), sku("abc1", "bf")];
+  assert.deepEqual(
+    sameProd
+      .slice()
+      .sort(compareInventorySku)
+      .map(function (row) {
+        return row.tenant;
+      }),
+    ["BF", "bf", "cpg"]
+  );
+
+  const mixed = [
+    sku("abc10", "cpg"),
+    sku("Abc2", "bf"),
+    sku("abc1", "cpg"),
+    sku("ABC2", "bf"),
+    sku("abc1", "bf"),
+    sku("Abc2", "cpg"),
+    sku("abc10", "bf"),
+    sku("ABC2", "cpg"),
+  ];
+  assert.deepEqual(
+    mixed
+      .slice()
+      .sort(compareInventorySku)
+      .map(function (row) {
+        return row.prod + "\t" + row.tenant;
+      }),
+    ["ABC2\tbf", "ABC2\tcpg", "Abc2\tbf", "Abc2\tcpg", "abc1\tbf", "abc1\tcpg", "abc10\tbf", "abc10\tcpg"]
+  );
+});
+
 test("normalizeWeekIso prefers the calendar date, not a month label or weekday dump", function () {
   assert.equal(normalizeWeekIso(new Date("2026-08-31T00:00:00.000Z")), "2026-08-31");
   assert.equal(normalizeWeekIso("2026-07-27"), "2026-07-27");

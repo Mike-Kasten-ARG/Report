@@ -180,14 +180,21 @@ export function inventorySkuKey(tenant: unknown, prod: unknown): string {
   return foldInventorySkuPart(tenant) + "\t" + inventoryValueProdKey(prod).toLowerCase();
 }
 
+/** UTF-16 code-unit order. Locale-independent; do not use unpinned localeCompare. */
+function compareText(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 /** Stable SKU order after a metric tie: product, then tenant. */
 export function compareInventorySku(
   a: { tenant?: unknown; prod?: unknown },
   b: { tenant?: unknown; prod?: unknown }
 ): number {
-  const prod = String(a.prod == null ? "" : a.prod).localeCompare(String(b.prod == null ? "" : b.prod));
+  const prod = compareText(String(a.prod == null ? "" : a.prod), String(b.prod == null ? "" : b.prod));
   if (prod) return prod;
-  return String(a.tenant == null ? "" : a.tenant).localeCompare(String(b.tenant == null ? "" : b.tenant));
+  return compareText(String(a.tenant == null ? "" : a.tenant), String(b.tenant == null ? "" : b.tenant));
 }
 
 function inventoryValueDedupKey(row: InventoryValueSnapshotRow): string {
