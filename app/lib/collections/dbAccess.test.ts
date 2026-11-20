@@ -1,15 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  collectionsEnsureCreated,
   collectionsSetupErrorMessage,
   collectionsSetupHttpStatus,
+  collectionsSqlState,
   collectionsTablesReadable,
+  collectionsWrappedSetupError,
   isCollectionsMissingColumn,
   isCollectionsMissingRelation,
   isCollectionsPermissionError,
+  isCollectionsReadDegrade,
   parseMissingColumnName,
   wrapCollectionsDb,
 } from "./dbAccess";
+
+function dbError(message: string, code?: string) {
+  const err = new Error(message) as Error & { code?: string };
+  if (code) err.code = code;
+  return err;
+}
 import { collectionsDbSetupError } from "./promisesSchema";
 
 test("permission denied is distinct from missing relation", function () {
@@ -154,4 +164,72 @@ test("wrapCollectionsDb maps missing column onto collectionsDbSetupError ALTER c
       );
     }
   );
+});
+
+test("read degrade is SQLSTATE 42P01 only, not TODO prefix or 42501/42703", function () {
+  assert.equal(isCollectionsReadDegrade(dbError('relation "collection_assignments" does not exist', "42P01")), true);
+  const wrappedMissing = collectionsWrappedSetupError(function () {
+    return "TODO(backend): create public.collection_assignments";
+  }, dbError('relation "collection_assignments" does not exist', "42P01"));
+  assert.equal(isCollectionsReadDegrade(wrappedMissing), true);
+  assert.equal(wrappedMissing.code, "42P01");
+
+  assert.equal(isCollectionsReadDegrade(dbError("permission denied for table collection_assignments", "42501")), false);
+  assert.equal(isCollectionsReadDegrade(dbError('column "collector_label" does not exist', "42703")), false);
+  assert.equal(isCollectionsReadDegrade(new Error("TODO(backend): GRANT SELECT on collection_assignments.")), false);
+  assert.equal(isCollectionsReadDegrade(new Error("Connection terminated unexpectedly")), false);
+  assert.equal(isCollectionsReadDegrade(new Error('relation "collection_assignments" does not exist')), false);
+});
+
+test("wrapCollectionsDb keeps NeonDbError SQLSTATE on the wrapped TODO throw", async function () {
+  const col = dbError('column "collector_label" does not exist', "42703");
+  await assert.rejects(
+    function () {
+      return wrapCollectionsDb(async function () {
+        throw col;
+      }, function () {
+        return "TODO(backend): ALTER missing column collector_label";
+      });
+    },
+    function (err: unknown) {
+      const wrapped = err as Error & { code?: string };
+      assert.equal(collectionsSqlState(err), "42703");
+      assert.equal(wrapped.code, "42703");
+      assert.equal(wrapped.message.indexOf("TODO(backend)") === 0, true);
+      assert.equal(String(wrapped.message).indexOf("does not exist") < 0, true);
+      return true;
+    }
+  );
+});
+
+test("collectionsEnsureCreated degrades when CREATE is denied on a missing table", async function () {
+  const present = await collectionsEnsureCreated(
+    async function () {
+      throw dbError('relation "collection_assignments" does not exist', "42P01");
+    },
+    async function () {
+      throw dbError("permission denied for schema public", "42501");
+    },
+    function () {
+      return "TODO(backend): create public.collection_assignments";
+    }
+  );
+  assert.equal(present, false);
+});
+
+test("collectionsEnsureCreated is true when the probe SELECT works", async function () {
+  let created = false;
+  const present = await collectionsEnsureCreated(
+    async function () {
+      return 1;
+    },
+    async function () {
+      created = true;
+    },
+    function () {
+      return "TODO(backend): unused";
+    }
+  );
+  assert.equal(present, true);
+  assert.equal(created, false);
 });

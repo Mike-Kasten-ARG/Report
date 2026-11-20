@@ -464,6 +464,9 @@ test("wrapWithAccountName generated SQL puts tenant matchers in WHERE, not only 
   assert.match(wrap, /tenantWhere = " WHERE " \+ anySql/);
   assert.match(wrap, /tenantWhere = " WHERE FALSE"/);
   assert.match(wrap, /joinSql \+ tenantWhere/);
+  assert.match(wrap, /if \(!join \|\| !map\.nteCustomerId\)/);
+  assert.match(wrap, /contactBoundTenantSql/);
+  assert.doesNotMatch(wrap, /if \(!join \|\| !map\.nteCustomerId\) return innerSql/);
   assert.doesNotMatch(wrap, /masterNoTenant/);
 });
 

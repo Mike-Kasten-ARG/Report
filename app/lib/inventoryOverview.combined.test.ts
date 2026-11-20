@@ -122,6 +122,10 @@ describe("inventory overview combined scope", { concurrency: false }, function (
     assert.equal(all.kpis.totalOnHand, bf.kpis.totalOnHand + cpg.kpis.totalOnHand);
     assert.equal(all.kpis.totalValue, 3130000);
     assert.notEqual(all.kpis.totalValue, 2890000);
+    assert.equal(bf.kpis.productCount, 2);
+    assert.equal(cpg.kpis.productCount, 1);
+    assert.equal(all.kpis.productCount, bf.kpis.productCount + cpg.kpis.productCount);
+    assert.equal(all.kpis.productCount, 3);
     assertReadOnlySql();
   });
 

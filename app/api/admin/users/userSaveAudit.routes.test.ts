@@ -16,11 +16,12 @@ type Membership = {
 
 type ScopeRow = { userType: string; slsmanCodes: string[] };
 
-const auditCalls: { action?: string; summary?: string }[] = [];
+const auditCalls: { action?: string; summary?: string; before?: unknown; after?: unknown }[] = [];
 
 let user = defaultUser();
 let memberships: Membership[] = defaultMemberships();
 let scopes: Record<string, ScopeRow> = {};
+let membershipWriteError: Error | null = null;
 
 function defaultUser() {
   return {
@@ -73,8 +74,13 @@ function scopeKey(userId: string, tenantId: string) {
 
 mock.module(new URL("../../../lib/audit/write.ts", import.meta.url).href, {
   namedExports: {
-    writeAuditEvent: async function (input: { action?: string; summary?: string }) {
-      auditCalls.push({ action: input.action, summary: input.summary });
+    writeAuditEvent: async function (input: { action?: string; summary?: string; before?: unknown; after?: unknown }) {
+      auditCalls.push({
+        action: input.action,
+        summary: input.summary,
+        before: input.before,
+        after: input.after,
+      });
     },
     ensureAuditSchema: async function () {},
     auditDbSetupError: function (e: { message?: string }) {
@@ -127,13 +133,17 @@ mock.module(new URL("../../../lib/auth/users.ts", import.meta.url).href, {
       _userId: string,
       items: { tenantId: string; role?: string; allowedTabs?: string[] | null }[]
     ) {
+      if (membershipWriteError) throw membershipWriteError;
+      const existingById: Record<string, Membership> = {};
+      for (let i = 0; i < memberships.length; i++) existingById[memberships[i].tenantId] = memberships[i];
       memberships = items.map(function (item) {
+        const prev = existingById[item.tenantId];
         return {
           tenantId: item.tenantId,
           tenantName: tenantName(item.tenantId),
           tenantCompanyTag: tenantTag(item.tenantId),
-          role: item.role || "admin",
-          allowedTabs: item.allowedTabs == null ? null : item.allowedTabs,
+          role: item.role || (prev ? prev.role : "admin"),
+          allowedTabs: item.allowedTabs === undefined ? (prev ? prev.allowedTabs : null) : item.allowedTabs,
         };
       });
       return memberships.slice();
@@ -205,6 +215,7 @@ afterEach(function () {
   user = defaultUser();
   memberships = defaultMemberships();
   scopes = {};
+  membershipWriteError = null;
   auditCalls.length = 0;
 });
 
@@ -358,4 +369,90 @@ test("unchanged save carrying tabs and scope writes zero membership audit rows",
   assert.equal(membershipAudits().length, 0);
   assert.equal(masterAudits().length, 0);
   assert.equal(activeAudits().length, 0);
+});
+
+function bothMemberships(): Membership[] {
+  return [
+    {
+      tenantId: TENANT_A,
+      tenantName: "Acme",
+      tenantCompanyTag: "acme",
+      role: "admin",
+      allowedTabs: null,
+    },
+    {
+      tenantId: TENANT_B,
+      tenantName: "Beta",
+      tenantCompanyTag: "beta",
+      role: "sales",
+      allowedTabs: null,
+    },
+  ];
+}
+
+function snapTenantIds(payload: unknown): string[] {
+  const row = payload as { memberships?: { tenantId?: string }[] } | null | undefined;
+  const list = row && Array.isArray(row.memberships) ? row.memberships : [];
+  return list.map(function (item) {
+    return String(item && item.tenantId ? item.tenantId : "");
+  });
+}
+
+test("tenantIds add writes exactly one membership audit row with DB before/after sets", async function () {
+  await patchUser({ tenantIds: [TENANT_A, TENANT_B] });
+  const rows = membershipAudits();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].action, "user.membership_change");
+  assert.equal(rows[0].summary, "Updated tenant memberships for pat");
+  assert.deepEqual(snapTenantIds(rows[0].before), [TENANT_A]);
+  assert.deepEqual(snapTenantIds(rows[0].after), [TENANT_A, TENANT_B]);
+  const after = rows[0].after as { memberships: { tenantName: string; role: string }[] };
+  assert.equal(after.memberships[1].tenantName, "Beta");
+  assert.equal(after.memberships[1].role, "admin");
+  assert.equal(masterAudits().length, 0);
+  assert.equal(activeAudits().length, 0);
+});
+
+test("tenantIds remove writes exactly one membership audit row with DB before/after sets", async function () {
+  memberships = bothMemberships();
+  await patchUser({ tenantIds: [TENANT_A] });
+  const rows = membershipAudits();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].action, "user.membership_change");
+  assert.equal(rows[0].summary, "Updated tenant memberships for pat");
+  assert.deepEqual(snapTenantIds(rows[0].before), [TENANT_A, TENANT_B]);
+  assert.deepEqual(snapTenantIds(rows[0].after), [TENANT_A]);
+  const before = rows[0].before as { memberships: { tenantName: string; role: string }[] };
+  assert.equal(before.memberships[1].tenantName, "Beta");
+  assert.equal(before.memberships[1].role, "sales");
+  assert.equal(masterAudits().length, 0);
+});
+
+test("unchanged tenantIds save writes zero membership audit rows", async function () {
+  await patchUser({ tenantIds: [TENANT_A] });
+  assert.equal(membershipAudits().length, 0);
+  assert.equal(masterAudits().length, 0);
+  assert.equal(activeAudits().length, 0);
+});
+
+test("reordered duplicate tenantIds with whitespace is a no-op audit", async function () {
+  memberships = bothMemberships();
+  await patchUser({ tenantIds: ["  " + TENANT_B + "  ", TENANT_A, TENANT_B, TENANT_A] });
+  assert.equal(membershipAudits().length, 0);
+  assert.equal(masterAudits().length, 0);
+  assert.equal(activeAudits().length, 0);
+});
+
+test("failed tenantIds write writes zero membership audit rows", async function () {
+  membershipWriteError = new Error("replace failed");
+  asMaster();
+  const original = console.error;
+  console.error = function () {};
+  try {
+    const res = await PATCH(jsonRequest({ tenantIds: [TENANT_A, TENANT_B] }), { params: { id: TARGET_USER } });
+    assert.equal(res.status, 500);
+  } finally {
+    console.error = original;
+  }
+  assert.equal(membershipAudits().length, 0);
 });

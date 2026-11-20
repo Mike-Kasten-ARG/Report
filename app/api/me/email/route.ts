@@ -11,6 +11,7 @@ import {
 } from "../../../lib/auth/userEmail";
 import { notifyOldAddressOfEmailChange } from "../../../lib/auth/userEmailChangeNotice";
 import { findUserById } from "../../../lib/auth/users";
+import { isClientError } from "../../../lib/http/clientError";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -98,7 +99,12 @@ export async function PATCH(request: Request) {
     }
     return NextResponse.json(maskedSelfEmail(nextEmail));
   } catch (e) {
-    if (isUserEmailError(e)) return adminUserWriteErrorResponse(e, "Failed to save email");
+    if (isUserEmailError(e)) {
+      return adminUserWriteErrorResponse(e, "Failed to save email");
+    }
+    if (isClientError(e)) {
+      return adminUserWriteErrorResponse(e, "Failed to save email");
+    }
     return internalErrorResponse(e, "me/email");
   }
 }

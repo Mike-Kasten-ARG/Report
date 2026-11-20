@@ -5,6 +5,7 @@ import {
   internalBriefRequest,
   type InternalBriefActor,
 } from "../auth/sessionTenant";
+import { nyCalendarIso } from "../collections/aging";
 import { formatDate, formatMoneyCompact } from "../format/display";
 import { loggedGenericError } from "../http/publicErrorMessage";
 import { absoluteAppHref } from "./appUrl";
@@ -511,7 +512,7 @@ export async function composeMorningBrief(opts: {
   const asOf =
     exec.ok && exec.data && exec.data.windows && exec.data.windows.asOf
       ? String(exec.data.windows.asOf)
-      : new Date().toISOString().slice(0, 10);
+      : nyCalendarIso();
   const gradeLetter = exec.ok && exec.data && exec.data.gradeLetter ? String(exec.data.gradeLetter) : "";
   const exceptionCount =
     exec.ok && exec.data && Array.isArray(exec.data.exceptions) ? exec.data.exceptions.length : 0;
