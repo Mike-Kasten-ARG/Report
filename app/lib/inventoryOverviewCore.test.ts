@@ -49,9 +49,11 @@ test("inventory bundle demand no longer groups all-time invoice_d attributes", f
   const src = readRepo("app/lib/inventoryLib.ts");
   assert.equal(src.indexOf("REGEXP_REPLACE("), -1);
   assert.equal(src.indexOf('MAX(NULLIF(TRIM(d."PROD.LINE"), \'\')) as product_line') >= 0, true);
-  assert.equal(src.indexOf("AND h.inv_date::date >= (CURRENT_DATE - make_interval") >= 0, true);
+  assert.equal(src.indexOf("AND h.inv_date::date >= ((now() AT TIME ZONE 'America/New_York')::date - make_interval") >= 0, true);
   assert.equal(src.indexOf("AND NULLIF(TRIM(d.\"PROD\"), '') IS NOT NULL"), -1);
-  assert.equal(src.indexOf("ORDER BY 2") >= 0, true);
+  assert.equal(src.indexOf("ORDER BY 3") >= 0, true);
+  assert.equal(src.indexOf('as tenant') >= 0, true);
+  assert.equal(src.indexOf("GROUP BY 1, 2, 3") >= 0, true);
   assert.equal(src.indexOf("fillAndSortDemandSeries") >= 0, true);
   assert.equal(src.indexOf("groupWarehouseDonut") >= 0, true);
   assert.equal(src.indexOf("COUNT(DISTINCT"), -1);

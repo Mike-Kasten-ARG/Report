@@ -7,11 +7,14 @@ import { TenantAuthError } from "../auth/tenantAuthError";
 import { PICK_ONE_TENANT } from "../tenantScopeConstants";
 import { nteTenantMatchers } from "./accountsModel";
 import {
+  captureQueryErrorCode,
   CRM_CAPTURE_API,
+  CRM_CAPTURE_CONNECT_PUBLIC_ERROR,
   CRM_CAPTURE_HREF,
   CRM_CAPTURE_TABLE,
   CRM_MAILBOX_TABLE,
   CRM_SYNC_PUBLIC_ERROR,
+  publicCaptureQueryError,
   publicMailboxLastError,
   captureItemKey,
   captureStatusCopy,
@@ -91,6 +94,26 @@ test("mailbox lastError is curated copy, never driver SQL", function () {
   assert.doesNotMatch(sync, /crmErrorText/);
   const capture = read("./capture.ts");
   assert.match(capture, /publicMailboxLastError/);
+});
+
+test("integrations ?error is a known code, never provider or SQL text", function () {
+  const SENTINEL = 'invalid_client relation "zz_sentinel_c" does not exist';
+  assert.equal(captureQueryErrorCode("not-configured"), "not-configured");
+  assert.equal(captureQueryErrorCode("access_denied"), "access_denied");
+  assert.equal(captureQueryErrorCode(SENTINEL), "connect-failed");
+  assert.equal(publicCaptureQueryError("not-configured"), "Mailbox capture is not configured.");
+  assert.equal(publicCaptureQueryError("access_denied"), "Mailbox connect was cancelled or denied.");
+  assert.equal(publicCaptureQueryError(SENTINEL), CRM_CAPTURE_CONNECT_PUBLIC_ERROR);
+  assert.equal(String(publicCaptureQueryError(SENTINEL)).indexOf("invalid_client") < 0, true);
+  assert.equal(String(publicCaptureQueryError(SENTINEL)).indexOf("zz_sentinel") < 0, true);
+
+  const page = read("../../crm/integrations/page.tsx");
+  assert.match(page, /publicCaptureQueryError/);
+  assert.doesNotMatch(page, /error = Array\.isArray\(errorParam\) \? errorParam\[0\] : errorParam/);
+  const callback = read("../../api/crm/integrations/callback/route.ts");
+  assert.match(callback, /captureQueryErrorCode/);
+  assert.match(callback, /\?error=connect-failed/);
+  assert.doesNotMatch(callback, /crmErrorText/);
 });
 
 test("captured body and empty-state copy", function () {

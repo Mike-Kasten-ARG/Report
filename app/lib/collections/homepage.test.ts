@@ -115,6 +115,8 @@ test("homepage launch cards surface Collections modules including Ask Mike", fun
   const stripUi = readFileSync(join(here, "../../components/CollectionsManagerStrip.tsx"), "utf8");
   assert.match(stripUi, /label="Print packs"/);
   assert.doesNotMatch(stripUi, /Letters sent/);
+  assert.doesNotMatch(stripUi, /min-w-\[56rem\]/);
+  assert.match(stripUi, /flex flex-wrap items-stretch gap-2/);
   const actions = collectionsHomepageActions();
   assert.ok(
     actions.some(function (action) {

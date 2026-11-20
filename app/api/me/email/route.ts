@@ -1,16 +1,26 @@
 import { NextResponse } from "next/server";
 import { adminUserWriteErrorResponse } from "../../../lib/admin/userEmailWrite";
-import { hashClientIp, saveSelfEmailChange, trustedClientIp } from "../../../lib/auth/selfEmailRateLimit";
+import {
+  hashClientIp,
+  loadPendingSelfEmailMask,
+  saveSelfEmailChange,
+  trustedClientIp,
+} from "../../../lib/auth/selfEmailRateLimit";
+import { sessionSidFromUnknown } from "../../../lib/auth/sessionEpoch";
 import { getAuthSession } from "../../../lib/auth/sessionTenant";
 import {
   currentPasswordFromBody,
   decideSelfUserEmailWrite,
   isUserEmailError,
   maskUserEmail,
+  SELF_EMAIL_CONFIRM_SENT,
+  SELF_EMAIL_CONFIRM_UNAVAILABLE,
   SELF_EMAIL_PASSWORD_REQUIRED,
 } from "../../../lib/auth/userEmail";
+import { emailConfirmMailerReady, notifyNewAddressToConfirm } from "../../../lib/auth/userEmailConfirm";
 import { notifyOldAddressOfEmailChange } from "../../../lib/auth/userEmailChangeNotice";
 import { findUserById } from "../../../lib/auth/users";
+import { isClientError } from "../../../lib/http/clientError";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -21,12 +31,24 @@ function sessionUserId(session: Awaited<ReturnType<typeof getAuthSession>>) {
   return user && user.userId ? String(user.userId).trim() : "";
 }
 
-function maskedSelfEmail(value: unknown) {
+function maskedSelfEmail(value: unknown, pendingMaskedEmail?: string | null) {
   const maskedEmail = maskUserEmail(value);
-  return {
+  const pending = pendingMaskedEmail ? String(pendingMaskedEmail).trim() : "";
+  const out: {
+    hasEmail: boolean;
+    maskedEmail: string | null;
+    pending?: boolean;
+    pendingMaskedEmail?: string | null;
+    notice?: string;
+  } = {
     hasEmail: !!maskedEmail,
     maskedEmail: maskedEmail,
   };
+  if (pending) {
+    out.pending = true;
+    out.pendingMaskedEmail = pending;
+  }
+  return out;
 }
 
 /** Session user only. Never returns the full address. */
@@ -38,7 +60,13 @@ export async function GET() {
   }
   try {
     const user = await findUserById(userId);
-    return NextResponse.json(maskedSelfEmail(user && user.email));
+    let pendingMasked: string | null = null;
+    try {
+      pendingMasked = await loadPendingSelfEmailMask(userId);
+    } catch {
+      pendingMasked = null;
+    }
+    return NextResponse.json(maskedSelfEmail(user && user.email, pendingMasked));
   } catch {
     return NextResponse.json({ error: "Failed to load email" }, { status: 500 });
   }
@@ -86,9 +114,25 @@ export async function PATCH(request: Request) {
       active: dbUser.active,
       nextEmail: nextEmail,
       ipHash: hashClientIp(trustedClientIp(request)),
+      keepSid: sessionSidFromUnknown(sessionUser && sessionUser.sid),
     });
     if (!saved.ok) {
       return NextResponse.json({ error: saved.error }, { status: saved.status });
+    }
+    if (saved.pending) {
+      if (!saved.confirmToken || !emailConfirmMailerReady()) {
+        return NextResponse.json({ error: SELF_EMAIL_CONFIRM_UNAVAILABLE }, { status: 503 });
+      }
+      const mailed = await notifyNewAddressToConfirm({
+        newEmail: nextEmail,
+        token: saved.confirmToken,
+      });
+      if (!mailed.sent) {
+        return NextResponse.json({ error: SELF_EMAIL_CONFIRM_UNAVAILABLE }, { status: 503 });
+      }
+      const pending = maskedSelfEmail(saved.beforeEmail, maskUserEmail(nextEmail));
+      pending.notice = SELF_EMAIL_CONFIRM_SENT;
+      return NextResponse.json(pending);
     }
     if (saved.changed) {
       await notifyOldAddressOfEmailChange({
@@ -98,7 +142,12 @@ export async function PATCH(request: Request) {
     }
     return NextResponse.json(maskedSelfEmail(nextEmail));
   } catch (e) {
-    if (isUserEmailError(e)) return adminUserWriteErrorResponse(e, "Failed to save email");
+    if (isUserEmailError(e)) {
+      return adminUserWriteErrorResponse(e, "Failed to save email");
+    }
+    if (isClientError(e)) {
+      return adminUserWriteErrorResponse(e, "Failed to save email");
+    }
     return internalErrorResponse(e, "me/email");
   }
 }

@@ -13,7 +13,7 @@ import { internalErrorResponse } from "../http/internalError";
 export { CollectionsClientError, collectionsClientError, isCollectionsClientError } from "./clientError";
 
 export const COLLECTIONS_GENERIC_SETUP =
-  "Collections database setup is incomplete. Ask the database owner to grant the app role and create missing tables.";
+  "Collections setup/permissions are incomplete. Ask the database owner to grant the app role and create missing tables.";
 
 /** Exact store/parse throws. Do not match substrings of driver text. */
 export const COLLECTIONS_CLIENT_400 = new Set([

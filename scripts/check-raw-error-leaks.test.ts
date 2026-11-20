@@ -17,6 +17,7 @@ test("allowlist names the frozen helpers and exact-match UI box", function () {
   assert.equal(FILE_ALLOWLIST.has("app/api/open-orders/route.ts"), false);
   assert.equal(FILE_ALLOWLIST.has("app/api/quotes/route.ts"), false);
   assert.equal(FILE_ALLOWLIST.has("app/api/me/email/route.ts"), false);
+  assert.equal(FILE_ALLOWLIST.has("app/api/me/email/confirm/route.ts"), false);
   assert.equal(SYMBOL_ALLOWLIST.has("arErrorResponse"), true);
   assert.equal(SYMBOL_ALLOWLIST.has("filtersFailedResponse"), true);
   assert.equal(SYMBOL_ALLOWLIST.has("tenantScopeFailedResponse"), true);
@@ -314,6 +315,45 @@ test("TODO + orig and + String(e) concatenations are leaks", function () {
       return hit.kind === "todo-concat";
     })
   );
+});
+
+test("same-line brace-less typed guard does not skip a raw error.message", function () {
+  const hits = scanSource(
+    "app/api/ask/route.ts",
+    `catch (e) {
+  if (e instanceof TenantAuthError) return NextResponse.json({ error: e.message }, { status: e.status });
+  return NextResponse.json({ error: e.message }, { status: 500 });
+}`
+  );
+  assert.ok(hits.some(function (hit) { return hit.kind === "route-json"; }));
+});
+
+test("summary concat of msg and provider data.error.message are leaks", function () {
+  const summary = scanSource(
+    "app/lib/importHealth.ts",
+    `return { summary: "Extract failed: " + msg };`
+  );
+  assert.ok(summary.some(function (hit) { return hit.kind === "notes-from-error"; }));
+  const provider = scanSource(
+    "app/lib/ask/run.ts",
+    `return { ok: false, error: data.error.message };`
+  );
+  assert.ok(provider.some(function (hit) { return hit.kind === "lib-error-message"; }));
+  const routeProvider = scanSource(
+    "app/api/ask/route.ts",
+    `return NextResponse.json({ error: data.error.message }, { status: 500 });`
+  );
+  assert.ok(routeProvider.some(function (hit) { return hit.kind === "route-json-loaded"; }));
+});
+
+test("page-level error = e.message is a leak", function () {
+  const hits = scanSource(
+    "app/crm/opportunities/page.tsx",
+    `} catch (e: any) {
+  error = e.message;
+}`
+  );
+  assert.ok(hits.some(function (hit) { return hit.kind === "page-error-assign"; }));
 });
 
 test("TenantAuthError status pass-through is allowed", function () {

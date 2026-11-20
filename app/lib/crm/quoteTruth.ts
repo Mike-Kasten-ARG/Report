@@ -11,7 +11,7 @@
  * Ignore empty uuid quotes_header / quotes_converted / quotes_detail.
  */
 
-import { COLLECTIONS_AGING_TODAY_SQL } from "../collections/aging";
+import { NY_TODAY_SQL } from "../years";
 import { TenantAuthError } from "../auth/sessionTenant";
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
@@ -295,11 +295,11 @@ export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], p
   );
 }
 
-/** Product "today" for CRM quote expiry. Shared NY calendar helper — not session UTC date. */
-export const CRM_QUOTE_TODAY_SQL = COLLECTIONS_AGING_TODAY_SQL;
+/** Deprecated alias of NY_TODAY_SQL. Shared NY calendar helper — not session UTC date. */
+export const CRM_QUOTE_TODAY_SQL = NY_TODAY_SQL;
 
 export function statusSql(todaySql?: string): string {
-  const today = todaySql || CRM_QUOTE_TODAY_SQL;
+  const today = todaySql || NY_TODAY_SQL;
   const exp = informDateSql("h.exp_date");
   return (
     "CASE" +

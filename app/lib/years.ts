@@ -33,6 +33,17 @@ export function nyCalendarIso(now = new Date()) {
   return isoDay(asOf.year, asOf.month, asOf.day);
 }
 
+/**
+ * Product "today" in SQL. Neon tagged SQL cannot bind this — inline it or
+ * concatenate it as a raw fragment (sql.unsafe). Do not ${} interpolate.
+ */
+export const NY_TODAY_SQL = "(now() AT TIME ZONE 'America/New_York')::date";
+
+/** Same fragment as NY_TODAY_SQL, with an optional pinned now() expression. */
+export function nyTodaySql(nowExpr = "now()"): string {
+  return "(" + nowExpr + " AT TIME ZONE 'America/New_York')::date";
+}
+
 export function nyCalendarParts(now = new Date()) {
   return asOfParts(now);
 }

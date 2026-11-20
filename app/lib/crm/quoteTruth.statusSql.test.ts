@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectionsAgingTodaySql, nyToday } from "../collections/aging";
-import { CRM_QUOTE_TODAY_SQL, statusSql } from "./quoteTruth";
+import { nyToday } from "../collections/aging";
+import { NY_TODAY_SQL, nyTodaySql } from "../years";
+import { statusSql } from "./quoteTruth";
 import { deriveQuoteStatus, parseInformDate } from "./quoteTruthModel";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,7 +59,7 @@ test("statusSql does not import BI quoteDashboardStatus and uses NY today", func
   const src = readFileSync(join(here, "quoteTruth.ts"), "utf8");
   assert.doesNotMatch(src, /quoteDashboardStatus/);
   assert.doesNotMatch(src, /CURRENT_DATE/);
-  assert.equal(CRM_QUOTE_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
+  assert.equal(NY_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
   assert.match(statusSql(), /America\/New_York/);
   assert.doesNotMatch(statusSql(), /CURRENT_DATE/);
   assert.doesNotMatch(statusSql(), /position\('E' in COALESCE\(h\.all_status/);
@@ -83,7 +84,7 @@ test("statusSql: quote expiring today is still open at 7:30 PM ET", async functi
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
   try {
-    const todaySql = collectionsAgingTodaySql("'2026-11-11 00:30:00+00'::timestamptz");
+    const todaySql = nyTodaySql("'2026-11-11 00:30:00+00'::timestamptz");
     const sql =
       "SELECT " +
       statusSql(todaySql) +
@@ -158,7 +159,7 @@ test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
   try {
-    const todaySql = collectionsAgingTodaySql("'2026-11-10 17:00:00+00'::timestamptz");
+    const todaySql = nyTodaySql("'2026-11-10 17:00:00+00'::timestamptz");
     const sql =
       "SELECT " +
       statusSql(todaySql) +

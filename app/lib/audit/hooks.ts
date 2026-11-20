@@ -151,7 +151,10 @@ export async function auditUserEmailChange(input: {
     entityId: input.targetUserId,
     summary: snap.cleared ? "Cleared email for " + who : "Updated email for " + who,
     before: snap.before,
-    after: snap.after,
+    after: Object.assign({}, snap.after, {
+      keepSid: null,
+      revokedAtSec: Math.floor(Date.now() / 1000),
+    }),
   });
 }
 
@@ -181,7 +184,7 @@ export async function auditUserMasterChange(input: {
     tenantId: input.tenantId,
     actorUserId: input.actorUserId,
     actorUsername: input.actorUsername,
-    action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
+    action: AUDIT_ACTIONS.USER_MASTER_CHANGE,
     entityType: "user",
     entityId: input.targetUserId,
     summary: who + (granted ? " granted master" : " removed master"),

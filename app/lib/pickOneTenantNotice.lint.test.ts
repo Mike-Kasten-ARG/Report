@@ -14,6 +14,7 @@ import CrmUiError from "../components/crm/CrmUiError";
 import AskMikeAdminErrorState from "../components/admin/AskMikeAdminErrorState";
 import { UiError } from "../components/UiStates";
 import { PUBLIC_UI_ERROR_MESSAGE } from "./http/publicErrorMessage";
+import { SALESMAN_NEED_CODES } from "./auth/salesmanFilter";
 import { FORBIDDEN_TENANT, PICK_ONE_COMPANY, PICK_ONE_TENANT, tenantContextReady } from "./tenantScopeConstants";
 
 const ROOT = process.cwd();
@@ -252,13 +253,15 @@ test("UiError and PickOneOrFallback render the notice only for Pick one tenant",
   assert.doesNotMatch(pick, /Something went wrong/);
 
   const server = renderToStaticMarkup(createElement(UiError, { error: "Internal Server Error" }));
-  assert.match(server, /API Error/);
+  assert.match(server, /Couldn(?:'|&#39;|&apos;|&#x27;)t load/);
+  assert.doesNotMatch(server, /API Error/);
   assert.match(server, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
   assert.doesNotMatch(server, /Internal Server Error/);
   assert.doesNotMatch(server, /data-testid="pick-one-tenant"/);
 
   const sql = renderToStaticMarkup(createElement(UiError, { error: SQL_LEAK }));
-  assert.match(sql, /API Error/);
+  assert.match(sql, /Couldn(?:'|&#39;|&apos;|&#x27;)t load/);
+  assert.doesNotMatch(sql, /API Error/);
   assert.match(sql, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
   assert.doesNotMatch(sql, /nte_invoice_h/);
   assert.doesNotMatch(sql, /LEAK-SQL-STACK/);
@@ -318,7 +321,8 @@ test("UiError and PickOneOrFallback render the notice only for Pick one tenant",
   assert.doesNotMatch(retryLeak, /Unexpected token/);
 
   const mikesLeak = renderToStaticMarkup(createElement(Mikes360Error, { title: "Customer 360", error: SQL_LEAK }));
-  assert.match(mikesLeak, /API Error/);
+  assert.match(mikesLeak, /Couldn(?:'|&#39;|&apos;|&#x27;)t load/);
+  assert.doesNotMatch(mikesLeak, /API Error/);
   assert.doesNotMatch(mikesLeak, /nte_invoice_h/);
 
   const crmPick = renderToStaticMarkup(createElement(CrmUiError, { error: PICK_ONE_COMPANY }));
@@ -346,6 +350,19 @@ test("UiError and PickOneOrFallback render the notice only for Pick one tenant",
   assert.match(adminLeak, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
   assert.doesNotMatch(adminLeak, /nte_invoice_h/);
   assert.doesNotMatch(adminLeak, /LEAK-SQL-STACK/);
+
+  const adminSalesman = renderToStaticMarkup(createElement(AskMikeAdminErrorState, { error: SALESMAN_NEED_CODES }));
+  assert.match(adminSalesman, /Couldn(?:'|&#39;|&apos;|&#x27;)t save/);
+  assert.doesNotMatch(adminSalesman, /This page could not load/);
+  assert.match(adminSalesman, /salesperson code/);
+
+  const adminUnknownCode = renderToStaticMarkup(
+    createElement(AskMikeAdminErrorState, {
+      error: "Salesman code 99 is not a salesperson code on this company's books.",
+    })
+  );
+  assert.match(adminUnknownCode, /Couldn(?:'|&#39;|&apos;|&#x27;)t save/);
+  assert.doesNotMatch(adminUnknownCode, /This page could not load/);
 });
 
 test("APIs that say Pick one tenant must use the standard PICK_ONE_TENANT code", function () {

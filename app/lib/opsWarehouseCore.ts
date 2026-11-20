@@ -211,8 +211,8 @@ export async function loadWarehouseCore(q: OpsQuery) {
       WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
-        AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${RECENT_DEMAND_DAYS}))::date
-        AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
+        AND h.inv_date::date >= ((now() AT TIME ZONE 'America/New_York')::date - make_interval(days => ${RECENT_DEMAND_DAYS}))::date
+        AND h.inv_date::date < ((now() AT TIME ZONE 'America/New_York')::date + INTERVAL '1 day')
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))

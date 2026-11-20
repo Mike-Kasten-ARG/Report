@@ -4,11 +4,13 @@
  * `nte_accounting_payments_ap` is one row per invoice application on a check.
  * Inform/Eclipse denormalizes the check-register amount onto every application
  * row as `payment_amount`. `SUM(payment_amount)` therefore multiplies each
- * check by the number of invoices it pays (issue #516: check 033714 / $665
- * shown as $665 on both $420 and $245 invoices → $1,330).
+ * check by the number of invoices it pays (issue #516: yb GOOD LITE check
+ * 033714 / $665 shown as $665 on both $420 and $245 invoices → $1,330).
  *
- * There is no separate check-header join in this app. The header amount is
- * already on the application row.
+ * There is no check-header-to-invoice-line join in this app. The invoice_paid
+ * lookup is grouped to one row per (tenant, invoice) and does not fan out.
+ * The header amount is already on the application row. On tenant yb, `net_amt`
+ * is the cash applied to that invoice; `payment_amount` still repeats.
  *
  * - payment_amount = check register total (header; repeats per invoice)
  * - net_amt        = cash applied to this invoice

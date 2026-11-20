@@ -58,6 +58,8 @@ import {
   quoteIdent,
   quoteRelation,
   bindContactTenantAnySql,
+  contactListCountSql,
+  contactListPartyTypesSql,
   wrapWithAccountName,
   type ContactColumnMap,
   type ContactTableHit,
@@ -634,25 +636,20 @@ export async function loadCrmContacts(filters: {
   );
 
   if (meta) {
+    const countParams = where.params.slice();
     const countRows = await execSql(
       sql,
-      "SELECT COUNT(*)::int AS n FROM " + rel + " WHERE " + where.sql,
-      where.params
+      contactListCountSql(rel, where.sql, map, tenantId, filters.companyTag, countParams),
+      countParams
     );
     const total = Number(countRows[0] && countRows[0].n ? countRows[0].n : 0);
     let partyTypes: string[] = [];
     if (map.partyType) {
+      const typeParams: unknown[] = [];
       const typeRows = await execSql(
         sql,
-        "SELECT DISTINCT TRIM(" +
-          quoteIdent(map.partyType) +
-          "::text) AS party_type FROM " +
-          rel +
-          " WHERE " +
-          contactCustomerOnlySql(map) +
-          " AND NULLIF(TRIM(" +
-          quoteIdent(map.partyType) +
-          "::text), '') IS NOT NULL ORDER BY 1 LIMIT 80"
+        contactListPartyTypesSql(rel, map, tenantId, filters.companyTag, typeParams),
+        typeParams
       );
       for (let i = 0; i < typeRows.length; i++) {
         const label = cellText(typeRows[i].party_type);
@@ -748,24 +745,19 @@ export async function loadCrmContacts(filters: {
   let partyTypes: string[] = [];
 
   if (!lite) {
+    const countParams = where.params.slice();
     const countRows = await execSql(
       sql,
-      "SELECT COUNT(*)::int AS n FROM " + rel + " WHERE " + where.sql,
-      where.params
+      contactListCountSql(rel, where.sql, map, tenantId, filters.companyTag, countParams),
+      countParams
     );
     total = Number(countRows[0] && countRows[0].n ? countRows[0].n : 0);
     if (map.partyType) {
+      const typeParams: unknown[] = [];
       const typeRows = await execSql(
         sql,
-        "SELECT DISTINCT TRIM(" +
-          quoteIdent(map.partyType) +
-          "::text) AS party_type FROM " +
-          rel +
-          " WHERE " +
-          contactCustomerOnlySql(map) +
-          " AND NULLIF(TRIM(" +
-          quoteIdent(map.partyType) +
-          "::text), '') IS NOT NULL ORDER BY 1 LIMIT 80"
+        contactListPartyTypesSql(rel, map, tenantId, filters.companyTag, typeParams),
+        typeParams
       );
       for (let i = 0; i < typeRows.length; i++) {
         const label = cellText(typeRows[i].party_type);

@@ -910,6 +910,28 @@ test("NULL mid-year Income Summary columns stay absent instead of unpacking to $
   assert.equal(yearEnd.recon.incomeSummaryAvailable, true);
   assert.equal(round2(yearEnd.recon.incomeSummary || 0), 60);
   assert.notEqual(fmtAcct(yearEnd.recon.incomeSummary), "—");
+  // As-of P12 IS is present; P11 IS was NULL while P11 sales exist → month tie is null, not YTD-0.
+  assert.equal(yearEnd.columnTies && yearEnd.columnTies.ytd.incomeSummary, 60);
+  assert.equal(yearEnd.columnTies && yearEnd.columnTies.current.incomeSummary, null);
+  assert.equal(yearEnd.columnTies && yearEnd.columnTies.current.difference, null);
+  // Prior year is absent entirely → same 0 as missing P&L amounts.
+  assert.equal(yearEnd.columnTies && yearEnd.columnTies.priorYear.incomeSummary, 0);
+  assert.equal(yearEnd.columnTies && yearEnd.columnTies.last12.incomeSummary, 60);
+
+  const priorRev = source({
+    glNum: "4000",
+    groupCode: "PSI",
+    reports: "INCOME STATEMENT",
+    fiscalYear: "25",
+    bals: [-5, -10, -15, -20, -25, -30, -35, -40, -45, -50, -55, -60],
+  });
+  const withPrior = unpackGlBalanceRows([isRow, rev, priorRev]).unfiltered;
+  const yearEndPrior = buildStatement({ kind: "pl", periods: withPrior, year: 2026, month: 12 });
+  assert.equal(yearEndPrior.recon.incomeSummaryAvailable, true);
+  assert.equal(yearEndPrior.columnTies && yearEndPrior.columnTies.ytd.incomeSummary, 60);
+  assert.equal(yearEndPrior.columnTies && yearEndPrior.columnTies.current.incomeSummary, null);
+  assert.equal(yearEndPrior.columnTies && yearEndPrior.columnTies.priorYear.incomeSummary, null);
+  assert.equal(yearEndPrior.columnTies && yearEndPrior.columnTies.last12.incomeSummary, null);
 
   const zeroIs = source({
     glNum: "3900",

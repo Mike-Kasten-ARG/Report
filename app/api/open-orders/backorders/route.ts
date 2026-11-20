@@ -168,13 +168,13 @@ export async function GET(request: Request) {
             not_on_po,
             qty_bo * net_price as bo_dollars,
             CASE WHEN net_price = 0 THEN 1 ELSE 0 END as zero_price,
-            CASE WHEN ord_date IS NULL THEN NULL ELSE GREATEST(0, CURRENT_DATE - ord_date) END as age_days,
+            CASE WHEN ord_date IS NULL THEN NULL ELSE GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) END as age_days,
             CASE
               WHEN ord_date IS NULL THEN 'Unknown'
-              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 30 THEN '0-30'
-              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 60 THEN '31-60'
-              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 90 THEN '61-90'
-              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 150 THEN '91-150'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) <= 30 THEN '0-30'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) <= 60 THEN '31-60'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) <= 90 THEN '61-90'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) <= 150 THEN '91-150'
               ELSE '150+'
             END as age_bucket
           FROM lines

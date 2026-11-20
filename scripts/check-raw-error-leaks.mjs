@@ -38,7 +38,7 @@ const JSON_LEAK_VALUE =
   /error:\s*(?:(?:e|err|error|overlayErr)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|(?:e|err|error)\s*&&\s*(?:e|err|error)\.message)/;
 
 const JSON_MSG_VALUE = /error:\s*(?:msg|message|humanCollectorError\(msg\))\b/;
-const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error\b/;
+const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error(?:\.message)?\b/;
 const JSON_DBERROR_VALUE =
   /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|errText\b|errMsg\b|(?:raw|stored)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&|\w*DbSetupError\s*\()/;
 const JSON_SETUP_FN_VALUE = /error:\s*\w*DbSetupError\s*\(/;
@@ -50,7 +50,7 @@ const TODO_RAW_CONCAT =
 const TODO_JOIN =
   /\[\s*[^\]]*(?:TODO|todoSetup)[^\]]*,\s*(?:msg|orig|message|(?:e|err|error)\.message)[^\]]*\]\.join/;
 const LIB_ERROR_LEAK =
-  /error:\s*(?:msg\b|message\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\))/;
+  /error:\s*(?:msg\b|message\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|data\.error\.message)/;
 
 const WARNINGS_CONCAT =
   /warnings:\s*\[[^\]]*(?:\+|concat\()[^\]]*(?:e|err|error)\.message/;
@@ -59,7 +59,9 @@ const DETAIL_HINT_CAUSE =
   /(?:error|detail|hint|notes|summary):\s*(?:e|err|error)\.(?:detail|hint|cause)\b/;
 
 const NOTES_FROM_ERR =
-  /(?:notes|summary):\s*(?:[^\n;]{0,80}(?:e|err|error)\.message|[^\n;]{0,80}String\(\s*(?:e|err|error))/;
+  /(?:notes|summary):\s*(?:[^\n;]{0,80}(?:e|err|error)\.message|[^\n;]{0,80}String\(\s*(?:e|err|error)|["'`][^"'`\n]{0,80}["'`]\s*\+\s*(?:msg|message|orig)\b)/;
+
+const PAGE_ERROR_ASSIGN = /\berror\s*=\s*(?:e|err|error)\.message\b/;
 
 const TSX_RENDER_LEAK =
   /\{(?:String\(\s*(?:error|e|err)\s*\)|(?:error|err|e)\.message|msg)\}/;
@@ -164,8 +166,7 @@ function nearbyTypedAuth(text, index) {
   while (i < before.length && /\s/.test(before[i])) i += 1;
   if (i >= before.length) return false;
   if (before[i] !== "{") {
-    if (/\n/.test(before.slice(condEnd))) return false;
-    return true;
+    return false;
   }
   let braces = 0;
   let parens = 0;
@@ -304,6 +305,13 @@ export function scanSource(rel, src) {
       const snippet = text.slice(Math.max(0, m.index - 180), Math.min(text.length, m.index + 80));
       if (SANITIZING_BOX.test(snippet)) continue;
       hits.push({ rel: rel, kind: "tsx-render", snippet: m[0] });
+    }
+    if (!/\.test\.tsx$/.test(rel)) {
+      const assignRe = new RegExp(PAGE_ERROR_ASSIGN.source, "g");
+      let assignMatch;
+      while ((assignMatch = assignRe.exec(text))) {
+        hits.push({ rel: rel, kind: "page-error-assign", snippet: assignMatch[0] });
+      }
     }
   }
   return hits;

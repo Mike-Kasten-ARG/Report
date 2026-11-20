@@ -90,12 +90,12 @@ export default function ProductSwitcher({
         data-testid="product-switcher-trigger"
         className={
           variant === "stacked"
-            ? `flex min-w-0 w-full overflow-hidden ${
+            ? `flex min-w-0 w-full max-w-full overflow-hidden ${
                 !showName
                   ? "items-center justify-center"
                   : "items-center gap-2 p-1"
               } rounded-lg text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60`
-            : "flex min-h-11 min-w-0 items-center gap-2 overflow-hidden rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
+            : "flex min-h-11 w-full max-w-full min-w-0 items-center gap-1 overflow-hidden rounded-lg py-1 pr-1 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
         }
         aria-haspopup="menu"
         aria-expanded={open}
@@ -117,12 +117,12 @@ export default function ProductSwitcher({
           <BrandMark variant="sidebar" size={markSize} alt="" />
         </span>
         {showName ? (
-          <span className="flex min-w-0 items-center gap-1">
+          <span className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
             <span
               className={
                 variant === "inline"
-                  ? "truncate font-semibold tracking-tight text-m-text"
-                  : "truncate text-[16px] font-semibold leading-none tracking-tight text-m-text"
+                  ? "min-w-0 flex-1 overflow-hidden truncate text-ellipsis font-semibold tracking-tight text-m-text"
+                  : "min-w-0 flex-1 overflow-hidden truncate text-ellipsis text-[16px] font-semibold leading-none tracking-tight text-m-text"
               }
             >
               {current.label}
