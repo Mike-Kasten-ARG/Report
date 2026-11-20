@@ -8,6 +8,8 @@ import {
   APPEARANCE_BOOTSTRAP_SCRIPT,
   APPEARANCE_STORAGE_KEY,
   DEFAULT_APPEARANCE,
+  LIGHT_AR_PAID_ON_TIME_STROKES,
+  LIGHT_CHART_GRID_HEX,
   LIGHT_CHART_LEGEND_REMAP,
   LIGHT_CHART_SERIES_REMAP,
   LIGHT_HIERARCHY,
@@ -428,7 +430,7 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
     { chart: "Monthly cash ending vs net change", a: "#0f766e", b: "#15803d" },
     { chart: "Margin leak Freight vs Discount", a: "#b45309", b: "#fbbf24" },
     { chart: "Margin leak Freight vs Cost", a: "#b45309", b: "#fb7185" },
-    { chart: "AR Paid Non-Discounted vs Discounted", a: "#0b57d0", b: "#0369a1" },
+    { chart: "AR Paid Non-Discounted vs Discounted", a: LIGHT_AR_PAID_ON_TIME_STROKES.nonDiscounted, b: LIGHT_AR_PAID_ON_TIME_STROKES.discounted },
   ];
   assert.ok(deltaE2000("#ffffff", "#000000") > 90, "ΔE00 sanity");
   for (let i = 0; i < neighbors.length; i++) {
@@ -557,6 +559,8 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   assert.match(voided, /fill="#7dd3fc"/);
   assert.match(paid, /fill="rgba\(194,24,91,0\.28\)"/);
   assert.match(paid, /stroke="#c2185b"/);
+  assert.match(paid, /className="ar-paid-on-time-chart h-64"/);
+  assert.match(paid, /<Legend \/>/);
   assert.match(cashFlow, /cash: "var\(--cf-cash, #14b8a6\)"/);
   assert.match(cashFlow, /investing: "var\(--cf-investing, #f59e0b\)"/);
   assert.match(cashFlow, /stroke="#14b8a6" style=\{\{ stroke: COLORS\.cash \}\}/);
@@ -712,6 +716,8 @@ test("light cash-flow HTML chrome uses #595 tokens; AR stroke identifies the ser
   assert.match(cashFlow, /style=\{\{ color: valueColor \}\}/);
   assert.match(paid, /fill="rgba\(194,24,91,0\.28\)"/);
   assert.match(paid, /stroke="#c2185b"/);
+  assert.match(paid, /className="ar-paid-on-time-chart h-64"/);
+  assert.match(paid, /<Legend \/>/);
 
   assert.deepEqual(DARK_THEME_TOKENS, {
     dark: "#0a1018",
@@ -737,6 +743,74 @@ test("light cash-flow HTML chrome uses #595 tokens; AR stroke identifies the ser
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*0\.40/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*0\.65/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*194,24,91,0\.28/);
+});
+
+test("Light Paid on Time strokes are ≥3:1 apart; grid is ≥3:1 on the card; Dark stroke remaps stay Dark-only", function () {
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  const paid = readFileSync(join(process.cwd(), "app/ar-ap-dash/paid/page.tsx"), "utf8");
+  const card = LIGHT_THEME_TOKENS.card;
+  const disc = LIGHT_AR_PAID_ON_TIME_STROKES.discounted;
+  const nondisc = LIGHT_AR_PAID_ON_TIME_STROKES.nonDiscounted;
+  assert.equal(disc.toLowerCase(), "#3b82f6");
+  assert.equal(nondisc.toLowerCase(), LIGHT_THEME_TOKENS.text.toLowerCase());
+  assert.equal(Number(contrastRatio("#0b57d0", "#0369a1").toFixed(2)), 1.08);
+  assert.ok(contrastRatio("#0b57d0", "#0369a1") < 3, "legacy Light paid pair fails 3:1");
+  const pair = contrastRatio(disc, nondisc);
+  assert.ok(pair >= 3, "Light paid strokes " + disc + " vs " + nondisc + " " + pair.toFixed(3));
+  assert.ok(contrastRatio(disc, card) >= 3, "Discounted vs card " + contrastRatio(disc, card).toFixed(3));
+  assert.ok(contrastRatio(nondisc, card) >= 3, "Non-Discounted vs card " + contrastRatio(nondisc, card).toFixed(3));
+  assert.ok(contrastRatio(nondisc, card) >= 4.5, "Non-Discounted legend text");
+  assert.ok(contrastRatio("#0369a1", card) >= 4.5, "Discounted legend text stays --chart-4");
+
+  assert.equal(LIGHT_CHART_GRID_HEX.toLowerCase(), "#7a8ea6");
+  assert.ok(contrastRatio("#8ea0b5", card) < 3, "legacy Light grid fails 3:1 on card");
+  assert.equal(Number(contrastRatio("#8ea0b5", card).toFixed(2)), 2.68);
+  const gridOnCard = contrastRatio(LIGHT_CHART_GRID_HEX, card);
+  assert.ok(gridOnCard >= 3, "Light grid vs card " + gridOnCard.toFixed(3));
+  assert.ok(contrastRatio(LIGHT_CHART_GRID_HEX, LIGHT_THEME_TOKENS.dark) >= 3, "Light grid vs page");
+
+  const lightBlock = css.slice(
+    css.indexOf('html[data-theme="light"] {'),
+    css.indexOf("\nhtml {", css.indexOf('html[data-theme="light"] {'))
+  );
+  assert.match(lightBlock, /--chart-grid-hex:\s*#7a8ea6/);
+  assert.match(lightBlock, /--ar-paid-disc-stroke:\s*#3b82f6/);
+  assert.match(lightBlock, /--ar-paid-nondisc-stroke:\s*var\(--m-text-hex\)/);
+  assert.doesNotMatch(lightBlock, /--m-border-hex:\s*#7a8ea6/);
+
+  assert.match(css, /html\[data-theme="dark"\] \[stroke="#c2185b"\]/);
+  assert.match(css, /html\[data-theme="dark"\] \[stroke="#2d2240"\]/);
+  assert.doesNotMatch(css, /^\[stroke="#c2185b"\]/m);
+  assert.doesNotMatch(css, /^\[stroke="#2d2240"\]/m);
+  assert.match(css, /html\[data-theme="light"\] \[stroke="#2d2240"\]/);
+  const lightGridIdx = css.indexOf('html[data-theme="light"] [stroke="#2d2240"]');
+  assert.ok(lightGridIdx >= 0, "missing Light grid remap");
+  const lightGridBlock = css.slice(lightGridIdx, css.indexOf("}", lightGridIdx) + 1);
+  assert.match(lightGridBlock, /--chart-grid-hex/);
+  assert.doesNotMatch(lightGridBlock, /--m-border-hex/);
+
+  assert.match(css, /html\[data-theme="light"\] \.ar-paid-on-time-chart \[stroke="#c2185b"\]/);
+  assert.match(css, /html\[data-theme="light"\] \.ar-paid-on-time-chart \[stroke="#3b82f6"\]/);
+  const paidNondiscIdx = css.indexOf('html[data-theme="light"] .ar-paid-on-time-chart [stroke="#c2185b"]');
+  const paidNondiscBlock = css.slice(paidNondiscIdx, css.indexOf("}", paidNondiscIdx) + 1);
+  assert.match(paidNondiscBlock, /--ar-paid-nondisc-stroke/);
+  const paidDiscIdx = css.indexOf('html[data-theme="light"] .ar-paid-on-time-chart [stroke="#3b82f6"]');
+  const paidDiscBlock = css.slice(paidDiscIdx, css.indexOf("}", paidDiscIdx) + 1);
+  assert.match(paidDiscBlock, /--ar-paid-disc-stroke/);
+  assert.match(css, /html\[data-theme="light"\] \.ar-paid-on-time-chart \.recharts-legend-item-text\[style\*="c2185b"\]/);
+  assert.match(css, /html\[data-theme="light"\] \.ar-paid-on-time-chart \.recharts-legend-item-text\[style\*="3b82f6"\]/);
+
+  assert.match(paid, /className="ar-paid-on-time-chart h-64"/);
+  assert.match(paid, /<Legend \/>/);
+  assert.match(paid, /stroke="#3b82f6"/);
+  assert.match(paid, /stroke="#c2185b"/);
+  assert.match(paid, /<CartesianGrid stroke="#2d2240"/);
+  assert.doesNotMatch(paid, /\bstroke="var\(/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*--ar-paid/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#7a8ea6/);
+  const rootBlock = css.slice(css.indexOf(":root {"), css.indexOf('html[data-theme="dark"]'));
+  assert.doesNotMatch(rootBlock, /--ar-paid-disc-stroke|--ar-paid-nondisc-stroke|--chart-grid-hex:\s*#7a8ea6/);
+  assert.match(rootBlock, /--chart-grid-hex: var\(--m-border-hex\)/);
 });
 
 test("appearance stays client-only — no schema, NTE, or env writes", function () {

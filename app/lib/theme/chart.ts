@@ -2,6 +2,7 @@
  * Chart ink that follows html[data-theme] tokens.
  * Recharts needs resolved hex/rgb — read computed CSS variables.
  */
+import { LIGHT_CHART_GRID_HEX } from "./appearance";
 
 export type ChartTheme = {
   tick: { fill: string; fontSize: number };
@@ -23,7 +24,7 @@ const FALLBACK_DARK: ChartTheme = {
 
 const FALLBACK_LIGHT: ChartTheme = {
   tick: { fill: "#3a4f66", fontSize: 11 },
-  grid: "#8ea0b5",
+  grid: LIGHT_CHART_GRID_HEX,
   cursor: "rgba(11,87,208,0.12)",
   legend: { color: "#3a4f66", fontSize: 11 },
   tooltip: { background: "#ffffff", border: "#8ea0b5", color: "#102033" },

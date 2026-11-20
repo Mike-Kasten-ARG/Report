@@ -27,7 +27,22 @@ export type SidebarFilterSnapshot = {
   branch: string;
   productLines: string[];
   priceGroups: string[];
+  /** Purchasing KPI window is MTD when year is unset; other dashes keep Last 3 years. */
+  pathname?: string;
 };
+
+export function isPurchasingDashPath(pathname?: string) {
+  const p = String(pathname || "");
+  return p === "/purchasing-dash" || p.indexOf("/purchasing-dash/") === 0;
+}
+
+/** Idle Year chip / dropdown copy. Purchasing rollups are MTD, not Last 3 years. */
+export function sidebarYearIdleChip(pathname?: string) {
+  if (isPurchasingDashPath(pathname)) {
+    return { value: "MTD", compact: "MTD", option: "MTD" };
+  }
+  return { value: "Last 3 years", compact: "3yr", option: "Last 3 years" };
+}
 
 export const SIDEBAR_FILTER_PARAM_KEYS = [
   "year",
@@ -98,11 +113,12 @@ export function sidebarFilterChips(filters: SidebarFilterSnapshot): SidebarFilte
       active: false,
     });
   }
+  const yearIdle = sidebarYearIdleChip(filters.pathname);
   chips.push({
     id: "year",
     label: "Year",
-    value: yearActive ? filters.year : "Last 3 years",
-    compact: yearActive ? filters.year : "3yr",
+    value: yearActive ? filters.year : yearIdle.value,
+    compact: yearActive ? filters.year : yearIdle.compact,
     active: yearActive,
   });
   if (monthActive) {
@@ -180,7 +196,7 @@ export function sidebarFilterSummary(filters: SidebarFilterSnapshot): string {
       pendingYear = chip.compact;
       continue;
     }
-    if (chip.id === "month" && pendingYear && pendingYear !== "3yr") {
+    if (chip.id === "month" && pendingYear && pendingYear !== "3yr" && pendingYear !== "MTD") {
       parts.push(chip.compact + " " + pendingYear);
       pendingYear = "";
       continue;
