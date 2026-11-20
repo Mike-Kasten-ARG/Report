@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
+import { TenantAuthError } from "../auth/tenantAuthError";
+import { FORBIDDEN_TENANT, PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 import {
   CRM_GENERIC_SETUP,
   CRM_SCHEMA_SQL,
+  CRM_SELECT_TENANT,
   crmPageError,
   crmRouteStatus,
   crmTableIdent,
@@ -15,6 +17,7 @@ import {
   isCrmPermissionError,
   isCrmSchemaSetupError,
   isCrmSetupMessage,
+  wrapCrmDb,
 } from "./schemaErrors";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -136,6 +139,11 @@ test("crmPageError never returns non-setup driver or provider text", function ()
   assert.equal(crmPageError(new Error("TODO(backend): GRANT SELECT ON public.crm_activities"), "Failed"), CRM_GENERIC_SETUP);
   assert.equal(crmPageError(new Error(PICK_ONE_TENANT), "Failed"), PICK_ONE_COMPANY);
   assert.equal(crmPageError(new Error(PICK_ONE_COMPANY), "Failed"), PICK_ONE_COMPANY);
+  assert.equal(crmPageError(new Error(CRM_SELECT_TENANT), "Failed"), CRM_SELECT_TENANT);
+  assert.equal(crmPageError(new TenantAuthError(403, CRM_SELECT_TENANT), "Failed"), CRM_SELECT_TENANT);
+  assert.equal(crmPageError(new TenantAuthError(403, "Forbidden"), "Failed"), "Forbidden");
+  assert.equal(crmPageError(new TenantAuthError(403, FORBIDDEN_TENANT), "Failed"), FORBIDDEN_TENANT);
+  assert.equal(crmPageError(new TenantAuthError(403, "relation zz_sentinel leaked"), "Failed"), "Failed");
 
   const timeout = crmPageError(new Error("canceling statement due to statement timeout"), "Failed to load CRM quote");
   assert.equal(timeout, "Failed to load CRM quote");
@@ -177,4 +185,55 @@ test("server CRM pages map errors with crmPageError, not crmUserFacingError", fu
   }
   const ui = readFileSync(join(here, "../../components/crm/CrmUiError.tsx"), "utf8");
   assert.doesNotMatch(ui, /crmUserFacingError/);
+});
+
+test("CRM page catches assign through crmPageError, not e.message", function () {
+  const pages = [
+    { file: "app/crm/opportunities/page.tsx", assign: /error = crmPageError\(e,/ },
+    { file: "app/crm/opportunities/[id]/page.tsx", assign: /error = crmPageError\(e,/ },
+    { file: "app/crm/opportunities/dash/page.tsx", assign: /error = crmPageError\(e,/ },
+    { file: "app/crm/quotes/[id]/page.tsx", assign: /error = crmPageError\(e,/ },
+    { file: "app/crm/orders/[id]/page.tsx", assign: /error = crmPageError\(e,/ },
+    { file: "app/crm/accounts/[id]/page.tsx", assign: /error = crmPageError\(e,/ },
+  ];
+  for (let i = 0; i < pages.length; i++) {
+    const src = readFileSync(join(here, "../../..", pages[i].file), "utf8");
+    assert.match(src, /} catch \(e[:\s]/, pages[i].file);
+    assert.match(src, pages[i].assign, pages[i].file);
+    assert.doesNotMatch(src, /\berror\s*=\s*(?:e|err|error)\.message\b/, pages[i].file);
+  }
+});
+
+test("wrapCrmDb maps missing-relation to setup copy and rethrows other errors", async function () {
+  await assert.rejects(
+    function () {
+      return wrapCrmDb(
+        "public.nte_contacts",
+        "SELECT, INSERT, UPDATE",
+        async function () {
+          throw new Error('relation "nte_contacts" does not exist');
+        },
+        { inform: true }
+      );
+    },
+    function (e: unknown) {
+      const msg = String((e as Error).message || "");
+      return (
+        msg.indexOf("TODO(backend)") === 0 &&
+        msg.indexOf("public.nte_contacts") >= 0 &&
+        msg.indexOf("does not exist") < 0
+      );
+    }
+  );
+  const other = new Error("unique_violation deadlock");
+  await assert.rejects(
+    function () {
+      return wrapCrmDb("public.nte_contacts", "SELECT", async function () {
+        throw other;
+      });
+    },
+    function (e: unknown) {
+      return e === other;
+    }
+  );
 });

@@ -66,7 +66,7 @@ test("send ledger SQL is an app table and never alters nte_*", function () {
   assert.doesNotMatch(sql, /ALTER TABLE public\.nte_/i);
   assert.match(owner, /collection_letter_sends/);
   assert.match(owner, /GRANT SELECT, INSERT, UPDATE ON public\.collection_letter_sends/);
-  assert.match(ledger, /collectionsTablesReadable/);
+  assert.match(ledger, /collectionsEnsureCreated/);
   assert.doesNotMatch(ledger, /ALTER TABLE public\.nte_/i);
   assert.doesNotMatch(model, /CREATE TABLE/i);
   assert.doesNotMatch(model, /from "\.\.\/db"/);

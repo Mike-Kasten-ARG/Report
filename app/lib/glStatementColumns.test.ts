@@ -211,6 +211,19 @@ test("P&L trailing columns: leftover-IS math when catch-all rows are supplied to
   assert.equal(p12.columnTies && p12.columnTies.ytd.difference, 0);
 });
 
+test("NULL prior-period Income Summary does not feed 0 into the month column tie", function () {
+  const periods = fillYear("26", 2026, 9, 20, 5).filter(function (row) {
+    return !(row.groupCode === "IS" && row.period === 8);
+  });
+  const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9, columnLayout: "trailing" });
+  assert.equal(built.recon.incomeSummaryAvailable, true);
+  assert.equal(built.columnTies && built.columnTies.ytd.incomeSummary, 135);
+  assert.equal(built.columnTies && built.columnTies.current.incomeSummary, null);
+  assert.equal(built.columnTies && built.columnTies.current.difference, null);
+  assert.equal(built.columnTies && built.columnTies.priorYear.incomeSummary, 0);
+  assert.equal(built.columnTies && built.columnTies.last12.incomeSummary, 135);
+});
+
 test("missing prior-year periods are 0 on Prior YTD and Last 12, consistently", function () {
   assert.equal(missingSlotAmount(), 0);
   const periods = fillYear("26", 2026, 9, 20, 5);

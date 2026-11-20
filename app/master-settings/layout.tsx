@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "../../auth";
+import { requireLiveSessionOrRedirect } from "../lib/auth/requireProductPage";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default async function MasterSettingsLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth();
+  const session = await requireLiveSessionOrRedirect();
   const user = session && session.user;
   if (!user || !user.userId) {
     redirect("/login");

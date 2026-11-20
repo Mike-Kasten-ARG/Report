@@ -7,13 +7,15 @@ import {
   resolveCrmPageContext,
 } from "../../lib/crm/accountsAuth";
 import { demoEnabledFromUser, overlayBookModeLabel } from "../../lib/demo/overlay";
+import { crmBookModeBadgeTone } from "./crmBookModeBadgeTone";
 
-function toneClass(role: CrmBookModeBadgeModel["role"] | null, pending?: boolean) {
-  if (pending || !role) return "border-m-border bg-m-card/70 text-m-text-muted";
-  if (role === "master") return "border-m-accent/70 bg-m-accent/20 text-white";
-  if (role === "manager") return "border-m-accent-2/70 bg-m-accent-2/30 text-white";
-  return "border-sky-400/45 bg-sky-500/15 text-sky-100";
-}
+export {
+  CRM_MASTER_BADGE_TONE,
+  CRM_MANAGER_BADGE_TONE,
+  CRM_PENDING_BADGE_TONE,
+  CRM_SALESPERSON_BADGE_TONE,
+  crmBookModeBadgeTone,
+} from "./crmBookModeBadgeTone";
 
 export function CrmBookModeBadgeView({
   role,
@@ -34,7 +36,7 @@ export function CrmBookModeBadgeView({
       aria-label={"CRM book mode: " + label}
       className={
         "inline-flex min-h-8 shrink-0 items-center rounded-full border px-2.5 text-xs font-semibold tracking-wide " +
-        toneClass(role, pending)
+        crmBookModeBadgeTone(role, pending)
       }
     >
       {label}
@@ -56,8 +58,9 @@ export default async function CrmBookModeBadge() {
   }
   const ctx = await resolveCrmPageContext();
   const session = await auth();
-  const badge = crmBookModeBadge(ctx.scope);
-  const demo = demoEnabledFromUser(session && session.user);
+  const user = session && session.user;
+  const badge = crmBookModeBadge(ctx.scope, { isMaster: !!(user && user.isMaster) });
+  const demo = demoEnabledFromUser(user);
   return (
     <CrmBookModeBadgeView
       {...badge}

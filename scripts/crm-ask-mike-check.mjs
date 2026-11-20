@@ -59,6 +59,14 @@ check("layout mounts Ask Mike host", /CrmAskMikeHost/.test(layout));
 check("chrome mounts desk + button", /CrmAskMikeDesk/.test(chrome) && /CrmAskMikeButton/.test(chrome));
 check("host reuses AskMike drawer", /<AskMike/.test(host) && /surface="crm"/.test(host) && /mcubed:ask-mike/.test(host));
 check("desk reuses AskMikeSaved + Run", /AskMikeSaved/.test(desk) && /onRerun/.test(desk) && /openAskMike/.test(desk));
+check(
+  "desk audience copy matches viewer role instead of hardcoded Master-only",
+  /crmAskDeskAudienceCopy/.test(desk) &&
+    /useSession/.test(desk) &&
+    !/Master-only\. Accounts/.test(desk) &&
+    /crmAskDeskAudienceCopy/.test(crmAsk) &&
+    /Tenant admin\./.test(crmAsk)
+);
 check("CRM drawer shows Predict toggle", /crmSurface/.test(askUi) && /Ask Mike · CRM/.test(askUi) && /hidePredict = collectionsSurface/.test(askUi) && /surface", "crm"/.test(askUi));
 check("desk has Predict button", /Predict/.test(desk) && /predict: true/.test(desk));
 check("Collections drawer still hides Predict", /hidePredict/.test(askUi) && /Ask Mike · Collections/.test(askUi));

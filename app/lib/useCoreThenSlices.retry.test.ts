@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
 import { UiError } from "../components/UiStates";
 import { DASH_SLICES_ERROR } from "./dashSliceLoad";
+import { PUBLIC_UI_ERROR_MESSAGE } from "./http/publicErrorMessage";
 import { inventoryOverviewRatioKpiCards } from "./inventoryOverviewRatioCards";
 import { RETURNS_OVERVIEW_ERROR } from "./returnsOverviewMode";
 import { useCoreThenSlices } from "./useCoreThenSlices";
@@ -336,6 +340,181 @@ test("Retry click refetches Returns Overview core with the same filter suffix", 
 
   await act(async function () {
     root.unmount();
+  });
+});
+
+function overviewFullPageErrorBlock(rel: string) {
+  const page = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+  const errorStart = page.indexOf("if (error && !data)");
+  assert.ok(errorStart >= 0, rel + " has a full-page error branch");
+  const loadingStart = page.indexOf("if (loading && !data)", errorStart);
+  assert.ok(loadingStart > errorStart, rel + " keeps loading after the error branch");
+  return page.slice(errorStart, loadingStart);
+}
+
+test("Inventory and Purchasing Overview full-page errors render curated copy and Retry", function () {
+  const inventory = overviewFullPageErrorBlock("app/inventory-dash/overview/page.tsx");
+  const purchasing = overviewFullPageErrorBlock("app/purchasing-dash/overview/page.tsx");
+  assert.match(inventory, /<UiError title="" error=\{error\} onRetry=\{retry\} \/>/);
+  assert.match(purchasing, /<UiError title="" error=\{error\} onRetry=\{retry\} \/>/);
+  const html = renderToStaticMarkup(
+    createElement(UiError, {
+      title: "",
+      error: "canceling statement due to statement timeout",
+      onRetry: function () {},
+    })
+  );
+  assert.match(html, /<button type="button"/);
+  assert.match(html, />Retry</);
+  assert.match(html, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
+  assert.equal(html.indexOf("statement timeout"), -1);
+  assert.equal(html.indexOf("canceling statement"), -1);
+});
+
+async function assertOverviewCoreRetryRefetch(
+  t: { after: (fn: () => void) => void },
+  opts: {
+    coreUrl: string;
+    slicesUrl: string;
+    recovered: Record<string, unknown>;
+    kpiKey: string;
+    kpiValue: number;
+  }
+) {
+  const restoreDom = installMiniDom();
+  const origFetch = globalThis.fetch;
+  const origError = console.error;
+  console.error = function () {};
+  t.after(function () {
+    globalThis.fetch = origFetch;
+    console.error = origError;
+    restoreDom();
+  });
+
+  const leaked = "canceling statement due to statement timeout";
+  let coreCalls = 0;
+  globalThis.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
+    if (init && init.signal && init.signal.aborted) {
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      throw err;
+    }
+    const url = String(input);
+    if (url.indexOf("/core") >= 0) {
+      coreCalls += 1;
+      if (coreCalls === 1) {
+        return {
+          ok: false,
+          status: 500,
+          json: async function () {
+            return { error: leaked };
+          },
+        } as Response;
+      }
+      return {
+        ok: true,
+        json: async function () {
+          return opts.recovered;
+        },
+      } as Response;
+    }
+    return {
+      ok: true,
+      json: async function () {
+        return { partial: "slices" };
+      },
+    } as Response;
+  } as typeof fetch;
+
+  let latest: any = null;
+  function Probe() {
+    const load = useCoreThenSlices(opts.coreUrl, opts.slicesUrl);
+    latest = load;
+    if (load.error && !load.data) {
+      return createElement(UiError, { title: "", error: load.error, onRetry: load.retry });
+    }
+    const value = load.data && load.data.kpis && load.data.kpis[opts.kpiKey];
+    return createElement("div", { "data-testid": "recovered" }, value == null ? "loading" : String(value));
+  }
+
+  const rootEl = (globalThis.document as any).createElement("div");
+  (globalThis.document as any).body.appendChild(rootEl);
+  let root: any;
+  await act(async function () {
+    root = createRoot(rootEl);
+    root.render(createElement(Probe));
+  });
+
+  async function waitUntil(pred: () => boolean) {
+    for (let i = 0; i < 50; i++) {
+      if (pred()) return;
+      await act(async function () {
+        await new Promise(function (resolve) {
+          setTimeout(resolve, 20);
+        });
+      });
+    }
+    throw new Error(
+      "timed out: " +
+        JSON.stringify({
+          error: latest && latest.error,
+          hasData: !!(latest && latest.data),
+          loading: latest && latest.loading,
+          coreCalls: coreCalls,
+        })
+    );
+  }
+
+  await waitUntil(function () {
+    return !!(latest && latest.error && !latest.data);
+  });
+  assert.equal(coreCalls, 1);
+  const button = findButton(rootEl);
+  assert.ok(button, "Retry button should be in the error box");
+  const errorText = collectText(rootEl);
+  assert.match(errorText, /Retry/);
+  assert.equal(errorText.indexOf("statement timeout"), -1);
+  assert.equal(errorText.indexOf("canceling statement"), -1);
+  assert.match(errorText, /Something went wrong/);
+
+  await act(async function () {
+    button.click();
+  });
+
+  await waitUntil(function () {
+    return !!(
+      latest &&
+      latest.data &&
+      latest.data.kpis &&
+      latest.data.kpis[opts.kpiKey] === opts.kpiValue &&
+      !latest.error
+    );
+  });
+  assert.equal(coreCalls, 2);
+  assert.equal(latest.error, null);
+
+  await act(async function () {
+    root.unmount();
+  });
+}
+
+test("Retry click refetches Inventory Overview core", async function (t) {
+  await assertOverviewCoreRetryRefetch(t, {
+    coreUrl: "/api/inventory/overview/core",
+    slicesUrl: "/api/inventory/overview",
+    recovered: { partial: "core", kpis: { totalValue: 4120000 } },
+    kpiKey: "totalValue",
+    kpiValue: 4120000,
+  });
+});
+
+test("Retry click refetches Purchasing Overview core", async function (t) {
+  await assertOverviewCoreRetryRefetch(t, {
+    coreUrl: "/api/purchasing/overview/core",
+    slicesUrl: "/api/purchasing/overview",
+    recovered: { partial: "core", kpis: { openPoCount: 12 } },
+    kpiKey: "openPoCount",
+    kpiValue: 12,
   });
 });
 

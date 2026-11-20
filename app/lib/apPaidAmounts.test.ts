@@ -49,6 +49,36 @@ function goodLiteCheck(): ApPaymentApplication[] {
   ];
 }
 
+/** Live yb shape for issue #516: net_amt is the invoice application, payment_amount repeats. */
+function goodLiteCheckYb(): ApPaymentApplication[] {
+  return [
+    {
+      tenantTag: "yb",
+      checkNum: "033714",
+      checkDate: "2026-11-09",
+      vendorNum: "01773",
+      bank: "11400000",
+      invoiceNum: "072517",
+      paymentAmount: 665,
+      netAmt: 420,
+      invoiceAmount: 420,
+      discAmt: 0,
+    },
+    {
+      tenantTag: "yb",
+      checkNum: "033714",
+      checkDate: "2026-11-09",
+      vendorNum: "01773",
+      bank: "11400000",
+      invoiceNum: "072665",
+      paymentAmount: 665,
+      netAmt: 245,
+      invoiceAmount: 245,
+      discAmt: 0,
+    },
+  ];
+}
+
 test("one check paying two invoices yields $665 total and $420/$245 rows", function () {
   const rows = goodLiteCheck();
   assert.equal(appliedAmount(rows[0]), 420);
@@ -63,6 +93,22 @@ test("one check paying two invoices yields $665 total and $420/$245 rows", funct
   assert.equal(view[1].checkAmount, null);
   const naiveSum = rows[0].paymentAmount! + rows[1].paymentAmount!;
   assert.equal(naiveSum, 1330);
+});
+
+test("yb GOOD LITE 033714 production shape: check counted once, invoices 420/245", function () {
+  const rows = goodLiteCheckYb();
+  assert.equal(appliedAmount(rows[0]), 420);
+  assert.equal(appliedAmount(rows[1]), 245);
+  assert.equal(apPaidAppliedTotal(rows), 665);
+  assert.equal(apPaidCheckRegisterTotal(rows), 665);
+  const view = presentApPaymentRows(rows);
+  assert.equal(view[0].applied, 420);
+  assert.equal(view[1].applied, 245);
+  assert.equal(view[0].invoiceAmount, 420);
+  assert.equal(view[1].invoiceAmount, 245);
+  assert.equal(view[0].checkAmount, 665);
+  assert.equal(view[1].checkAmount, null);
+  assert.equal(rows[0].paymentAmount! + rows[1].paymentAmount!, 1330);
 });
 
 test("applied prefers net_amt when it is not a copy of the check header", function () {
@@ -223,6 +269,48 @@ test("pglite check-register SQL matches the JS aggregator on the #516 fixture", 
   assert.equal(row.rows.length, 2);
   assert.equal(Number(row.rows[0].applied), 420);
   assert.equal(Number(row.rows[1].applied), 245);
+  const naive = await db.query("SELECT COALESCE(SUM(check_amount), 0) as inflated FROM filtered");
+  assert.equal(Number((naive.rows[0] as { inflated: string | number }).inflated), 1330);
+});
+
+test("pglite #516 yb production shape uses net_amt applications, not the repeated header", async function () {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  await db.exec(`
+    CREATE TABLE filtered (
+      tenant_tag text,
+      check_num text,
+      check_date date,
+      vendor_num text,
+      bank text,
+      invoice_num text,
+      check_amount numeric,
+      net_amt numeric,
+      invoice_amount numeric,
+      discount numeric,
+      ap_cash numeric
+    );
+    INSERT INTO filtered VALUES
+      ('yb', '033714', '2026-11-09', '01773', '11400000', '072517', 665, 420, 420, 0, NULL),
+      ('yb', '033714', '2026-11-09', '01773', '11400000', '072665', 665, 245, 245, 0, NULL);
+  `);
+  const result = await db.query(
+    "WITH amounts AS (SELECT *, " +
+      AP_APPLIED_SQL +
+      " as applied FROM filtered) SELECT " +
+      apCheckRegisterPaidSql("amounts") +
+      " as paid, (SELECT json_agg(json_build_object('invoice', invoice_num, 'applied', applied, 'invoice_amount', invoice_amount) ORDER BY invoice_num) FROM amounts) as rows FROM amounts LIMIT 1"
+  );
+  const row = result.rows[0] as {
+    paid: string | number;
+    rows: { invoice: string; applied: string | number; invoice_amount: string | number }[];
+  };
+  assert.equal(Number(row.paid), 665);
+  assert.equal(row.rows.length, 2);
+  assert.equal(Number(row.rows[0].applied), 420);
+  assert.equal(Number(row.rows[1].applied), 245);
+  assert.equal(Number(row.rows[0].invoice_amount), 420);
+  assert.equal(Number(row.rows[1].invoice_amount), 245);
   const naive = await db.query("SELECT COALESCE(SUM(check_amount), 0) as inflated FROM filtered");
   assert.equal(Number((naive.rows[0] as { inflated: string | number }).inflated), 1330);
 });

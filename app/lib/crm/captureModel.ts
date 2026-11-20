@@ -12,6 +12,35 @@ export const CRM_CAPTURE_API = "/api/crm/integrations";
 export const CRM_CAPTURE_TABLE = "public.crm_activities";
 export const CRM_MAILBOX_TABLE = "public.crm_mailbox_connections";
 export const CRM_SYNC_PUBLIC_ERROR = "Mailbox sync failed. Try again or reconnect Outlook or Google.";
+export const CRM_CAPTURE_CONNECT_PUBLIC_ERROR = "Mailbox connect failed. Try again or reconnect Outlook or Google.";
+
+const CRM_CAPTURE_QUERY_COPY: Record<string, string> = {
+  "not-configured": "Mailbox capture is not configured.",
+  "state-mismatch": "Mailbox connect could not be verified. Try again.",
+  "missing-code": "Mailbox connect did not finish. Try again.",
+  access_denied: "Mailbox connect was cancelled or denied.",
+  "connect-failed": CRM_CAPTURE_CONNECT_PUBLIC_ERROR,
+};
+
+/** Stable query-string token. Unknown provider text becomes connect-failed. */
+export function captureQueryErrorCode(raw: unknown): string {
+  const text = String(raw == null ? "" : raw).trim();
+  if (!text) return "";
+  if (CRM_CAPTURE_QUERY_COPY[text]) return text;
+  const keys = Object.keys(CRM_CAPTURE_QUERY_COPY);
+  for (let i = 0; i < keys.length; i++) {
+    if (CRM_CAPTURE_QUERY_COPY[keys[i]] === text) return keys[i];
+  }
+  return "connect-failed";
+}
+
+/** Query-string ?error= from OAuth/callback. Known codes only — never reflect provider text. */
+export function publicCaptureQueryError(raw: unknown): string {
+  const text = String(raw == null ? "" : raw).trim();
+  if (!text) return "";
+  const code = captureQueryErrorCode(text);
+  return CRM_CAPTURE_QUERY_COPY[code] || CRM_CAPTURE_CONNECT_PUBLIC_ERROR;
+}
 
 export function publicMailboxLastError(raw: unknown): string {
   return String(raw == null ? "" : raw).trim() ? CRM_SYNC_PUBLIC_ERROR : "";

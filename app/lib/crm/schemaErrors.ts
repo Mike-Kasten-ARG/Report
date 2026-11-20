@@ -7,7 +7,17 @@
  * Owner DDL + GRANT: app/lib/crm/schema.sql (Coder 5 / Big Dog pack).
  */
 
-import { isPickOneTenantError, PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
+import { TenantAuthError } from "../auth/tenantAuthError";
+import {
+  EMPTY_TENANT_SCOPE,
+  FORBIDDEN_TENANT,
+  INVALID_SALESMAN,
+  isPickOneTenantError,
+  PICK_ONE_COMPANY,
+  PICK_ONE_TENANT,
+  SALESMAN_NOT_IN_SCOPE,
+  TENANT_NOT_IN_MEMBERSHIPS,
+} from "../tenantScopeConstants";
 
 export const CRM_SCHEMA_SQL = "app/lib/crm/schema.sql";
 export const CRM_APP_ROLE = "authenticator";
@@ -79,6 +89,27 @@ export function crmRouteStatus(msg: string): number {
 export const CRM_GENERIC_SETUP =
   "CRM database setup is incomplete. Ask the database owner to grant the app role and create missing tables.";
 
+export const CRM_SELECT_TENANT = "Select a tenant";
+
+/** Typed CRM loader auth copy that must reach CrmSelectTenant / the auth box. */
+export const CRM_PAGE_AUTH_COPY = [
+  CRM_SELECT_TENANT,
+  "Forbidden",
+  FORBIDDEN_TENANT,
+  TENANT_NOT_IN_MEMBERSHIPS,
+  EMPTY_TENANT_SCOPE,
+  SALESMAN_NOT_IN_SCOPE,
+  INVALID_SALESMAN,
+];
+
+export function isCrmPageAuthCopy(text: string): boolean {
+  const msg = String(text || "").trim();
+  for (let i = 0; i < CRM_PAGE_AUTH_COPY.length; i++) {
+    if (CRM_PAGE_AUTH_COPY[i] === msg) return true;
+  }
+  return false;
+}
+
 export function crmPublicSetupCopy(msg: string): string {
   const text = String(msg || "").trim();
   if (text === "CRM_DATABASE_URL is not set") return text;
@@ -100,11 +131,18 @@ export function crmErrorText(e: unknown, fallback: string): string {
   return text;
 }
 
-/** Server-rendered CRM pages: pick-one, setup copy, or a generic fallback. Never raw driver text. */
+/** Server-rendered CRM pages: pick-one, Select a tenant, typed auth, setup, or fallback. Never raw driver text. */
 export function crmPageError(e: unknown, fallback: string): string {
   if (isPickOneTenantError(e)) return PICK_ONE_COMPANY;
+  if (e instanceof TenantAuthError) {
+    const typed = String(e.message || "").trim();
+    if (typed === PICK_ONE_TENANT || typed === PICK_ONE_COMPANY) return PICK_ONE_COMPANY;
+    if (isCrmPageAuthCopy(typed)) return typed;
+    return fallback;
+  }
   const msg = errorText(e).trim();
   if (msg === PICK_ONE_TENANT || msg === PICK_ONE_COMPANY) return PICK_ONE_COMPANY;
+  if (isCrmPageAuthCopy(msg)) return msg;
   if (isCrmSetupMessage(msg)) return crmPublicSetupCopy(msg);
   return fallback;
 }

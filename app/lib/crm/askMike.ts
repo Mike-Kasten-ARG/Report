@@ -141,6 +141,44 @@ export function crmAskContextNote(surface: CrmAskSurface): string {
   return "Ask Mike CRM · " + crmAskSurfaceLabel(surface);
 }
 
+/** Scope line after the role lead on the Pipeline desk. */
+export const CRM_ASK_DESK_SCOPE =
+  "Accounts, contacts, prospects, opps/quotes, open-opps dash, and audit — not BI sales, not Collections.";
+
+export type CrmAskDeskAudience = {
+  isMaster?: boolean;
+  userType?: string | null;
+  role?: string | null;
+  pending?: boolean;
+};
+
+/**
+ * Pipeline-desk lead. Auth.js Master keeps "Master-only."; tenant admin / CRM
+ * book roles get matching copy so a tenant admin never sees Master-only.
+ */
+export function crmAskDeskAudienceLead(opts?: CrmAskDeskAudience): string {
+  if (opts && opts.pending) return "";
+  if (opts && opts.isMaster) return "Master-only.";
+  const role = String((opts && opts.role) || "")
+    .trim()
+    .toLowerCase();
+  if (role === "salesperson") return "Salesperson.";
+  if (role === "manager") return "Manager book.";
+  if (role === "master") return "Tenant admin.";
+  const userType = String((opts && opts.userType) || "")
+    .trim()
+    .toLowerCase();
+  if (userType === "salesman") return "Salesperson.";
+  if (userType === "tenant_admin") return "Tenant admin.";
+  return "This tenant.";
+}
+
+export function crmAskDeskAudienceCopy(opts?: CrmAskDeskAudience): string {
+  const lead = crmAskDeskAudienceLead(opts);
+  if (!lead) return CRM_ASK_DESK_SCOPE;
+  return lead + " " + CRM_ASK_DESK_SCOPE;
+}
+
 export function crmAskHref(surface: CrmAskSurface): string {
   if (surface === "home") return CRM_HOME_HREF;
   if (surface === "contacts") return CRM_CONTACTS_HREF;
