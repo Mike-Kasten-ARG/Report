@@ -171,8 +171,13 @@ export function inventoryValueProdKey(prodNum: unknown): string {
   return t || "Unknown";
 }
 
+/** Tenant+SKU grain so All keeps both companies' shared products. */
+export function inventorySkuKey(tenant: unknown, prod: unknown): string {
+  return String(tenant == null ? "" : tenant).trim() + "\t" + inventoryValueProdKey(prod);
+}
+
 function inventoryValueDedupKey(row: InventoryValueSnapshotRow): string {
-  return String(row.tenant_id == null ? "" : row.tenant_id).trim() + "\t" + inventoryValueProdKey(row.prod_num);
+  return inventorySkuKey(row.tenant_id, row.prod_num);
 }
 
 /** Same pick as DISTINCT ON (tenant, prod_num) ORDER BY loaded_at DESC. */

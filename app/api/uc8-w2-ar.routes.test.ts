@@ -469,7 +469,7 @@ test("invoice drill in combined mode exposes a tenant column and two rows for th
   const cols = Array.isArray(res.body.columns) ? res.body.columns : [];
   assert.equal(
     cols.some(function (col: { key?: string }) {
-      return col.key === "tenant";
+      return col.key === "tenantLabel";
     }),
     true
   );

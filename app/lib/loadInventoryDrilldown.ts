@@ -2,13 +2,14 @@
 import { COVER_WEEKS, DONUT_SLICE_MAX, coverBucketOf, filterCells, loadInventoryBundle, productRollup } from "./inventoryLib";
 import { DEMAND_RULE, DEMAND_TYPE_NOTE, GMROI_RULE, groupTopN, namedDonutLabels, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
 import { skuInventoryRatios } from "./inventoryRatios";
-import { compareNullableNumber, normalizeWeekIso } from "./inventoryPresent";
+import { compareNullableNumber, inventorySkuKey, normalizeWeekIso } from "./inventoryPresent";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
-import { resolveCompanyTag } from "./auth/sessionTenant";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoInventoryQuery } from "./demo/resolveIdentityFilter";
 import { inventoryCostBasisNote, loadInventoryUomMap, uomForProduct, type InventoryUom } from "./inventoryUom";
 import { formatAsOf } from "./format/display";
+import { attachDrillTenant, withTenantColumn } from "./tenantScopeQuery";
+import { requireScopeForRequest } from "./tenantScopeRequest";
 
 const PAGE_SIZE_MAX = 100;
 
@@ -99,13 +100,14 @@ function demandFields(product: { demandType: string; avgWeekly: number; peakWeek
   };
 }
 
-function pricedUnitCostByProd(cells: { prod: string; warehouse: string; unitCost: number }[]) {
+function pricedUnitCostByProd(cells: { tenant?: string; prod: string; warehouse: string; unitCost: number }[]) {
   const map: Record<string, number> = {};
   for (let i = 0; i < cells.length; i++) {
     const cell = cells[i];
     if (!(cell.unitCost > 0)) continue;
-    const prev = map[cell.prod];
-    if (cell.warehouse === "1" || prev == null) map[cell.prod] = cell.unitCost;
+    const key = inventorySkuKey(cell.tenant, cell.prod);
+    const prev = map[key];
+    if (cell.warehouse === "1" || prev == null) map[key] = cell.unitCost;
   }
   return map;
 }
@@ -113,9 +115,10 @@ function pricedUnitCostByProd(cells: { prod: string; warehouse: string; unitCost
 function withUom<T extends { prod: string }>(
   row: T,
   uoms: Record<string, InventoryUom>,
-  numbers?: { oh?: number; value?: number; unitCost?: number }
+  numbers?: { oh?: number; value?: number; unitCost?: number },
+  tenant?: string
 ) {
-  const uom = uomForProduct(uoms, row.prod, numbers);
+  const uom = uomForProduct(uoms, row.prod, numbers, tenant);
   return Object.assign({}, row, {
     stockUom: uom.stockUom,
     pricingUom: uom.pricingUom,
@@ -270,8 +273,13 @@ const WEEKLY_COLUMNS: DrillColumn[] = [
   ...DEMAND_COLUMNS,
 ];
 
-export async function loadInventoryDrilldown(request: Request, options?: { allRows?: boolean }) {
-  const companyTag = await resolveCompanyTag(request);
+export async function loadInventoryDrilldown(
+  request: Request,
+  options?: { allRows?: boolean; scope?: Parameters<typeof requireScopeForRequest>[1] }
+) {
+  const scope = await requireScopeForRequest(request, options && options.scope);
+  const companyTag =
+    scope.mode === "combined" ? null : String((scope.primary && scope.primary.tag) || "").trim() || null;
   const { searchParams } = new URL(request.url);
   const metric = emptyToNull(searchParams.get("metric")) || "invTotalValue";
   const cover = emptyToNull(searchParams.get("cover"));
@@ -313,7 +321,11 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     : Math.max(1, Math.min(Number.isNaN(rawSize) ? 50 : rawSize, PAGE_SIZE_MAX));
   const offset = page * pageSize;
 
-  const [bundle, uoms] = await Promise.all([loadInventoryBundle(companyTag), loadInventoryUomMap(companyTag)]);
+  const scopeOpts = { companyTag: companyTag, tenantScope: scope };
+  const [bundle, uoms] = await Promise.all([
+    loadInventoryBundle(companyTag, scopeOpts),
+    loadInventoryUomMap(companyTag, scopeOpts),
+  ]);
   const pricedCosts = pricedUnitCostByProd(bundle.cells);
   const demandOnly = grain === "shorts";
   const filtered = filterCells(bundle, q, demandOnly ? { demandOnly: true } : undefined);
@@ -353,7 +365,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   }
 
   const prodSet: Record<string, boolean> = {};
-  for (let i = 0; i < rolled.length; i++) prodSet[rolled[i].prod] = true;
+  for (let i = 0; i < rolled.length; i++) prodSet[inventorySkuKey(rolled[i].tenant, rolled[i].prod)] = true;
 
   const filters: string[] = [];
   if (q.products.length) {
@@ -390,11 +402,11 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     let sales = 0;
     for (let i = 0; i < bundle.weekly.length; i++) {
       const point = bundle.weekly[i];
-      if (!prodSet[point.prod]) continue;
+      if (!prodSet[inventorySkuKey(point.tenant, point.prod)]) continue;
       if (week && normalizeWeekIso(point.week) !== normalizeWeekIso(week)) continue;
-      const product = meta[point.prod];
+      const product = meta[inventorySkuKey(point.tenant, point.prod)];
       const demand = demandFields(product);
-      weeklyRows.push({
+      weeklyRows.push(attachDrillTenant(scope, {
         prod: point.prod,
         week: point.week,
         units: point.units,
@@ -407,11 +419,11 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
         peakWeekly: demand.peakWeekly,
         weeksSold: demand.weeksSold,
         demandRule: demand.demandRule,
-      });
+      }, point.tenant || ""));
       units += point.units;
       sales += point.sales;
     }
-    weeklyRows.sort((a, b) => String(b.week).localeCompare(String(a.week)) || b.units - a.units || String(a.prod).localeCompare(String(b.prod)));
+    weeklyRows.sort((a, b) => String(b.week).localeCompare(String(a.week)) || b.units - a.units || String(a.prod).localeCompare(String(b.prod)) || String(a.tenant || "").localeCompare(String(b.tenant || "")));
     const totalRows = weeklyRows.length;
     const rows = weeklyRows.slice(offset, offset + pageSize);
     return {
@@ -425,7 +437,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
       amountFormat: "money",
       gpFormat: "number",
       totals: { rows: totalRows, revenue: sales, gp: units },
-      columns: WEEKLY_COLUMNS,
+      columns: withTenantColumn(scope, WEEKLY_COLUMNS),
       rows: rows,
       page: page,
       pageSize: pageSize,
@@ -440,17 +452,26 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     let oh = 0;
     for (let i = 0; i < filtered.cells.length; i++) {
       const cell = filtered.cells[i];
-      if (!prodSet[cell.prod]) continue;
-      const view = withUom(cellView(cell, meta[cell.prod]), uoms, {
-        oh: cell.oh,
-        value: cell.value,
-        unitCost: cell.unitCost,
-      });
+      if (!prodSet[inventorySkuKey(cell.tenant, cell.prod)]) continue;
+      const view = attachDrillTenant(
+        scope,
+        withUom(
+          cellView(cell, meta[inventorySkuKey(cell.tenant, cell.prod)]),
+          uoms,
+          {
+            oh: cell.oh,
+            value: cell.value,
+            unitCost: cell.unitCost,
+          },
+          cell.tenant
+        ),
+        cell.tenant || ""
+      );
       cellRows.push(view);
       value += view.value;
       oh += view.oh;
     }
-    cellRows.sort((a, b) => b.value - a.value || b.oh - a.oh || String(a.prod).localeCompare(String(b.prod)) || String(a.warehouse).localeCompare(String(b.warehouse)));
+    cellRows.sort((a, b) => b.value - a.value || b.oh - a.oh || String(a.prod).localeCompare(String(b.prod)) || String(a.tenant || "").localeCompare(String(b.tenant || "")) || String(a.warehouse).localeCompare(String(b.warehouse)));
     const totalRows = cellRows.length;
     return {
       title: metricTitle(metric),
@@ -463,7 +484,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
       amountFormat: "money",
       gpFormat: "number",
       totals: { rows: totalRows, revenue: value, gp: oh },
-      columns: CELL_COLUMNS,
+      columns: withTenantColumn(scope, CELL_COLUMNS),
       rows: cellRows.slice(offset, offset + pageSize),
       page: page,
       pageSize: pageSize,
@@ -472,12 +493,21 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   }
 
   const views = rolled.map(function (row) {
-    const unitCost = pricedCosts[row.prod];
-    return withUom(productView(row, unitCost), uoms, {
-      oh: row.oh,
-      value: row.value,
-      unitCost: unitCost != null && unitCost > 0 ? unitCost : row.unitCost,
-    });
+    const unitCost = pricedCosts[inventorySkuKey(row.tenant, row.prod)];
+    return attachDrillTenant(
+      scope,
+      withUom(
+        productView(row, unitCost),
+        uoms,
+        {
+          oh: row.oh,
+          value: row.value,
+          unitCost: unitCost != null && unitCost > 0 ? unitCost : row.unitCost,
+        },
+        row.tenant
+      ),
+      row.tenant || ""
+    );
   });
   const gmroiMetric =
     metric === "gmroi" ||
@@ -487,13 +517,13 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     metric === "invCogsTurns" ||
     metric === "invTurns";
   if (grain === "shorts") {
-    views.sort((a, b) => b.shortValue - a.shortValue || b.shortQty - a.shortQty || String(a.prod).localeCompare(String(b.prod)));
+    views.sort((a, b) => b.shortValue - a.shortValue || b.shortQty - a.shortQty || String(a.prod).localeCompare(String(b.prod)) || String(a.tenant || "").localeCompare(String(b.tenant || "")));
   } else if (metric === "gmroi" || metric === "periodGmroi") {
-    views.sort((a, b) => compareNullableNumber(a.gmroi, b.gmroi, "desc") || b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
+    views.sort((a, b) => compareNullableNumber(a.gmroi, b.gmroi, "desc") || b.value - a.value || String(a.prod).localeCompare(String(b.prod)) || String(a.tenant || "").localeCompare(String(b.tenant || "")));
   } else if (metric === "invTurns" || metric === "invCogsTurns") {
-    views.sort((a, b) => compareNullableNumber(a.turns, b.turns, "desc") || b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
+    views.sort((a, b) => compareNullableNumber(a.turns, b.turns, "desc") || b.value - a.value || String(a.prod).localeCompare(String(b.prod)) || String(a.tenant || "").localeCompare(String(b.tenant || "")));
   } else {
-    views.sort((a, b) => b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
+    views.sort((a, b) => b.value - a.value || String(a.prod).localeCompare(String(b.prod)) || String(a.tenant || "").localeCompare(String(b.tenant || "")));
   }
 
   let amount = 0;
@@ -523,7 +553,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     amountFormat: "money",
     gpFormat: gmroiMetric ? "money" : "number",
     totals: { rows: totalRows, revenue: amount, gp: qty },
-    columns: PRODUCT_COLUMNS,
+    columns: withTenantColumn(scope, PRODUCT_COLUMNS),
     rows: views.slice(offset, offset + pageSize),
     page: page,
     pageSize: pageSize,
