@@ -136,29 +136,29 @@ export const TAG_KEYED_SCHEMA_EXTRAS = ["crm_mailbox_connections"];
  * known extracts terms_csv / y_b_gl_finrep. SELECT-only. UUID tenant_id
  * (tenants.id) is excluded on purpose.
  */
-export const TAG_KEYED_SCHEMA_DISCOVERY_SQL = [
-  "SELECT c.table_name, c.column_name, c.data_type",
-  "FROM information_schema.columns c",
-  "JOIN information_schema.tables t",
-  "  ON t.table_schema = c.table_schema AND t.table_name = c.table_name",
-  "WHERE c.table_schema = 'public'",
-  "  AND t.table_type = 'BASE TABLE'",
-  "  AND (",
-  "    (c.column_name = 'company_tag'",
-  "      AND c.data_type IN ('text', 'character varying')",
-  "      AND c.table_name <> 'tenants')",
-  "    OR (",
-  "      c.column_name = 'tenant_id'",
-  "      AND c.data_type IN ('text', 'character varying')",
-  "      AND (",
-  "        c.table_name LIKE 'nte_%'",
-  "        OR c.table_name LIKE 'crm_%'",
-  "        OR c.table_name IN ('terms_csv', 'y_b_gl_finrep')",
-  "      )",
-  "    )",
-  "  )",
-  "ORDER BY c.table_name, c.column_name",
-].join("\n");
+export const TAG_KEYED_SCHEMA_DISCOVERY_SQL = `
+SELECT c.table_name, c.column_name, c.data_type
+FROM information_schema.columns c
+JOIN information_schema.tables t
+  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+WHERE c.table_schema = 'public'
+  AND t.table_type = 'BASE TABLE'
+  AND (
+    (c.column_name = 'company_tag'
+      AND c.data_type IN ('text', 'character varying')
+      AND c.table_name <> 'tenants')
+    OR (
+      c.column_name = 'tenant_id'
+      AND c.data_type IN ('text', 'character varying')
+      AND (
+        c.table_name LIKE 'nte_%'
+        OR c.table_name LIKE 'crm_%'
+        OR c.table_name IN ('terms_csv', 'y_b_gl_finrep')
+      )
+    )
+  )
+ORDER BY c.table_name, c.column_name
+`.trim();
 
 /**
  * Documented information_schema snapshot of every company-tag-like column.
