@@ -1,5 +1,6 @@
 import { dashHref } from "../dashHref";
 import { COVER_WEEKS, productRollup, type InventoryBundle, type WarehouseCell } from "../inventoryLib";
+import { inventorySkuKey } from "../inventoryPresent";
 import { makePrediction } from "./format";
 import {
   coverWeeksFromLead,
@@ -238,14 +239,15 @@ export function predictLocationImbalance(
     const cell = bundle.cells[i];
     const w = String(cell.warehouse || "").trim();
     if (!w || w.toLowerCase() === "unknown") continue;
-    if (!byProd[cell.prod]) byProd[cell.prod] = [];
-    byProd[cell.prod].push(cell);
+    const sku = inventorySkuKey(cell.tenant, cell.prod);
+    if (!byProd[sku]) byProd[sku] = [];
+    byProd[sku].push(cell);
   }
 
   const meta: Record<string, { avgWeekly: number; value: number }> = {};
   const rolled = productRollup(bundle.cells, bundle.products);
   for (let i = 0; i < rolled.length; i++) {
-    meta[rolled[i].prod] = { avgWeekly: rolled[i].avgWeekly, value: rolled[i].value };
+    meta[inventorySkuKey(rolled[i].tenant, rolled[i].prod)] = { avgWeekly: rolled[i].avgWeekly, value: rolled[i].value };
   }
 
   const out: Prediction[] = [];

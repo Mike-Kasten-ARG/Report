@@ -142,8 +142,12 @@ export async function PATCH(request: Request) {
     }
     return NextResponse.json(maskedSelfEmail(nextEmail));
   } catch (e) {
-    if (isUserEmailError(e)) return adminUserWriteErrorResponse(e, "Failed to save email");
-    if (isClientError(e)) return adminUserWriteErrorResponse(e, "Failed to save email");
+    if (isUserEmailError(e)) {
+      return adminUserWriteErrorResponse(e, "Failed to save email");
+    }
+    if (isClientError(e)) {
+      return adminUserWriteErrorResponse(e, "Failed to save email");
+    }
     return internalErrorResponse(e, "me/email");
   }
 }

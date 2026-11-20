@@ -109,6 +109,36 @@ test("nav chrome uses theme text, not hard-coded text-white", function () {
   }
 });
 
+test("Collections mobile top bar truncates the product name so Admin does not overlap at 390", function () {
+  const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
+  const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");
+  const header = collections.slice(collections.indexOf("lg:hidden"), collections.indexOf("{mobileOpen ?"));
+  const aside = collections.slice(collections.indexOf("<aside"), collections.indexOf("</aside>"));
+  assert.match(header, /h-14/);
+  assert.match(header, /min-w-0/);
+  assert.match(header, /max-w-\[9rem\]/);
+  assert.match(header, /sm:max-w-\[11rem\]/);
+  assert.doesNotMatch(header, /flex-wrap/);
+  assert.doesNotMatch(header, /text-white/);
+  assert.match(header, /AskMikeAdminEntry variant="chip" className="shrink-0"/);
+  assert.match(header, /DemoChromeCluster compact/);
+  assert.match(header, /CollectionsAskMikeMobileButton/);
+  assert.doesNotMatch(aside, /max-w-\[9rem\]/);
+
+  const trigger = switcher.slice(
+    switcher.indexOf("data-testid=\"product-switcher-trigger\""),
+    switcher.indexOf("aria-haspopup=\"menu\"")
+  );
+  assert.match(trigger, /w-full/);
+  assert.match(trigger, /max-w-full/);
+  assert.match(trigger, /min-w-0/);
+  assert.match(trigger, /overflow-hidden/);
+
+  const label = switcher.slice(switcher.indexOf("{showName ?"), switcher.indexOf("{current.label}"));
+  assert.match(label, /min-w-0 flex-1 overflow-hidden truncate text-ellipsis/);
+  assert.match(label, /flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden/);
+});
+
 test("sidebar product mark is Light-visible as black (brightness(0)) and unchanged in Dark", function () {
   const css = readFileSync(join(root, "app/globals.css"), "utf8");
   const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");

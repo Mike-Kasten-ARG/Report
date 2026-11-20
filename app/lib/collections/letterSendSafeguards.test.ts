@@ -17,6 +17,11 @@ test("send history labels cover recorded ledger statuses", function () {
   assert.equal(letterSendStatusLabel("mocked"), "Mocked");
   assert.equal(letterSendStatusLabel("dry_run"), "Dry-run");
   assert.equal(letterSendStatusLabel("bounced"), "Bounced");
+  assert.equal(letterSendStatusLabel("blast"), "Emailed");
+  assert.equal(letterSendStatusLabel("BLAST"), "Emailed");
+  assert.equal(letterSendStatusLabel("blast-email"), "Emailed");
+  assert.equal(letterSendStatusLabel("emailed"), "Emailed");
+  assert.notEqual(letterSendStatusLabel("blast"), "blast");
   assert.match(letterSendSkipLabel("already_sent"), /Already recorded/);
   assert.match(letterSendSkipLabel("live_send_blocked"), /blocked/i);
 });

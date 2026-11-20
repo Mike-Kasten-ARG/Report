@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { auth } from "../../../auth";
 import { sessionAllowsMaster } from "./productAccess";
+import { requireLiveSessionOrRedirect } from "./requireProductPage";
 
 export type MasterPageUser = {
   userId?: string | null;
@@ -16,9 +16,18 @@ export function masterPageDenyHref(user: MasterPageUser | null | undefined): "/l
   return null;
 }
 
-/** Page-level master gate. Same redirects as Master Settings: login, then BI home. */
+/** Page-level master gate. Inactive → /login/expired. Then same redirects as Master Settings. */
 export async function requireMasterPage() {
-  const session = await auth();
-  const deny = masterPageDenyHref(session && session.user);
+  const session = await requireLiveSessionOrRedirect();
+  const user = session && session.user;
+  const deny = masterPageDenyHref(
+    user
+      ? {
+          userId: user.userId == null ? null : String(user.userId),
+          username: user.username == null ? null : String(user.username),
+          isMaster: !!user.isMaster,
+        }
+      : null
+  );
   if (deny) redirect(deny);
 }

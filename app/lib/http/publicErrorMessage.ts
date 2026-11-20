@@ -20,6 +20,8 @@ export const INTERNAL_ERROR_CODE = "INTERNAL";
 export const INTERNAL_ERROR_MESSAGE = "Something went wrong";
 /** Visible copy in shared error boxes. Never interpolate the raw fetch/parse string. */
 export const PUBLIC_UI_ERROR_MESSAGE = "Something went wrong. Please try again.";
+/** Shared box heading. Do not say "API Error". */
+export const PUBLIC_UI_ERROR_HEADING = "Couldn't load";
 
 /** Log the real failure; return a generic string for 200 row/result payloads. */
 export function loggedGenericError(err: unknown, fallback: string, logLabel: string): string {

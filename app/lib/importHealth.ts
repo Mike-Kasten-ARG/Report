@@ -102,19 +102,28 @@ export type ImportHealthError = {
 export const IMPORT_HEALTH_COUNT_PUBLIC = "Could not count rows for this table.";
 export const IMPORT_HEALTH_PROBE_PUBLIC = "Could not read CRM Inform tables.";
 
-const IMPORT_HEALTH_HINT =
+const IMPORT_HEALTH_HINT_CLASS =
   /^(missing_relation|missing_column|permission_denied|timeout|connection|setup_error)(?::[A-Za-z_][A-Za-z0-9_]*)?$/;
 
-/** Class-only hint or generic copy. Never return driver/SQL text. */
+/** Class only — never the relation/table/column identifier. */
+export function importHealthHintClass(raw: string): string {
+  const text = String(raw || "").trim();
+  const match = IMPORT_HEALTH_HINT_CLASS.exec(text);
+  return match ? match[1] : "";
+}
+
+/** Class-only hint or generic copy. Never return driver/SQL text or table names. */
 export function publicImportHealthDetail(raw: unknown, fallback = IMPORT_HEALTH_COUNT_PUBLIC): string {
   const message =
     raw && typeof raw === "object" && "message" in raw
       ? String((raw as { message?: unknown }).message || "")
       : String(raw == null ? "" : raw);
   const text = message.trim();
-  if (IMPORT_HEALTH_HINT.test(text)) return text;
+  const fromText = importHealthHintClass(text);
+  if (fromText) return fromText;
   const hint = maskedLogHint(raw && typeof raw === "object" ? raw : new Error(text));
-  if (hint && hint !== "error") return hint;
+  const fromHint = importHealthHintClass(hint);
+  if (fromHint) return fromHint;
   return fallback;
 }
 

@@ -312,10 +312,16 @@ function compactSalesmanCodes(keys: string[] | null | undefined): string {
 }
 
 /** Header copy from the same CrmBookScope live lists use. */
-export function crmBookModeBadge(scope?: Pick<CrmBookScope, "role" | "salesmanKeys"> | null): CrmBookModeBadge {
+export function crmBookModeBadge(
+  scope?: Pick<CrmBookScope, "role" | "salesmanKeys"> | null,
+  opts?: { isMaster?: boolean }
+): CrmBookModeBadge {
   const role = scope && isCrmUserRole(scope.role) ? scope.role : DEFAULT_CRM_USER_ROLE;
   if (role === "master") {
-    return { role: "master", label: "Master · all", title: "Master book — all accounts in this tenant" };
+    if (opts && opts.isMaster) {
+      return { role: "master", label: "Master · all", title: "Master book — all accounts in this tenant" };
+    }
+    return { role: "master", label: "Admin · all", title: "Admin book — all accounts in this tenant" };
   }
   if (role === "manager") {
     const codes = compactSalesmanCodes(scope && scope.salesmanKeys);

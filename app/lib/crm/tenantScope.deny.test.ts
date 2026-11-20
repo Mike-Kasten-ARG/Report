@@ -635,7 +635,7 @@ test("no-tenant Master CRM page and API are Select a tenant, not Forbidden, with
   assert.match(notice, /Open the tenant picker/);
   assert.match(access, /crmPageSelectTenantDenied/);
   assert.match(access, /CrmSelectTenant/);
-  assert.match(ui, /text === "Select a tenant"/);
+  assert.match(ui, /text === (?:CRM_SELECT_TENANT|"Select a tenant")/);
   assert.match(ui, /CrmSelectTenant/);
   assert.match(mw, /productId === "crm" && !path\.startsWith\("\/api\/"\)/);
   assert.doesNotMatch(mw, /productId === "crm" \|\| productId === "collections"/);

@@ -56,7 +56,7 @@ export default function PurchasingOverviewPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Purchasing Overview</h1>
-        <UiError title="" error={error} />
+        <UiError title="" error={error} onRetry={retry} />
       </div>
     );
   }

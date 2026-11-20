@@ -511,7 +511,10 @@ test("salesman-scope validation fails before any membership or scope write", asy
         { tenantId: DEAD_ID, userType: "salesman", slsmanCodes: ["18"] },
       ]);
     },
-    { message: "Tenant not found or inactive" }
+    function (err: unknown) {
+      const row = err as { name?: string; status?: number; message?: string };
+      return row.name === "ClientError" && row.status === 404 && row.message === "Tenant not found or inactive";
+    }
   );
   assert.deepEqual(memberships, beforeMemberships);
   assert.deepEqual(salesmanScopes, beforeScopes);

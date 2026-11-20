@@ -9,6 +9,7 @@ import ExportButtons from "../../components/ExportButtons";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
+import { vendorRollupPeriodLabels } from "../../lib/purchasingQuery";
 import { UiError } from "../../components/UiStates";
 import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 
@@ -78,6 +79,7 @@ export default function PurchasingVendorsPage() {
 
   const catalogs = data?.catalogs || {};
   const rows = data?.rows || [];
+  const period = vendorRollupPeriodLabels(data?.kpiLabel);
   const rowItems = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -135,8 +137,13 @@ export default function PurchasingVendorsPage() {
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Vendor</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open POs</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open $</th>
-                <th className="px-4 py-3 text-left text-m-text-muted font-medium">YTD ordered</th>
-                <th className="px-4 py-3 text-left text-m-text-muted font-medium">YTD received</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">{period.orderedHeader}</th>
+                <th
+                  className="px-4 py-3 text-left text-m-text-muted font-medium"
+                  title={period.receivedTooltip}
+                >
+                  {period.receivedHeader}
+                </th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Avg lead</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">% complete</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Overdue opens</th>
