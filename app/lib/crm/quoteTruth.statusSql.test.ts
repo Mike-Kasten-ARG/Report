@@ -153,6 +153,18 @@ const DATE_CASES: Array<{
   { name: "YY Apr 31 2000 is open, not a throw", expDate: "04/31/00", parseIso: "", expected: "open" },
   { name: "YY Feb 29 2025 is open, not a throw", expDate: "02/29/25", parseIso: "", expected: "open" },
   { name: "YY Feb 29 2024 is a real leap day", expDate: "02/29/24", parseIso: "2024-02-29", expected: "expired" },
+  { name: "hyphen MDY YY is open, not Date.parse 1999", expDate: "12-31-99", parseIso: "", expected: "open" },
+  { name: "hyphen MDY Feb 31 is open, not Date.parse rollover", expDate: "02-31-2026", parseIso: "", expected: "open" },
+  { name: "ISO year 0050 is year 50 not 1950", expDate: "0050-01-01", parseIso: "0050-01-01", expected: "expired" },
+  { name: "5-digit MDY is not year 1000", expDate: "01/01/10000", parseIso: "", expected: "open" },
+  { name: "tab before past MDY is open", expDate: "\t01/07/2025", parseIso: "", expected: "open" },
+  { name: "tab after past MDY is open", expDate: "01/07/2025\t", parseIso: "", expected: "open" },
+  { name: "newline before past MDY is open", expDate: "\n01/07/2025", parseIso: "", expected: "open" },
+  { name: "newline after past MDY is open", expDate: "01/07/2025\n", parseIso: "", expected: "open" },
+  { name: "tab before future MDY is open", expDate: "\t12/31/2099", parseIso: "", expected: "open" },
+  { name: "tab after future MDY is open", expDate: "12/31/2099\t", parseIso: "", expected: "open" },
+  { name: "newline before future MDY is open", expDate: "\n12/31/2099", parseIso: "", expected: "open" },
+  { name: "newline after future MDY is open", expDate: "12/31/2099\n", parseIso: "", expected: "open" },
 ];
 
 test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not throw", async function () {
@@ -205,6 +217,32 @@ test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not
       await assert.doesNotReject(function () {
         return db.query(untypedSql, ["Q,V", expDate, false]);
       }, "untyped " + expDate);
+    }
+    const followUps = [
+      { name: "hyphen MDY YY", expDate: "12-31-99", expected: "open" },
+      { name: "hyphen MDY Feb 31", expDate: "02-31-2026", expected: "open" },
+      { name: "ISO year 0050", expDate: "0050-01-01", expected: "expired" },
+      { name: "5-digit MDY", expDate: "01/01/10000", expected: "open" },
+      { name: "tab before past MDY", expDate: "\t01/07/2025", expected: "open" },
+      { name: "tab after past MDY", expDate: "01/07/2025\t", expected: "open" },
+      { name: "newline before past MDY", expDate: "\n01/07/2025", expected: "open" },
+      { name: "newline after past MDY", expDate: "01/07/2025\n", expected: "open" },
+      { name: "tab before future MDY", expDate: "\t12/31/2099", expected: "open" },
+      { name: "tab after future MDY", expDate: "12/31/2099\t", expected: "open" },
+      { name: "newline before future MDY", expDate: "\n12/31/2099", expected: "open" },
+      { name: "newline after future MDY", expDate: "12/31/2099\n", expected: "open" },
+    ];
+    for (let i = 0; i < followUps.length; i++) {
+      const row = followUps[i];
+      const typed = await db.query(sql, ["Q,V", row.expDate, false]);
+      const typedStatus = String(typed.rows[0] && (typed.rows[0] as { status?: unknown }).status || "");
+      assert.equal(typedStatus, row.expected, "typed " + row.name);
+      const untyped = await db.query(untypedSql, ["Q,V", row.expDate, false]);
+      const untypedStatus = String(
+        untyped.rows[0] && (untyped.rows[0] as { status?: unknown }).status || ""
+      );
+      assert.equal(untypedStatus, row.expected, "untyped " + row.name);
+      assert.equal(untypedStatus, typedStatus, "typed/untyped " + row.name);
     }
     assert.match(statusSql(), /make_date/);
     assert.match(statusSql(), /to_date\(NULLIF\(TRIM\(/);
