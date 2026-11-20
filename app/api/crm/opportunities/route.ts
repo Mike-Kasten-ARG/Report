@@ -54,6 +54,7 @@ export async function GET(request: Request) {
     });
     const marked = await attachStalePipeline(data.opportunities, {
       tenantId: gated.tenantId,
+      scope: gated.scope,
       days: staleDays,
     });
     const owned = owner

@@ -87,6 +87,7 @@ export async function loadCrmHomepage(opts?: {
     notes = settled[3].value;
   } else {
     notes = null;
+    console.warn("[crm/homepage] Failed to load latest activity notes");
   }
 
   const book = {

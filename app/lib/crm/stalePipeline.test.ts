@@ -244,6 +244,8 @@ test("stale pipeline reuses crm_activities last-touch and never invents a second
   const cleanedLoad = load.replace(/hard rule: no commission[^\n]*/gi, "");
   assert.match(load, /lastActivityAtByOpportunityIds/);
   assert.match(load, /from ["']\.\/activitiesMvp["']/);
+  assert.match(load, /scope:\s*opts\.scope/);
+  assert.match(load, /scope: CrmBookScope/);
   assert.doesNotMatch(load, /CREATE TABLE|ALTER TABLE/i);
   assert.doesNotMatch(load, /NTE_/);
   assert.doesNotMatch(cleanedLoad, /commission/i);

@@ -48,6 +48,7 @@ import {
   humanCrmLabel,
   humanCustomerName,
   humanPhoneLabel,
+  isCrmOpaqueAccountId,
   stampTodayAccountCustNum,
 } from "./todayPresentation";
 
@@ -282,6 +283,8 @@ export type ListCrmFollowUpsOpts = {
   asOf?: string | null;
   limit?: number;
   scope: CrmBookScope;
+  /** Expanded in-book keys for unscoped SQL. Null means see-all (no book SQL). */
+  bookKeys?: string[] | null;
 };
 
 function followUpNyDateSql(cols: ActivityColumns): string {
@@ -302,11 +305,95 @@ function dueFilterSql(
   return dateExpr + " <= " + placeholder;
 }
 
+function followUpAccountKeys(opts: ListCrmFollowUpsOpts): string[] {
+  const keys: string[] = [];
+  const seen: Record<string, boolean> = {};
+  function add(raw: unknown) {
+    const value = text(raw);
+    if (!value || seen[value]) return;
+    seen[value] = true;
+    keys.push(value);
+  }
+  if (Array.isArray(opts.accountCustNums)) {
+    for (let i = 0; i < opts.accountCustNums.length; i++) add(opts.accountCustNums[i]);
+  }
+  add(opts.accountCustNum);
+  return keys;
+}
+
+function requireCrmFollowUpScope(scope: CrmBookScope | null | undefined): CrmBookScope {
+  if (!scope) throw clientError(400, "scope is required");
+  return scope;
+}
+
+/** Non-master book SQL. Missing scope is FALSE (never crmScopeSeesAll(null) see-all). */
+function followUpBookMatchSql(
+  cols: ActivityColumns,
+  scope: CrmBookScope | null | undefined,
+  params: unknown[],
+  bookKeys?: string[] | null
+): string {
+  if (!scope) return "FALSE";
+  if (crmScopeSeesAll(scope) || bookKeys === null) return "";
+  const nums = Array.isArray(bookKeys) ? bookKeys : scope.customerNums || [];
+  if (!nums.length) return "FALSE";
+  return accountMatchSql(cols, nums, params);
+}
+
+/**
+ * Warehouse cust nums plus resolved inform/uuid aliases so legacy uuid-keyed
+ * in-book rows survive the SQL book filter before LIMIT 200.
+ */
+async function loadFollowUpBookKeys(opts: { tenantId: string; scope: CrmBookScope | null | undefined }): Promise<string[] | null> {
+  const scope = opts.scope;
+  if (!scope) return [];
+  if (crmScopeSeesAll(scope)) return null;
+  const nums = scope.customerNums || [];
+  if (!nums.length) return [];
+  const keys: string[] = [];
+  const seen: Record<string, boolean> = {};
+  function add(raw: unknown) {
+    const value = text(raw);
+    if (!value || seen[value]) return;
+    seen[value] = true;
+    keys.push(value);
+  }
+  const lookups = nums.map(function (num) {
+    add(num);
+    return getCrmAccountByIdOrCustNum({
+      tenantId: opts.tenantId,
+      accountKey: num,
+      scope: scope,
+    })
+      .then(function (account) {
+        if (!account) return;
+        add(account.informCustomerId);
+        add(account.accountNumber);
+        add(account.nteCustomerId);
+      })
+      .catch(function () {
+        return undefined;
+      });
+  });
+  await Promise.all(lookups);
+  return keys;
+}
+
+function followUpInCallerBook(row: CrmFollowUp, scope: CrmBookScope | null | undefined, accountKeys?: string[]): boolean {
+  if (!scope) return false;
+  if (crmScopeSeesAll(scope)) return true;
+  if (crmScopeAllowsCustomer(scope, row.accountCustNum)) return true;
+  const key = text(row.accountCustNum);
+  if (!key || !accountKeys || !accountKeys.length) return false;
+  for (let i = 0; i < accountKeys.length; i++) {
+    if (text(accountKeys[i]) === key) return true;
+  }
+  return false;
+}
+
 function listWhere(cols: ActivityColumns, opts: ListCrmFollowUpsOpts, params: unknown[]): string {
   const parts = [tenantInSql(cols, crmTenantMatchers(opts.tenantId), params)];
-  const accountKeys = Array.isArray(opts.accountCustNums) ? opts.accountCustNums.slice() : [];
-  const accountCustNum = text(opts.accountCustNum);
-  if (accountCustNum) accountKeys.unshift(accountCustNum);
+  const accountKeys = followUpAccountKeys(opts);
   const activityId = text(opts.activityId);
   if (activityId) {
     params.push(activityId);
@@ -314,6 +401,10 @@ function listWhere(cols: ActivityColumns, opts: ListCrmFollowUpsOpts, params: un
   }
   const opportunityId = text(opts.opportunityId);
   if (accountKeys.length) parts.push(accountMatchSql(cols, accountKeys, params));
+  else {
+    const bookSql = followUpBookMatchSql(cols, opts.scope, params, opts.bookKeys);
+    if (bookSql) parts.push(bookSql);
+  }
   if (opportunityId) {
     if (!cols.opportunity) parts.push("FALSE");
     else {
@@ -335,39 +426,50 @@ function listWhere(cols: ActivityColumns, opts: ListCrmFollowUpsOpts, params: un
   return parts.join(" AND ");
 }
 
-/** Inform cust_num + account number + nteCustomerId so seed notes match uuid list calls. */
+/** True when the caller asked for an account filter, including whitespace-only keys. */
+function requestedAccountFilter(opts: ListCrmFollowUpsOpts): boolean {
+  if (opts.accountCustNum != null && String(opts.accountCustNum) !== "") return true;
+  return Array.isArray(opts.accountCustNums) && opts.accountCustNums.length > 0;
+}
+
+function emptyAccountKeys(opts: ListCrmFollowUpsOpts): ListCrmFollowUpsOpts {
+  return { ...opts, accountCustNum: "", accountCustNums: [] };
+}
+
+/**
+ * Bind only identifiers from a resolved in-book account.
+ * Fail closed: missing scope, unresolved / empty keys, or lookup throw never bind the raw input.
+ */
 async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<ListCrmFollowUpsOpts> {
-  const keys: string[] = [];
+  if (!requestedAccountFilter(opts)) return opts;
+  const inputKeys = followUpAccountKeys(opts);
+  if (!opts.scope || !inputKeys.length) return emptyAccountKeys(opts);
+  const bound: string[] = [];
   const seen: Record<string, boolean> = {};
-  function add(raw: unknown) {
+  function addBound(raw: unknown) {
     const value = text(raw);
     if (!value || seen[value]) return;
     seen[value] = true;
-    keys.push(value);
+    bound.push(value);
   }
-  if (Array.isArray(opts.accountCustNums)) {
-    for (let i = 0; i < opts.accountCustNums.length; i++) add(opts.accountCustNums[i]);
-  }
-  add(opts.accountCustNum);
-  if (!keys.length) return opts;
-  if (!opts.scope) return { ...opts, accountCustNum: keys[0] || opts.accountCustNum, accountCustNums: keys };
-  for (let i = 0; i < keys.length; i++) {
+  for (let i = 0; i < inputKeys.length; i++) {
     try {
       const account = await getCrmAccountByIdOrCustNum({
         tenantId: opts.tenantId,
-        accountKey: keys[i],
+        accountKey: inputKeys[i],
         scope: opts.scope,
       });
       if (!account) continue;
-      add(account.informCustomerId);
-      add(account.accountNumber);
-      add(account.nteCustomerId);
+      addBound(account.informCustomerId);
+      addBound(account.accountNumber);
+      addBound(account.nteCustomerId);
       break;
     } catch {
-      break;
+      return emptyAccountKeys(opts);
     }
   }
-  return { ...opts, accountCustNum: keys[0] || opts.accountCustNum, accountCustNums: keys };
+  if (!bound.length) return emptyAccountKeys(opts);
+  return { ...opts, accountCustNum: bound[0], accountCustNums: bound };
 }
 
 export async function getCrmFollowUp(opts: {
@@ -388,12 +490,17 @@ export async function getCrmFollowUp(opts: {
 }
 
 export async function listCrmFollowUps(opts: ListCrmFollowUpsOpts): Promise<CrmFollowUp[]> {
+  const wantedAccount = requestedAccountFilter(opts);
   const expanded = await withExpandedAccountKeys(opts);
+  if (wantedAccount && !followUpAccountKeys(expanded).length) return [];
+  const bookKeys = wantedAccount ? undefined : await loadFollowUpBookKeys({ tenantId: opts.tenantId, scope: opts.scope });
+  const queryOpts = { ...expanded, bookKeys: bookKeys };
+  const expandedKeys = followUpAccountKeys(queryOpts);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
     const params: unknown[] = [];
-    const where = listWhere(cols, expanded, params);
+    const where = listWhere(cols, queryOpts, params);
     const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 200) : 100;
     params.push(limit);
     const order = cols.followUpAt
@@ -418,7 +525,7 @@ export async function listCrmFollowUps(opts: ListCrmFollowUpsOpts): Promise<CrmF
     const out: CrmFollowUp[] = [];
     for (let i = 0; i < rows.length; i++) {
       const row = mapCrmFollowUpRow(rows[i]);
-      if (row) out.push(row);
+      if (row && followUpInCallerBook(row, queryOpts.scope, expandedKeys.length ? expandedKeys : queryOpts.bookKeys || undefined)) out.push(row);
     }
     return out;
   });
@@ -428,7 +535,9 @@ export async function listCrmFollowUps(opts: ListCrmFollowUpsOpts): Promise<CrmF
 export async function lastActivityAtByOpportunityIds(opts: {
   tenantId: string;
   opportunityIds: string[];
+  scope: CrmBookScope;
 }): Promise<Record<string, string>> {
+  const scope = requireCrmFollowUpScope(opts.scope);
   const ids: string[] = [];
   const seen: Record<string, boolean> = {};
   const raw = Array.isArray(opts.opportunityIds) ? opts.opportunityIds : [];
@@ -439,25 +548,29 @@ export async function lastActivityAtByOpportunityIds(opts: {
     ids.push(id);
   }
   if (!ids.length) return {};
+  const bookKeys = await loadFollowUpBookKeys({ tenantId: opts.tenantId, scope: scope });
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
     if (!cols.opportunity) return {};
     const params: unknown[] = [];
-    const tenantSql = tenantInSql(cols, crmTenantMatchers(opts.tenantId), params);
+    const parts = [tenantInSql(cols, crmTenantMatchers(opts.tenantId), params)];
+    parts.push(ident(cols.opportunity) + " IS NOT NULL");
     const placeholders: string[] = [];
     for (let i = 0; i < ids.length; i++) {
       params.push(ids[i]);
       placeholders.push("$" + params.length);
     }
+    parts.push("TRIM(" + ident(cols.opportunity) + "::text) IN (" + placeholders.join(", ") + ")");
+    // Non-master: only opportunities whose parent account (activity account_cust_num) is in-book.
+    const bookSql = followUpBookMatchSql(cols, scope, params, bookKeys);
+    if (bookSql) parts.push(bookSql);
     const rows = await queryRows(
       sql,
       `SELECT TRIM(${ident(cols.opportunity)}::text) AS opportunity_id,
               MAX(${ident(cols.createdAt)}) AS last_activity_at
        FROM ${CRM_ACTIVITIES_TABLE}
-       WHERE ${tenantSql}
-         AND ${ident(cols.opportunity)} IS NOT NULL
-         AND TRIM(${ident(cols.opportunity)}::text) IN (${placeholders.join(", ")})
+       WHERE ${parts.join(" AND ")}
        GROUP BY 1`,
       params
     );
@@ -754,6 +867,24 @@ async function listDueOpportunityNextActions(opts: {
   });
 }
 
+/** Warehouse cust nums known out of book. UUID/opaque keys stay for stamp (legacy). */
+function todayFollowUpKnownOutOfBook(
+  scope: CrmBookScope,
+  row: { accountCustNum?: string | null; accountId?: string | null; nteCustomerId?: string | null }
+): boolean {
+  if (crmScopeSeesAll(scope)) return false;
+  const raw = [row.accountCustNum, row.accountId, row.nteCustomerId];
+  let sawWarehouse = false;
+  for (let i = 0; i < raw.length; i++) {
+    const key = text(raw[i]);
+    if (!key) continue;
+    if (isCrmOpaqueAccountId(key)) continue;
+    sawWarehouse = true;
+    if (crmScopeAllowsCustomer(scope, key)) return false;
+  }
+  return sawWarehouse;
+}
+
 function pickAccountContact(contacts: Array<{ name?: string; phone?: string; isPrimaryEmail?: boolean | null }>): {
   contactName: string;
   phone: string;
@@ -799,7 +930,9 @@ export async function stampTodaySalespersonLabels(opts: {
     }
     if (accountId && !seenAcct[accountId.toLowerCase()]) {
       seenAcct[accountId.toLowerCase()] = true;
-      accountIds.push(accountId);
+      if (!todayFollowUpKnownOutOfBook(scope, { accountCustNum: accountId, accountId: accountId, nteCustomerId: accountId })) {
+        accountIds.push(accountId);
+      }
     }
     if (contactId && !seenContact[contactId.toLowerCase()]) {
       seenContact[contactId.toLowerCase()] = true;
@@ -828,7 +961,9 @@ export async function stampTodaySalespersonLabels(opts: {
     const accountId = label && text(label.nteCustomerId);
     if (accountId && !seenAcct[accountId.toLowerCase()]) {
       seenAcct[accountId.toLowerCase()] = true;
-      accountIds.push(accountId);
+      if (!todayFollowUpKnownOutOfBook(scope, { accountCustNum: accountId, accountId: accountId, nteCustomerId: accountId })) {
+        accountIds.push(accountId);
+      }
     }
   }
 
@@ -1029,7 +1164,9 @@ export async function listCrmTodayFollowUps(opts: {
   } catch {
     stages = {};
   }
-  const liveItems = applyLiveOpportunityStages(items, stages);
+  const liveItems = applyLiveOpportunityStages(items, stages).filter(function (row) {
+    return !todayFollowUpKnownOutOfBook(opts.scope, row);
+  });
   let labeled = liveItems;
   try {
     labeled = await stampTodaySalespersonLabels({

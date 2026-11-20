@@ -165,6 +165,14 @@ function anyParams(sql: string, column: string, params: unknown[]): string[] {
   return out;
 }
 
+function limitFromSql(sql: string, params: unknown[]): number | null {
+  const match = sql.match(/LIMIT \$(\d+)/i);
+  if (!match) return null;
+  const value = Number(params[Number(match[1]) - 1]);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+
 function selectActivities(sql: string, params: unknown[]): StoredRow[] {
   if (/\bFALSE\b/.test(sql)) return [];
   const tenants = tenantParams(sql, params);
@@ -192,7 +200,24 @@ function selectActivities(sql: string, params: unknown[]): StoredRow[] {
     if (oppIds.length && oppIds.indexOf(String(row.opportunity_id || "")) < 0) continue;
     out.push(row);
   }
-  return out;
+  const byCreated = /ORDER BY\s+created_at\s+DESC/i.test(sql);
+  const byId = /created_at\s+DESC\s*,\s*id\s+DESC/i.test(sql);
+  if (byCreated) {
+    out.sort(function (a, b) {
+      const aCreated = String(a.created_at || "");
+      const bCreated = String(b.created_at || "");
+      if (aCreated < bCreated) return 1;
+      if (aCreated > bCreated) return -1;
+      if (!byId) return 0;
+      const aId = String(a.id || "");
+      const bId = String(b.id || "");
+      if (aId < bId) return 1;
+      if (aId > bId) return -1;
+      return 0;
+    });
+  }
+  const limit = limitFromSql(sql, params);
+  return limit == null ? out : out.slice(0, limit);
 }
 
 function createMockSql() {
@@ -1075,6 +1100,119 @@ test("in-memory book filter drops out-of-book contact and opportunity notes SQL 
   assert.equal(bodies.indexOf(BETA_CONTACT_BODY) >= 0, false);
   assert.equal(bodies.indexOf(BETA_OPP_BODY) >= 0, false);
   assert.equal(queriedActivities(), true);
+});
+
+test("listCrmActivity ties on created_at sort by id DESC so the last card slot is stable", async function () {
+  resetState(BOOK_SCOPE);
+  activityStore.length = 0;
+  sqlCalls.length = 0;
+  const stamp = "2026-09-16T05:00:00.000Z";
+  seedNote({
+    id: "note-aaa",
+    account_cust_num: CUST_NUM,
+    customer_id: ACCOUNT_UUID,
+    body: "aaa",
+    created_at: stamp,
+  });
+  seedNote({
+    id: "note-bbb",
+    account_cust_num: CUST_NUM,
+    customer_id: ACCOUNT_UUID,
+    body: "bbb",
+    created_at: stamp,
+  });
+  seedNote({
+    id: "note-ccc",
+    account_cust_num: CUST_NUM,
+    customer_id: ACCOUNT_UUID,
+    body: "ccc",
+    created_at: stamp,
+  });
+  const notes = await activity.listCrmActivity({
+    tenantId: TENANT_A,
+    companyTag: "yb",
+    scope: BOOK_SCOPE,
+    limit: 2,
+  });
+  assert.deepEqual(
+    notes.map(function (row) {
+      return row.id;
+    }),
+    ["note-ccc", "note-bbb"]
+  );
+  const listCall = sqlCalls.find(function (row) {
+    return /FROM public\.crm_activities/i.test(row.text) && /LIMIT/i.test(row.text);
+  });
+  assert.equal(!!listCall, true);
+  if (listCall) {
+    assert.match(listCall.text, /ORDER BY created_at DESC,\s*id DESC/i);
+  }
+});
+
+test("whitespace or invalid entityType with an id is 400; no-id chip still lists", async function () {
+  resetState(BOOK_SCOPE);
+  const chip = await getActivity({ entityType: "account" });
+  const chipBody = await chip.json();
+  assert.equal(chip.status, 200);
+  assert.equal(hasAlphaNote(chipBody), true);
+
+  sqlCalls.length = 0;
+  const invalid = await getActivity({ entityType: "not-an-entity", entityId: ACCOUNT_UUID });
+  const invalidBody = await invalid.json();
+  assert.equal(invalid.status, 400);
+  assert.equal(invalidBody.error, "entityType must be account, contact, or opportunity");
+  assert.equal(queriedActivities(), false);
+
+  const whitespace = await getActivity({ entityType: "   ", entityId: ACCOUNT_UUID });
+  const whitespaceBody = await whitespace.json();
+  assert.equal(whitespace.status, 400);
+  assert.equal(whitespaceBody.error, "entityType must be account, contact, or opportunity");
+  assert.equal(queriedActivities(), false);
+
+  await assert.rejects(
+    function () {
+      return activity.listCrmActivity({
+        tenantId: TENANT_A,
+        companyTag: "yb",
+        scope: BOOK_SCOPE,
+        entityType: "nope",
+        entityId: ACCOUNT_UUID,
+      });
+    },
+    function (err: unknown) {
+      assert.equal(isClientError(err), true);
+      if (isClientError(err)) {
+        assert.equal(err.status, 400);
+        assert.equal(err.message, "entityType must be account, contact, or opportunity");
+      }
+      return true;
+    }
+  );
+});
+
+test("crmActivityLastTouch in-memory filter drops an out-of-book SQL max", async function () {
+  resetState(BOOK_SCOPE);
+  seedNote({
+    id: "note-beta-newer",
+    account_cust_num: OTHER_CUST_NUM,
+    customer_id: OTHER_ACCOUNT_UUID,
+    body: "newer beta",
+    created_at: "2026-12-01T05:00:00.000Z",
+    updated_at: "2026-12-01T05:00:00.000Z",
+  });
+  bypassAccountSqlFilter = true;
+  let touch = "";
+  try {
+    touch = await activity.crmActivityLastTouch({
+      tenantId: TENANT_A,
+      companyTag: "yb",
+      scope: BOOK_SCOPE,
+    });
+  } finally {
+    bypassAccountSqlFilter = false;
+  }
+  assert.equal(touch, "2026-09-16T05:00:00.000Z");
+  assert.notEqual(touch, "2026-12-01T05:00:00.000Z");
 });
 
 test("in-memory book filter drops out-of-book account notes SQL returned", async function () {

@@ -111,6 +111,7 @@ export async function loadCrmCoaching(opts: {
   const listed = await listCrmOpportunities({ tenantId: opts.tenantId, scope: opts.scope });
   const opportunities = await attachStalePipeline(listed.opportunities, {
     tenantId: opts.tenantId,
+    scope: opts.scope,
     days: staleDays,
     asOf: asOf,
   });

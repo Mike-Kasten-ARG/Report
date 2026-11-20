@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { TenantAuthError } from "../auth/tenantAuthError";
 import { CRM_GENERIC_SETUP, CRM_SELECT_TENANT } from "./schemaErrors";
 import { homepageWarningText } from "./loadHomepage";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 const SETUP =
   "TODO(backend): GRANT SELECT, INSERT, UPDATE ON public.crm_opportunities to the CRM_DATABASE_URL role (see app/lib/crm/schema.sql). Do not CREATE this Inform table from the app.";
@@ -30,4 +35,14 @@ test("CRM homepage warningText uses curated setup copy, never TODO or SQL", func
     CRM_SELECT_TENANT
   );
   assert.equal(homepageWarningText(new Error(CRM_SELECT_TENANT), "Open opportunities"), CRM_SELECT_TENANT);
+});
+
+test("homepage activity load failure logs a server warning and does not send the raw error", function () {
+  const src = readFileSync(join(here, "loadHomepage.ts"), "utf8");
+  const at = src.indexOf("settled[3]");
+  assert.equal(at >= 0, true);
+  const slice = src.slice(at, src.indexOf("const book", at));
+  assert.match(slice, /notes = null/);
+  assert.match(slice, /console\.warn\("\[crm\/homepage\] Failed to load latest activity notes"\)/);
+  assert.doesNotMatch(slice, /reason\.message|String\(\s*settled\[3\]\.reason|homepageWarningText\(settled\[3\]/);
 });

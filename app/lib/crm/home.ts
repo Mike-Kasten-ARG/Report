@@ -4,7 +4,7 @@
  */
 
 import type { CrmActivityNote } from "./activityModel";
-import { crmActivityNoteTypeLabel } from "./activityModel";
+import { compareCrmActivityNotes, crmActivityNoteTypeLabel } from "./activityModel";
 import { MOM_TIMEZONE, monthKeyFromParts, nyParts, type NyDateParts } from "../mom/clock";
 import { weightedAmount } from "./opportunitiesDash";
 import { opportunityWonMonth } from "./wonDate";
@@ -250,10 +250,11 @@ function touchTitle(note: CrmActivityNote): string {
 
 function buildTouches(notes: CrmActivityNote[] | null | undefined, now: Date): CrmHomeTouch[] | null {
   if (!notes) return null;
+  const ordered = notes.slice().sort(compareCrmActivityNotes);
   const touches: CrmHomeTouch[] = [];
-  const cap = Math.min(notes.length, HOME_TOUCH_LIMIT);
+  const cap = Math.min(ordered.length, HOME_TOUCH_LIMIT);
   for (let i = 0; i < cap; i++) {
-    const note = notes[i];
+    const note = ordered[i];
     const who = textField(note.createdBy);
     const when = relativeWhen(note.createdAt, now);
     const metaParts = [];

@@ -401,6 +401,7 @@ test("coaching route, API, and UI reuse book-scoped crm_* — no NTE ALTER, no h
   assert.doesNotMatch(load, /crmErrorText/);
   assert.match(load, /listCrmTodayFollowUps/);
   assert.match(load, /attachStalePipeline/);
+  assert.match(load, /scope:\s*opts\.scope/);
   assert.match(load, /crm_user_salesman/);
   assert.match(load, /coachingIdentityTenantTag/);
   assert.match(identity, /CRM_REP_IDENTITY_SEEDS/);
