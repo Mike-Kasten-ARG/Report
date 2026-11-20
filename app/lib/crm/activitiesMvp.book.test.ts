@@ -152,27 +152,34 @@ mock.module(new URL("./db.ts", import.meta.url).href, {
   },
 });
 
+async function mockCrmAccountLookup(opts: {
+  nteCustomerId?: unknown;
+  accountKey?: unknown;
+  scope?: CrmBookScope | null;
+}) {
+  accountLookups.push(opts);
+  if (accountLookupMode === "throw") throw new Error("account lookup failed");
+  if (accountLookupMode === "null") return null;
+  const key = String(opts.accountKey || opts.nteCustomerId || "").trim();
+  if (key !== CUST_NUM && key !== ACCOUNT_UUID) return null;
+  const nums = opts.scope && opts.scope.customerNums;
+  if (nums && nums.indexOf(CUST_NUM) < 0) return null;
+  return {
+    nteCustomerId: ACCOUNT_UUID,
+    name: "Acme",
+    accountNumber: CUST_NUM,
+    informCustomerId: CUST_NUM,
+    status: "Active",
+    phone: "",
+    email: "",
+    creditHold: false,
+  };
+}
+
 mock.module(new URL("./accounts.ts", import.meta.url).href, {
   namedExports: {
-    getCrmAccount: async function (opts: { nteCustomerId?: unknown; scope?: CrmBookScope | null }) {
-      accountLookups.push(opts);
-      if (accountLookupMode === "throw") throw new Error("account lookup failed");
-      if (accountLookupMode === "null") return null;
-      const key = String(opts.nteCustomerId || "").trim();
-      if (key !== CUST_NUM && key !== ACCOUNT_UUID) return null;
-      const nums = opts.scope && opts.scope.customerNums;
-      if (nums && nums.indexOf(CUST_NUM) < 0) return null;
-      return {
-        nteCustomerId: ACCOUNT_UUID,
-        name: "Acme",
-        accountNumber: CUST_NUM,
-        informCustomerId: CUST_NUM,
-        status: "Active",
-        phone: "",
-        email: "",
-        creditHold: false,
-      };
-    },
+    getCrmAccount: mockCrmAccountLookup,
+    getCrmAccountByIdOrCustNum: mockCrmAccountLookup,
   },
 });
 
