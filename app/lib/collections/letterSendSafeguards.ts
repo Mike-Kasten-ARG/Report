@@ -66,16 +66,25 @@ export function invoiceFingerprint(invoiceIds: string[]): string {
   return out.join("|");
 }
 
+function titleCaseStatus(raw: string): string {
+  return raw.replace(/[_-]+/g, " ").replace(/\b[a-z]/g, function (ch) {
+    return ch.toUpperCase();
+  });
+}
+
 export function letterSendStatusLabel(status: string): string {
-  if (status === "dry_run") return "Dry-run";
-  if (status === "mocked") return "Mocked";
-  if (status === "skipped") return "Skipped";
-  if (status === "blocked") return "Blocked";
-  if (status === "failed") return "Failed";
-  if (status === "bounced") return "Bounced";
-  if (status === "preview") return "Preview";
-  if (status === "sent") return "Sent";
-  return status || "Unknown";
+  const raw = String(status || "").trim().toLowerCase();
+  if (raw === "dry_run") return "Dry-run";
+  if (raw === "mocked") return "Mocked";
+  if (raw === "skipped") return "Skipped";
+  if (raw === "blocked") return "Blocked";
+  if (raw === "failed") return "Failed";
+  if (raw === "bounced") return "Bounced";
+  if (raw === "preview") return "Preview";
+  if (raw === "sent") return "Sent";
+  if (raw === "blast" || raw === "blast-email" || raw === "emailed") return "Emailed";
+  if (!raw) return "Unknown";
+  return titleCaseStatus(raw);
 }
 
 export function letterSendSkipLabel(reason: string | null | undefined): string {
