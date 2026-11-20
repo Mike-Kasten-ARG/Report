@@ -584,9 +584,7 @@ export async function loadPurchasingOverview(q, opts?) {
     recentReceiptSql =
       "SELECT COUNT(*)::int as recent_count FROM public.nte_po_receipts r WHERE " +
       sqlDate(recDate) +
-      " >= (CURRENT_DATE - " +
-      RECENT_RECEIPT_DAYS +
-      ")" +
+      " >= (" + QUOTE_DASHBOARD_TODAY_SQL + " - " + RECENT_RECEIPT_DAYS + ")" +
       receiptScopeAnd("r", recentReceiptParams, receiptScope);
   } else if (!receiptFeedLoaded) {
     todos.push("TODO(backend): received YTD is null until this tenant has nte_po_receipts rows.");
