@@ -175,7 +175,7 @@ function foldInventorySkuPart(value: unknown): string {
   return String(value == null ? "" : value).trim().toLowerCase();
 }
 
-/** Tenant+SKU grain so All keeps both companies' shared products. Case-folded; empty tenant stays a distinct key. */
+/** Match-only tenant+SKU grain. Case-folded; empty tenant stays a distinct key. Do not split this for display. */
 export function inventorySkuKey(tenant: unknown, prod: unknown): string {
   return foldInventorySkuPart(tenant) + "\t" + inventoryValueProdKey(prod).toLowerCase();
 }

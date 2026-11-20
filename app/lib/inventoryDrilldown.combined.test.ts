@@ -112,6 +112,9 @@ test("inventory drilldown All uses tenant-scoped bundle grain and combined tenan
   assert.match(lib, /inventorySkuKey\(tenant, prod\)/);
   assert.match(lib, /inventorySkuKey\(tenant, prod\) \+ "\\t" \+ warehouse/);
   assert.match(lib, /compareInventorySku/);
+  assert.match(lib, /addProduct\(demandAcc\[key\]\.tenant, demandAcc\[key\]\.prod\)/);
+  assert.doesNotMatch(lib, /addProduct\(tab >= 0/);
+  assert.doesNotMatch(lib, /key\.slice\(tab/);
   assert.match(lib, /GROUP BY 1, 2, 3/);
   assert.doesNotMatch(lib, /if \(cell\.overallRank && !rankByProd\[prod\]\)/);
   assert.doesNotMatch(lib, /if \(!attrByProd\[prod\]\)/);
