@@ -145,6 +145,7 @@ test("tenant chrome uses Mike's Supply House when demo is on", function () {
 
 test("salesperson book-mode badge overlays Inform codes only", function () {
   assert.equal(overlayBookModeLabel("Master · all"), "Master · all");
+  assert.equal(overlayBookModeLabel("Admin · all"), "Admin · all");
   assert.equal(overlayBookModeLabel("Manager · full book"), "Manager · full book");
   const overlaid = overlayBookModeLabel("Salesperson · CT+H");
   assert.match(overlaid, /^Salesperson · MSH[A-Z]{2}\+MSH[A-Z]{2}$/);

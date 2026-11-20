@@ -5,6 +5,9 @@ import { isClientError } from "../http/clientError";
 const TENANT = "57baba9b-11f3-4fb2-af43-a0354a48421b";
 const BUDGET_ID = "11111111-1111-4111-8111-111111111111";
 const DUP = 'duplicate key value violates unique constraint "gl_budget_tenant_name_year"';
+const OTHER = "permission denied for table gl_budget";
+let insertError: Error | null = new Error(DUP);
+let updateError: Error | null = new Error(DUP);
 
 function sqlText(strings: unknown) {
   if (Array.isArray(strings)) return strings.join(" ");
@@ -13,8 +16,8 @@ function sqlText(strings: unknown) {
 
 function taggedSql(strings: unknown) {
   const text = sqlText(strings);
-  if (/INSERT INTO public\.gl_budget/i.test(text)) throw new Error(DUP);
-  if (/UPDATE public\.gl_budget/i.test(text) && /SET\s+name/i.test(text)) throw new Error(DUP);
+  if (/INSERT INTO public\.gl_budget/i.test(text) && insertError) throw insertError;
+  if (/UPDATE public\.gl_budget/i.test(text) && /SET\s+name/i.test(text) && updateError) throw updateError;
   if (/FROM public\.gl_budget b/i.test(text) && /b\.id/i.test(text)) {
     return Promise.resolve([
       {
@@ -63,6 +66,8 @@ before(async function () {
 
 afterEach(function () {
   resetGlBudgetPrefsCache();
+  insertError = new Error(DUP);
+  updateError = new Error(DUP);
 });
 
 test("duplicate budget copy is a ClientError-ready 400 without owner-setup.sql", function () {
@@ -112,4 +117,36 @@ test("updateGlBudget duplicate key is a typed ClientError 400, not a plain Error
   assert.equal(thrown.name, "ClientError");
   assert.equal(thrown.message, duplicateBudgetError("FY26", "2026", "original"));
   assert.equal(thrown.message.indexOf("owner-setup.sql") < 0, true);
+});
+
+test("createGlBudget and updateGlBudget non-uidx errors are not ClientError", async function () {
+  insertError = new Error(OTHER);
+  let created: unknown = null;
+  try {
+    await createGlBudget({
+      tenantId: TENANT,
+      name: "FY26",
+      fiscalYear: "2026",
+    });
+  } catch (e) {
+    created = e;
+  }
+  assert.equal(isClientError(created), false);
+  assert.equal(String((created as Error).message || "").indexOf("already exists") < 0, true);
+  assert.equal(String((created as Error).name || ""), "Error");
+
+  updateError = new Error(OTHER);
+  let updated: unknown = null;
+  try {
+    await updateGlBudget({
+      tenantId: TENANT,
+      budgetId: BUDGET_ID,
+      name: "FY26",
+      fiscalYear: "2026",
+    });
+  } catch (e) {
+    updated = e;
+  }
+  assert.equal(isClientError(updated), false);
+  assert.equal(String((updated as Error).message || "").indexOf("already exists") < 0, true);
 });

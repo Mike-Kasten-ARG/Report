@@ -102,7 +102,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
           items: [
             "Contact type — AP, Buyer, Remit, or Other. Leave unset if you do not know.",
             "Primary email — mark the inbox that should get the first message.",
-            "Don’t send mass mail — keep this person off blast lists.",
+            "Don’t send mass mail — keep this person off bulk email lists.",
           ],
         },
         {

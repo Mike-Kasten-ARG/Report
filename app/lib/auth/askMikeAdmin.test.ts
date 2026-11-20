@@ -11,6 +11,7 @@ import {
   ASK_MIKE_ADMIN_EMPTY_BODY,
   ASK_MIKE_ADMIN_EMPTY_TITLE,
   ASK_MIKE_ADMIN_ERROR_TITLE,
+  ASK_MIKE_ADMIN_SAVE_ERROR_TITLE,
   ASK_MIKE_ADMIN_HREF,
   ASK_MIKE_ADMIN_KICKER,
   ASK_MIKE_ADMIN_LOGIN_HREF,
@@ -172,6 +173,7 @@ test("overview launchpad lists ready sibling pages and keeps empty copy", functi
   assert.equal(ASK_MIKE_ADMIN_EMPTY_TITLE, "Nothing to show yet");
   assert.match(ASK_MIKE_ADMIN_EMPTY_BODY, /no rows/);
   assert.equal(ASK_MIKE_ADMIN_ERROR_TITLE, "This page could not load");
+  assert.equal(ASK_MIKE_ADMIN_SAVE_ERROR_TITLE, "Couldn't save");
   assert.equal(isIconName("banknote"), true);
   const tiles = askMikeAdminOverviewTiles();
   const arTile = tiles.filter(function (tile) {

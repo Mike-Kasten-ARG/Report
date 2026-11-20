@@ -21,7 +21,9 @@ import { packageBudgetCoverValue } from "./glStatementPackageBudget";
 const PAGE_W = 612;
 const PAGE_H = 792;
 const MARGIN = 40;
-const HEADER_H = 78;
+/** Sized for two meta lines. Extra wrap lines grow this so the header rule stays above the body. */
+const BASE_HEADER_H = 78;
+const META_LINE_H = 10;
 const FOOTER_H = 28;
 const COL = {
   label: MARGIN,
@@ -63,6 +65,7 @@ type Page = { ops: DrawOp[] };
 type Flow = {
   pages: Page[];
   y: number;
+  headerH: number;
 };
 
 function toWinAnsi(value: string) {
@@ -130,21 +133,21 @@ function scopeLine(ctx?: StatementPdfContext) {
   });
 }
 
-function contentTop() {
-  return PAGE_H - MARGIN - HEADER_H;
+function contentTop(headerH: number) {
+  return PAGE_H - MARGIN - headerH;
 }
 
 function contentBottom() {
   return MARGIN + FOOTER_H;
 }
 
-function newFlow(): Flow {
-  return { pages: [], y: contentTop() };
+function newFlow(headerH: number): Flow {
+  return { pages: [], y: contentTop(headerH), headerH: headerH };
 }
 
 function startPage(flow: Flow) {
   flow.pages.push({ ops: [] });
-  flow.y = contentTop();
+  flow.y = contentTop(flow.headerH);
 }
 
 function currentPage(flow: Flow) {
@@ -707,7 +710,7 @@ function stampPages(pages: Page[], stamp: Stamp) {
       ops.push({
         t: "text",
         x: MARGIN,
-        y: PAGE_H - MARGIN - 32 - m * 10,
+        y: PAGE_H - MARGIN - 32 - m * META_LINE_H,
         text: metaLines[m],
         size: 8,
         gray: 0.3,
@@ -716,7 +719,7 @@ function stampPages(pages: Page[], stamp: Stamp) {
     ops.push({
       t: "rule",
       x: MARGIN,
-      y: PAGE_H - MARGIN - 40 - Math.max(0, metaLines.length - 1) * 10,
+      y: PAGE_H - MARGIN - statementPdfHeaderRuleOffset(metaLines.length),
       w: PAGE_W - MARGIN * 2,
       lw: 0.8,
       gray: 0.2,
@@ -860,27 +863,55 @@ function cashFlowMeta(cf: CashFlowStatement, layoutHint?: string) {
   );
 }
 
+export function statementPdfHeaderH(metaLineCount: number) {
+  return BASE_HEADER_H + Math.max(0, metaLineCount - 2) * META_LINE_H;
+}
+
+export function statementPdfHeaderRuleOffset(metaLineCount: number) {
+  return 40 + Math.max(0, metaLineCount - 1) * META_LINE_H;
+}
+
+/** Header geometry from the same wrap used to stamp the PDF. */
+export function statementPdfHeaderLayout(meta: string) {
+  const lines = wrapToWidth(String(meta || ""), 8, PAGE_W - MARGIN * 2);
+  const n = lines.length;
+  const headerH = statementPdfHeaderH(n);
+  const ruleOffset = statementPdfHeaderRuleOffset(n);
+  return {
+    lines: lines,
+    headerH: headerH,
+    ruleY: PAGE_H - MARGIN - ruleOffset,
+    contentTop: contentTop(headerH),
+  };
+}
+
+function flowForMeta(meta: string): Flow {
+  return newFlow(statementPdfHeaderLayout(meta).headerH);
+}
+
 export function buildStatementPdf(built: BuiltStatement, ctx?: StatementPdfContext): Buffer {
-  const flow = newFlow();
-  startPage(flow);
-  writeBuiltStatement(flow, built);
-  stampPages(flow.pages, {
+  const stamp: Stamp = {
     title: built.title.toUpperCase(),
     meta: statementMeta(built),
     ctx: ctx,
-  });
+  };
+  const flow = flowForMeta(stamp.meta);
+  startPage(flow);
+  writeBuiltStatement(flow, built);
+  stampPages(flow.pages, stamp);
   return assemblePdf(flow.pages);
 }
 
 export function buildCashFlowStatementPdf(cf: CashFlowStatement, ctx?: StatementPdfContext): Buffer {
-  const flow = newFlow();
-  startPage(flow);
-  writeCashFlow(flow, cf);
-  stampPages(flow.pages, {
+  const stamp: Stamp = {
     title: "CASH FLOW STATEMENT",
     meta: cashFlowMeta(cf),
     ctx: ctx,
-  });
+  };
+  const flow = flowForMeta(stamp.meta);
+  startPage(flow);
+  writeCashFlow(flow, cf);
+  stampPages(flow.pages, stamp);
   return assemblePdf(flow.pages);
 }
 
@@ -898,7 +929,8 @@ export function buildStatementPackagePdf(input: {
     companyTag: input.companyTag,
     generatedAt: input.generatedAt,
   };
-  const cover = newFlow();
+  const coverMeta = input.pl.asOf.label + "  ·  " + scopeLine(ctx) + "  ·  Prepared " + preparedLabel(ctx.generatedAt);
+  const cover = flowForMeta(coverMeta);
   writeCover(cover, {
     pl: input.pl,
     bs: input.bs,
@@ -908,41 +940,44 @@ export function buildStatementPackagePdf(input: {
   });
   stampPages(cover.pages, {
     title: "FINANCIAL STATEMENTS",
-    meta: input.pl.asOf.label + "  ·  " + scopeLine(ctx) + "  ·  Prepared " + preparedLabel(ctx.generatedAt),
+    meta: coverMeta,
     ctx: ctx,
   });
 
-  const pl = newFlow();
+  const plMeta = statementMeta(input.pl);
+  const pl = flowForMeta(plMeta);
   startPage(pl);
   writeBuiltStatement(pl, input.pl);
-  stampPages(pl.pages, { title: "PROFIT & LOSS", meta: statementMeta(input.pl), ctx: ctx });
+  stampPages(pl.pages, { title: "PROFIT & LOSS", meta: plMeta, ctx: ctx });
 
-  const bs = newFlow();
+  const bsMeta = statementMeta(input.bs);
+  const bs = flowForMeta(bsMeta);
   startPage(bs);
   writeBuiltStatement(bs, input.bs);
-  stampPages(bs.pages, { title: "BALANCE SHEET", meta: statementMeta(input.bs), ctx: ctx });
+  stampPages(bs.pages, { title: "BALANCE SHEET", meta: bsMeta, ctx: ctx });
 
-  const cf = newFlow();
+  const cfMeta = cashFlowMeta(input.cashFlow, input.pl.layoutName);
+  const cf = flowForMeta(cfMeta);
   startPage(cf);
   writeCashFlow(cf, input.cashFlow);
   stampPages(cf.pages, {
     title: "CASH FLOW STATEMENT",
-    meta: cashFlowMeta(input.cashFlow, input.pl.layoutName),
+    meta: cfMeta,
     ctx: ctx,
   });
 
   const pages = cover.pages.concat(pl.pages, bs.pages, cf.pages);
   if (input.budgetComparison) {
-    const budget = newFlow();
+    const budgetMeta =
+      (input.budgetComparison.hasBudget
+        ? input.budgetComparison.budgetName + "  ·  " + input.budgetComparison.periodLabel
+        : "insufficient data") + "  ·  Actual vs Budget";
+    const budget = flowForMeta(budgetMeta);
     startPage(budget);
     writeBudgetComparison(budget, input.budgetComparison);
     stampPages(budget.pages, {
       title: "BUDGET COMPARISON",
-      meta:
-        (input.budgetComparison.hasBudget
-          ? input.budgetComparison.budgetName + "  ·  " + input.budgetComparison.periodLabel
-          : "insufficient data") +
-        "  ·  Actual vs Budget",
+      meta: budgetMeta,
       ctx: ctx,
     });
     return assemblePdf(pages.concat(budget.pages));
