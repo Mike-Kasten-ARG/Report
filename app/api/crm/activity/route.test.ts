@@ -5,6 +5,7 @@ import { CRM_GENERIC_SETUP } from "../../../lib/crm/httpError";
 import { clientError } from "../../../lib/http/clientError";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../../lib/http/internalError";
 
+const listCalls: unknown[] = [];
 const listBox: { impl: () => Promise<unknown> } = {
   impl: async function () {
     throw new Error("listCrmActivity not stubbed");
@@ -36,7 +37,8 @@ mock.module(new URL("../../../lib/crm/activityAuth.ts", import.meta.url).href, {
 
 mock.module(new URL("../../../lib/crm/activity.ts", import.meta.url).href, {
   namedExports: {
-    listCrmActivity: function () {
+    listCrmActivity: function (input: unknown) {
+      listCalls.push(input);
       return listBox.impl();
     },
     crmActivityLastTouch: async function () {
@@ -70,6 +72,25 @@ const SQL_SETUP =
   'TODO(backend): GRANT SELECT, INSERT, UPDATE ON public.crm_activities to the CRM_DATABASE_URL role (see app/lib/crm/schema.sql). If the table is missing, CREATE it as the database owner — do not CREATE from the app. relation "x" does not exist SELECT entity_id, amount FROM crm_activities';
 const REGEX_DB =
   'null value in column "customerId" violates not-null constraint DETAIL: Fail amount required';
+
+test("CRM activity GET passes gated.scope and gated.companyTag into listCrmActivity", async function () {
+  listCalls.length = 0;
+  listBox.impl = async function () {
+    return [];
+  };
+  const res = await GET(
+    new Request("http://local.test/api/crm/activity?entityType=account&entityId=1001")
+  );
+  assert.equal(res.status, 200);
+  assert.equal(listCalls.length, 1);
+  const input = listCalls[0] as { companyTag?: unknown; scope?: unknown; entityType?: unknown; entityId?: unknown };
+  assert.equal(input.companyTag, "yb");
+  assert.equal(input.scope == null, false);
+  assert.equal(input.scope, GATED_SCOPE);
+  assert.deepEqual(input.scope, GATED_SCOPE);
+  assert.equal(input.entityType, "account");
+  assert.equal(input.entityId, "1001");
+});
 
 test("CRM activity GET 503 setup SQL stays curated copy", async function () {
   listBox.impl = async function () {

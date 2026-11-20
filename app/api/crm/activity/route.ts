@@ -16,6 +16,8 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const filters = {
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+      scope: gated.scope,
       entityType: searchParams.get("entityType") || searchParams.get("entity_type"),
       entityId: searchParams.get("entityId") || searchParams.get("entity_id") || searchParams.get("id"),
       nteCustomerId: searchParams.get("nteCustomerId") || searchParams.get("nte_customer_id"),
