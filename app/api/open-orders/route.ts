@@ -180,10 +180,10 @@ export async function GET(request: Request) {
             CASE WHEN bo_qty > 0 THEN 'Back Order' ELSE 'Shippable' END as status,
             CASE
               WHEN ord_date IS NULL THEN 'Unknown'
-              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 30 THEN '0-30'
-              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 60 THEN '31-60'
-              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 90 THEN '61-90'
-              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 150 THEN '91-150'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) <= 30 THEN '0-30'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) <= 60 THEN '31-60'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) <= 90 THEN '61-90'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date) <= 150 THEN '91-150'
               ELSE '150+'
             END as age_bucket
           FROM dated

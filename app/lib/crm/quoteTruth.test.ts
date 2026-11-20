@@ -134,7 +134,7 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /public\.nte_so_d/);
   assert.match(src, /TRIM\(h\.cust_num\)/);
   assert.match(src, /position\('E' in COALESCE\(h\.all_status/);
-  assert.match(src, /COLLECTIONS_AGING_TODAY_SQL/);
+  assert.match(src, /NY_TODAY_SQL/);
   assert.match(src, /collections\/aging/);
   assert.doesNotMatch(src, /CURRENT_DATE/);
   assert.doesNotMatch(src, /quoteDashboardStatus/);

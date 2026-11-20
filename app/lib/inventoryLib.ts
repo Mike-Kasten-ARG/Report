@@ -211,8 +211,8 @@ async function loadInventoryBundleFresh(tenantTags: string[]): Promise<Inventory
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
-        AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date
-        AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
+        AND h.inv_date::date >= ((now() AT TIME ZONE 'America/New_York')::date - make_interval(days => ${DEMAND_WEEKS * 7}))::date
+        AND h.inv_date::date < ((now() AT TIME ZONE 'America/New_York')::date + INTERVAL '1 day')
       GROUP BY 1, 2, 3
       ORDER BY 3
     `,
