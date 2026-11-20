@@ -185,7 +185,6 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.match(listApi, /afterIsMaster: storedMaster/);
   assert.match(listApi, /auditUserActiveChange/);
   assert.match(listApi, /auditUserMembershipChange/);
-  const hooks = read("app/lib/audit/hooks.ts");
   const masterHookStart = hooks.indexOf("export async function auditUserMasterChange");
   const masterHookEnd = hooks.indexOf("export async function auditUserActiveChange");
   const masterHook = hooks.slice(masterHookStart, masterHookEnd);
