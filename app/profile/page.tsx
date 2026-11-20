@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import ProfileEmailForm from "../components/ProfileEmailForm";
-import { getAuthSession } from "../lib/auth/sessionTenant";
+import { requireLiveSessionOrRedirect } from "../lib/auth/requireProductPage";
 import { PROFILE_EMAIL_DEMO_ERROR, sessionCanEditProfileEmail } from "../lib/auth/profileEmailErrors";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ProfilePage() {
-  const session = await getAuthSession();
+  const session = await requireLiveSessionOrRedirect();
   const canEdit = sessionCanEditProfileEmail(session && session.user);
 
   return (
