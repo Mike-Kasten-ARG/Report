@@ -18,8 +18,8 @@ import { UiEmpty } from "./UiStates";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
 import {
   PL_ACTUAL_BUDGET_COLUMNS,
-  STATEMENT_MONEY_COLUMNS,
   parsePlColumnLayout,
+  resolvePlShowBudgets,
   shouldShowMissingPriorBanner,
   formatPlReconAdminStrip,
   statementColumnDrills,
@@ -154,10 +154,25 @@ export default function GlStatementView({
 
   const scope = data.scope || defaultStatementScope();
   const colLayout = parsePlColumnLayout(data.columnLayout);
-  const columns = colLayout === "trailing" ? statementColumnsFor(data) : STATEMENT_MONEY_COLUMNS;
+  const queryParams = new URLSearchParams(
+    querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || ""
+  );
+  const showBudgets =
+    kind === "pl"
+      ? resolvePlShowBudgets({
+          kind: kind,
+          columnLayout: colLayout,
+          budgetsParam: queryParams.get("budgets"),
+        })
+      : true;
+  const columns = statementColumnsFor({
+    kind: kind,
+    columnLayout: colLayout,
+    showBudgets: showBudgets,
+  });
 
   function activityHref(glNum: string, col?: StatementMoneyColumn) {
-    const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
+    const params = new URLSearchParams(queryParams);
     params.set("item", glNum);
     params.set("kind", kind);
     if (col && colLayout === "trailing") params.set("col", col.key);
@@ -165,11 +180,19 @@ export default function GlStatementView({
     return "/gl-dash/statements/activity?" + params.toString();
   }
 
-  const exportParams = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
+  const exportParams = new URLSearchParams(queryParams);
   exportParams.set("kind", kind);
   if (kind === "pl" && colLayout === "trailing") exportParams.set("colLayout", "trailing");
   else exportParams.delete("colLayout");
+  if (kind === "pl") exportParams.set("budgets", showBudgets ? "1" : "0");
+  else exportParams.delete("budgets");
   const exportBase = "/api/gl/statements?" + exportParams.toString();
+
+  function pushQuery(mutate: (params: URLSearchParams) => void) {
+    const params = new URLSearchParams(queryParams);
+    mutate(params);
+    router.push(pathname + (params.toString() ? "?" + params.toString() : ""));
+  }
 
   return (
     <StatementChrome
@@ -181,7 +204,7 @@ export default function GlStatementView({
         " · " +
         data.layoutName +
         (data.savedLayout ? " (saved for this customer)" : "") +
-        (data.budget && data.budget.name ? " · " + statementBudgetChromeLabel(data.budget.name) : "")
+        (showBudgets && data.budget && data.budget.name ? " · " + statementBudgetChromeLabel(data.budget.name) : "")
       }
       badge={
         <>
@@ -236,21 +259,52 @@ export default function GlStatementView({
                 value={colLayout}
                 onChange={function (e) {
                   const next = parsePlColumnLayout(e.target.value);
-                  const params = new URLSearchParams(
-                    querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || ""
-                  );
-                  if (next === "trailing") params.set("colLayout", "trailing");
-                  else {
-                    params.delete("colLayout");
-                    params.delete("col");
-                  }
-                  router.push(pathname + (params.toString() ? "?" + params.toString() : ""));
+                  pushQuery(function (params) {
+                    if (next === "trailing") params.set("colLayout", "trailing");
+                    else {
+                      params.delete("colLayout");
+                      params.delete("col");
+                    }
+                  });
                 }}
               >
-                <option value="standard">Actual / YTD / Prior / Budget</option>
+                <option value="standard">Actual / YTD / Prior year</option>
                 <option value="trailing">Month / YTD / Prior YTD / Last 12 months</option>
               </select>
             </label>
+          ) : null}
+          {kind === "pl" ? (
+            <div className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
+              Budgets
+              <div className="flex flex-wrap gap-1" data-testid="gl-statement-budgets" data-budgets={showBudgets ? "with" : "without"}>
+                <button
+                  type="button"
+                  data-testid="gl-statement-budgets-without"
+                  className={showBudgets ? "ui-btn" : "ui-btn-primary"}
+                  aria-pressed={!showBudgets}
+                  onClick={function () {
+                    pushQuery(function (params) {
+                      params.set("budgets", "0");
+                    });
+                  }}
+                >
+                  Without budgets
+                </button>
+                <button
+                  type="button"
+                  data-testid="gl-statement-budgets-with"
+                  className={showBudgets ? "ui-btn-primary" : "ui-btn"}
+                  aria-pressed={showBudgets}
+                  onClick={function () {
+                    pushQuery(function (params) {
+                      params.set("budgets", "1");
+                    });
+                  }}
+                >
+                  With budgets
+                </button>
+              </div>
+            </div>
           ) : null}
           <StatementLayoutPicker kind={kind} onActivated={onLayoutChange} dataReady={dataReady} />
           <Link href={"/gl-dash/statements/mapping?kind=" + kind} className="ui-btn">
@@ -268,11 +322,21 @@ export default function GlStatementView({
     >
       <p className="text-xs text-commentary mb-2">
         Current month is {data.asOf.label}. {scope.note} {data.recon.note} Click a variance or amount to open accounts
-        and monthly activity. P&L compare:{" "}
-        {PL_ACTUAL_BUDGET_COLUMNS.map(function (col, i) {
-          return (i ? " / " : "") + col.label;
-        }).join("")}
-        {data.budget && data.budget.allocated ? " · Annual budget is spread across fiscal periods P01–P12." : ""}.
+        and monthly activity.
+        {kind === "pl" && showBudgets ? (
+          <>
+            {" "}
+            P&L compare:{" "}
+            {PL_ACTUAL_BUDGET_COLUMNS.map(function (col, i) {
+              return (i ? " / " : "") + col.label;
+            }).join("")}
+            {data.budget && data.budget.allocated ? " · Annual budget is spread across fiscal periods P01–P12." : ""}.
+          </>
+        ) : kind === "pl" ? (
+          " Without budgets hides Budget / Var $ / Var %."
+        ) : (
+          ""
+        )}
       </p>
       {data.isMaster && kind === "pl" ? (
         <p className="text-xs text-amber-800 dark:text-amber-200 mb-4" data-testid="gl-statement-admin-recon-diff">
@@ -281,7 +345,7 @@ export default function GlStatementView({
       ) : (
         <div className="mb-2" />
       )}
-      {data.budget && data.budget.missingBudgetBanner ? (
+      {showBudgets && data.budget && data.budget.missingBudgetBanner ? (
         <div
           data-testid="gl-statement-missing-budget"
           role="alert"
@@ -303,7 +367,7 @@ export default function GlStatementView({
           {data.missingPriorBanner}
         </div>
       ) : null}
-      {data.budget && data.budget.state !== "ok" ? (
+      {showBudgets && data.budget && data.budget.state !== "ok" ? (
         <div className="mb-4" data-testid="gl-statement-budget-empty">
           <UiEmpty>{data.budget.message}</UiEmpty>
         </div>
@@ -312,7 +376,7 @@ export default function GlStatementView({
       <CardShell padded={false}>
         <div className="overflow-auto">
           <table className="w-full text-sm">
-            <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary" data-testid="gl-statement-columns" data-col-layout={colLayout}>
+            <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary" data-testid="gl-statement-columns" data-col-layout={colLayout} data-budgets={showBudgets ? "with" : "without"}>
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Line</th>
                 {columns.map(function (col) {

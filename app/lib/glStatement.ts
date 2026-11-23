@@ -42,6 +42,7 @@ import {
   parsePlColumnLayout,
   periodInSlots,
   PL_TRAILING_COLUMNS,
+  resolvePlShowBudgets,
   type FiscalSlot,
   type PlColumnLayoutId,
 } from "./glStatementColumns";
@@ -144,6 +145,9 @@ export const STATEMENT_MONEY_COLUMNS: StatementMoneyColumn[] = [
 export {
   last12FiscalSlots,
   parsePlColumnLayout,
+  parsePlShowBudgets,
+  resolvePlShowBudgets,
+  isStatementBudgetColumnKey,
   PL_COLUMN_LAYOUT_STANDARD,
   PL_COLUMN_LAYOUT_TRAILING,
   PL_TRAILING_COLUMNS,
@@ -152,17 +156,32 @@ export {
   isPlTrailingLayout,
   shouldShowMissingPriorBanner,
 } from "./glStatementColumns";
-export type { FiscalSlot, PlColumnLayoutId } from "./glStatementColumns";
+export type { FiscalSlot, PlBudgetMode, PlColumnLayoutId } from "./glStatementColumns";
+
+const STATEMENT_BUDGET_COLUMNS: StatementMoneyColumn[] = STATEMENT_MONEY_COLUMNS.filter(function (col) {
+  return col.key === "budget" || col.key === "vsBudget" || col.key === "vsBudgetPct";
+});
+
+const STATEMENT_MONEY_COLUMNS_NO_BUDGET: StatementMoneyColumn[] = STATEMENT_MONEY_COLUMNS.filter(function (col) {
+  return col.key !== "budget" && col.key !== "vsBudget" && col.key !== "vsBudgetPct";
+});
+
+const PL_TRAILING_COLUMNS_WITH_BUDGET: StatementMoneyColumn[] = PL_TRAILING_COLUMNS.concat(STATEMENT_BUDGET_COLUMNS);
 
 /** Default standard columns, or Month / YTD / Prior YTD / Last 12 on P&L trailing. */
 export function statementColumnsFor(built?: {
   kind?: StatementKind;
   columnLayout?: PlColumnLayoutId | string | null;
+  showBudgets?: boolean | null;
 }): StatementMoneyColumn[] {
-  if (built && built.kind === "pl" && parsePlColumnLayout(built.columnLayout) === "trailing") {
-    return PL_TRAILING_COLUMNS;
-  }
-  return STATEMENT_MONEY_COLUMNS;
+  const trailing = !!(built && built.kind === "pl" && parsePlColumnLayout(built.columnLayout) === "trailing");
+  const withBudgets = resolvePlShowBudgets({
+    kind: built ? built.kind : undefined,
+    columnLayout: built ? built.columnLayout : undefined,
+    showBudgets: built ? built.showBudgets : undefined,
+  });
+  if (trailing) return withBudgets ? PL_TRAILING_COLUMNS_WITH_BUDGET : PL_TRAILING_COLUMNS;
+  return withBudgets ? STATEMENT_MONEY_COLUMNS : STATEMENT_MONEY_COLUMNS_NO_BUDGET;
 }
 
 /** Focused P&L compare: Actual / Budget / Var$ / Var%. Reuses the #285 keys + fmt layer. */
@@ -263,6 +282,8 @@ export type BuiltStatement = {
   isMaster?: boolean;
   /** Default "standard" keeps the existing column set. */
   columnLayout?: PlColumnLayoutId;
+  /** P&L With budgets / Without budgets. Trailing defaults off; standard defaults on. */
+  showBudgets?: boolean;
   /**
    * Leftover Income Summary math when catch-all IS rows are present on the
    * builder input. The real loader drops those copies (dedupeGlBalanceRows),
@@ -857,6 +878,7 @@ export function buildStatement(opts: {
   /** Coder 1 reporting catalog — allocation overlays these fiscal keys when present. */
   catalog?: Array<{ fiscalYear: number; fiscalPeriod: number; key: string }>;
   columnLayout?: PlColumnLayoutId | string | null;
+  showBudgets?: boolean | null;
 }): BuiltStatement {
   const kind = opts.kind;
   const layout = opts.layout && opts.layout.lines && opts.layout.lines.length ? opts.layout : defaultLayoutFor(kind);
@@ -864,6 +886,11 @@ export function buildStatement(opts: {
   const asOf = resolveStatementAsOf(opts.periods, opts.year, opts.month);
   const priorYear = asOf.year - 1;
   const columnLayout = parsePlColumnLayout(opts.columnLayout);
+  const showBudgets = resolvePlShowBudgets({
+    kind: kind,
+    columnLayout: columnLayout,
+    showBudgets: opts.showBudgets,
+  });
   const last12Slots = last12FiscalSlots(asOf.year, asOf.period);
 
   const acc: Record<AccKey, StatementAcc> = {};
@@ -1097,6 +1124,7 @@ export function buildStatement(opts: {
         catalog: opts.catalog,
         scope: opts.scope,
         columnLayout: columnLayout,
+        showBudgets: showBudgets,
       });
     }
   }
@@ -1116,6 +1144,7 @@ export function buildStatement(opts: {
     reconcilingGroups: reconcilingGroups.sort(),
     scope: opts.scope || defaultStatementScope(),
     columnLayout: columnLayout,
+    showBudgets: showBudgets,
     columnTies: columnTies,
     missingPriorPeriods: attachMissingPrior ? missingPrior.length > 0 : undefined,
     missingPriorBanner: attachMissingPrior ? priorBanner : null,

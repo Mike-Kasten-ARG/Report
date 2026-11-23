@@ -214,6 +214,19 @@ test("combined statement budget column sums CPG and BF", async function () {
     }
   }
   assert.equal(budget, 150);
+  assert.equal(body.showBudgets, true);
+  const hidden = await route.GET(req("/api/gl/statements", "kind=pl&year=2026&month=12&budgets=0"));
+  assert.equal(hidden.status, 200);
+  const hiddenBody = await hidden.json();
+  assert.equal(hiddenBody.showBudgets, false);
+  const trailing = await route.GET(req("/api/gl/statements", "kind=pl&year=2026&month=12&colLayout=trailing"));
+  assert.equal(trailing.status, 200);
+  const trailingBody = await trailing.json();
+  assert.equal(trailingBody.showBudgets, false);
+  const trailingWith = await route.GET(req("/api/gl/statements", "kind=pl&year=2026&month=12&colLayout=trailing&budgets=1"));
+  assert.equal(trailingWith.status, 200);
+  const trailingWithBody = await trailingWith.json();
+  assert.equal(trailingWithBody.showBudgets, true);
 });
 
 test("explicit combined budget compares owner-tenant actuals only", async function () {

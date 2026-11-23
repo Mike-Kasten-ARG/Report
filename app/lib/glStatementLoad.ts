@@ -22,6 +22,7 @@ import {
   parseStatementKind,
   parseStatementBudgetPick,
   pickStatementBudget,
+  resolvePlShowBudgets,
   type BuiltStatement,
   type StatementKind,
   type StatementLayout,
@@ -178,6 +179,15 @@ export async function loadBuiltStatement(opts: {
   }
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const kind = opts.kind || parseStatementKind(url.searchParams.get("kind"));
+  const columnLayout = parsePlColumnLayout(url.searchParams.get("colLayout"));
+  const showBudgets =
+    kind === "pl"
+      ? resolvePlShowBudgets({
+          kind: kind,
+          columnLayout: columnLayout,
+          budgetsParam: url.searchParams.get("budgets"),
+        })
+      : true;
   const saved = await resolveLayoutForLoad({
     request: opts.request,
     load: load,
@@ -198,7 +208,8 @@ export async function loadBuiltStatement(opts: {
       budgetName: budget.name,
       budgetId: budget.id,
       catalog: resolved.catalog,
-      columnLayout: parsePlColumnLayout(url.searchParams.get("colLayout")),
+      columnLayout: columnLayout,
+      showBudgets: showBudgets,
     }),
     saved,
     budget
@@ -239,6 +250,12 @@ export async function loadStatementPackage(opts: {
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const year = asOf.year || fiscal.year;
   const month = asOf.period || fiscal.month;
+  const columnLayout = parsePlColumnLayout(url.searchParams.get("colLayout"));
+  const showBudgets = resolvePlShowBudgets({
+    kind: "pl",
+    columnLayout: columnLayout,
+    budgetsParam: url.searchParams.get("budgets"),
+  });
   const plLayout = await resolveLayoutForLoad({
     request: opts.request,
     load: load,
@@ -307,7 +324,8 @@ export async function loadStatementPackage(opts: {
         budgetName: budget.name,
         budgetId: budget.id,
         catalog: resolved.catalog,
-        columnLayout: parsePlColumnLayout(url.searchParams.get("colLayout")),
+        columnLayout: columnLayout,
+        showBudgets: showBudgets,
       }),
       plLayout,
       budget
@@ -441,6 +459,7 @@ export async function loadStatementLineDrill(opts: {
       asOf: built.asOf,
     }),
     columnLayout: built.columnLayout,
+    showBudgets: built.showBudgets,
     col: col || null,
   };
 }

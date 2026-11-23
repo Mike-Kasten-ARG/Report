@@ -35,6 +35,7 @@ export function useGlQuery() {
   const periodKey = searchParams.get("periodKey") || "";
   const colLayout = searchParams.get("colLayout") || "";
   const col = searchParams.get("col") || "";
+  const budgets = searchParams.get("budgets") || "";
   const whatIf = searchParams.get("whatIf") || "";
 
   const params = new URLSearchParams();
@@ -48,6 +49,7 @@ export function useGlQuery() {
   if (item) params.set("item", item);
   if (colLayout) params.set("colLayout", colLayout);
   if (col && colLayout === "trailing") params.set("col", col);
+  if (budgets) params.set("budgets", budgets);
   if (whatIf) params.set("whatIf", whatIf);
   return {
     ...base,

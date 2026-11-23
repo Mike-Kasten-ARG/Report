@@ -434,8 +434,10 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   const view = readFileSync(new URL("../components/GlStatementView.tsx", import.meta.url), "utf8");
   const pdf = readFileSync(new URL("./glStatementPdf.ts", import.meta.url), "utf8");
   const load = readFileSync(new URL("./glStatementLoad.ts", import.meta.url), "utf8");
-  assert.equal(view.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
+  assert.equal(view.indexOf("statementColumnsFor") >= 0, true);
   assert.equal(view.indexOf("PL_ACTUAL_BUDGET_COLUMNS") >= 0, true);
+  assert.equal(view.indexOf("gl-statement-budgets-with") >= 0, true);
+  assert.equal(view.indexOf("gl-statement-budgets-without") >= 0, true);
   assert.equal(view.indexOf("gl-statement-budget-empty") >= 0, true);
   assert.equal(view.indexOf("fmtAcct") >= 0, true);
   assert.equal(view.indexOf("fmtPct") >= 0, true);

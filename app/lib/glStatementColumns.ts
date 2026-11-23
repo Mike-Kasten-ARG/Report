@@ -1,7 +1,8 @@
 /**
  * P&L column-layout option. The default "standard" view
- * (Actual / YTD / Prior / Budget / variances) stays unchanged.
+ * (Actual / YTD / Prior / variances) stays unchanged.
  * "trailing" is Month / YTD / Prior YTD / Last 12 months.
+ * Budget / Var $ / Var % are a separate With budgets / Without budgets toggle.
  */
 
 import type { StatementKind, StatementMoneyColumn } from "./glStatement";
@@ -10,6 +11,9 @@ export const PL_COLUMN_LAYOUT_STANDARD = "standard";
 export const PL_COLUMN_LAYOUT_TRAILING = "trailing";
 
 export type PlColumnLayoutId = "standard" | "trailing";
+
+/** Query `budgets=1` / `budgets=0` on the P&L. */
+export type PlBudgetMode = "with" | "without";
 
 export type FiscalSlot = {
   year: number;
@@ -43,6 +47,41 @@ export function parsePlColumnLayout(value: unknown): PlColumnLayoutId {
 
 export function isPlTrailingLayout(kind: StatementKind | undefined, layout?: PlColumnLayoutId | string | null) {
   return kind === "pl" && parsePlColumnLayout(layout) === "trailing";
+}
+
+export function isStatementBudgetColumnKey(key: string) {
+  return key === "budget" || key === "vsBudget" || key === "vsBudgetPct";
+}
+
+/** Parse ?budgets=. Null means the caller should apply the layout default. */
+export function parsePlShowBudgets(value: unknown): boolean | null {
+  const t = String(value == null ? "" : value)
+    .trim()
+    .toLowerCase();
+  if (!t) return null;
+  if (t === "0" || t === "false" || t === "no" || t === "off" || t === "without" || t === "hide") {
+    return false;
+  }
+  if (t === "1" || t === "true" || t === "yes" || t === "on" || t === "with" || t === "show") {
+    return true;
+  }
+  return null;
+}
+
+/**
+ * Standard P&L and Balance Sheet keep budget columns unless ?budgets=0.
+ * Trailing P&L stays without them unless ?budgets=1 (existing column set).
+ */
+export function resolvePlShowBudgets(opts?: {
+  kind?: StatementKind | string | null;
+  columnLayout?: PlColumnLayoutId | string | null;
+  showBudgets?: boolean | null;
+  budgetsParam?: unknown;
+}): boolean {
+  if (opts && typeof opts.showBudgets === "boolean") return opts.showBudgets;
+  const parsed = parsePlShowBudgets(opts ? opts.budgetsParam : null);
+  if (parsed != null) return parsed;
+  return !isPlTrailingLayout(opts && String(opts.kind || "") === "pl" ? "pl" : undefined, opts ? opts.columnLayout : null);
 }
 
 /** 12 fiscal periods ending at (year, period), crossing the FY boundary. */

@@ -31,6 +31,7 @@ type DrillBody = {
   accounts: StatementAccountRow[];
   months: MonthRow[];
   columnLayout?: string;
+  showBudgets?: boolean;
   col?: string | null;
   error?: string;
 };
@@ -101,6 +102,7 @@ export default function GlStatementVariancePage() {
   const columns = statementColumnsFor({
     kind: kind,
     columnLayout: data && data.columnLayout ? data.columnLayout : undefined,
+    showBudgets: data && typeof data.showBudgets === "boolean" ? data.showBudgets : undefined,
   });
   const colMeta = columns.find(function (c) {
     return c.key === col;

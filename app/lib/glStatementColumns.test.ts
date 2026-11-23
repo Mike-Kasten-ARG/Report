@@ -13,6 +13,8 @@ import {
   filterDrillMonths,
   last12FiscalSlots,
   parsePlColumnLayout,
+  parsePlShowBudgets,
+  resolvePlShowBudgets,
   PL_INCOME_SUMMARY_UNAVAILABLE,
   statementColumnsFor,
   statementExportColumns,
@@ -142,6 +144,93 @@ test("default P&L column layout stays standard Actual/YTD/Prior/Budget", functio
     }),
     ["current", "ytd", "priorYear", "last12"]
   );
+});
+
+test("P&L With budgets / Without budgets toggles Budget / Var columns", function () {
+  assert.equal(parsePlShowBudgets(""), null);
+  assert.equal(parsePlShowBudgets("1"), true);
+  assert.equal(parsePlShowBudgets("with"), true);
+  assert.equal(parsePlShowBudgets("0"), false);
+  assert.equal(parsePlShowBudgets("without"), false);
+  assert.equal(resolvePlShowBudgets({ kind: "pl", columnLayout: "standard" }), true);
+  assert.equal(resolvePlShowBudgets({ kind: "pl", columnLayout: "trailing" }), false);
+  assert.equal(resolvePlShowBudgets({ kind: "pl", columnLayout: "trailing", budgetsParam: "1" }), true);
+  assert.equal(resolvePlShowBudgets({ kind: "pl", columnLayout: "standard", budgetsParam: "0" }), false);
+  assert.equal(resolvePlShowBudgets({ kind: "bs", columnLayout: "trailing", budgetsParam: "0" }), false);
+  assert.deepEqual(
+    statementColumnsFor({ kind: "pl", columnLayout: "standard", showBudgets: false }).map(function (col) {
+      return col.key;
+    }),
+    ["current", "ytd", "priorYear", "variance", "variancePct"]
+  );
+  assert.deepEqual(
+    statementColumnsFor({ kind: "pl", columnLayout: "trailing", showBudgets: true }).map(function (col) {
+      return col.key;
+    }),
+    ["current", "ytd", "priorYear", "last12", "budget", "vsBudget", "vsBudgetPct"]
+  );
+  const periods = fillYear("26", 2026, 9, 20, 5);
+  const withBudgets = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: 2026,
+    month: 9,
+    budgetLines: [{ glNum: "4000", groupCode: "PSI", period: 9, amount: 18 }],
+    showBudgets: true,
+  });
+  assert.equal(withBudgets.showBudgets, true);
+  const sales = withBudgets.lines.find(function (row) {
+    return row.id === "sales-product";
+  });
+  assert.equal(sales && sales.money.budget, 18);
+  assert.ok(statementColumnsFor(withBudgets).some(function (col) {
+    return col.key === "budget";
+  }));
+  const without = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: 2026,
+    month: 9,
+    budgetLines: [{ glNum: "4000", groupCode: "PSI", period: 9, amount: 18 }],
+    showBudgets: false,
+  });
+  assert.equal(without.showBudgets, false);
+  assert.equal(
+    statementColumnsFor(without).some(function (col) {
+      return col.key === "budget";
+    }),
+    false
+  );
+  const withoutSales = without.lines.find(function (row) {
+    return row.id === "sales-product";
+  });
+  assert.equal(withoutSales && withoutSales.money.budget, 18);
+  const trailingWith = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: 2026,
+    month: 9,
+    columnLayout: "trailing",
+    showBudgets: true,
+    budgetLines: [{ glNum: "4000", groupCode: "PSI", period: 9, amount: 18 }],
+  });
+  assert.equal(trailingWith.showBudgets, true);
+  assert.deepEqual(
+    statementColumnsFor(trailingWith).map(function (col) {
+      return col.label;
+    }),
+    ["Month", "YTD", "Prior YTD", "Last 12 months", "Budget", "Var $", "Var %"]
+  );
+  const trailingPdf = buildStatementPdf(trailingWith).toString("latin1");
+  assert.match(trailingPdf, /Last 12 months/);
+  assert.match(trailingPdf, /Budget/);
+  const withoutPdf = buildStatementPdf(without).toString("latin1");
+  assert.doesNotMatch(withoutPdf, /vs Bud/);
+  const exportKeys = statementExportColumns(without).map(function (col) {
+    return col.key;
+  });
+  assert.equal(exportKeys.indexOf("budget") >= 0, false);
+  assert.equal(exportKeys.indexOf("current") >= 0, true);
 });
 
 test("last 12 fiscal slots cross the FY boundary and cover P01 and P12", function () {
@@ -441,12 +530,21 @@ test("Excel and PDF exports follow the selected P&L column layout", function () 
   assert.equal(view.indexOf("gl-statement-col-layout") >= 0, true);
   assert.equal(view.indexOf("statementColumnsFor") >= 0, true);
   assert.equal(view.indexOf("void STATEMENT_MONEY_COLUMNS") >= 0, false);
-  assert.equal(view.indexOf('colLayout === "trailing" ? statementColumnsFor(data) : STATEMENT_MONEY_COLUMNS') >= 0, true);
+  assert.equal(view.indexOf("statementColumnsFor({") >= 0, true);
+  assert.equal(view.indexOf("gl-statement-budgets-with") >= 0, true);
+  assert.equal(view.indexOf("gl-statement-budgets-without") >= 0, true);
+  assert.equal(view.indexOf('params.set("budgets"') >= 0, true);
   assert.equal(view.indexOf('if (col && colLayout === "trailing") params.set("col"') >= 0, true);
   assert.equal(query.indexOf('if (col && colLayout === "trailing") params.set("col", col)') >= 0, true);
+  assert.equal(query.indexOf('params.set("budgets", budgets)') >= 0, true);
   assert.equal(load.indexOf("colLayout") >= 0, true);
+  assert.equal(load.indexOf("resolvePlShowBudgets") >= 0, true);
+  assert.equal(load.indexOf("showBudgets") >= 0, true);
   assert.equal(load.indexOf('trailing ? col : null') >= 0, true);
   assert.equal(route.indexOf("statementExportColumns(built)") >= 0, true);
+  const help = readFileSync(new URL("./help/bi/glDash.ts", import.meta.url), "utf8");
+  assert.match(help, /With budgets \/ Without budgets/);
+  assert.match(help, /click With budgets/);
   assert.deepEqual(
     neededPriorFiscalSlots({ year: 2026, period: 9 }).map(function (slot) {
       return slot.year + "-" + slot.period;
