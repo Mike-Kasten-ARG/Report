@@ -1,5 +1,6 @@
-import { formatMoney, type InvoiceDetailDto } from "../../../lib/service/dView";
+import { formatMoney, formatServiceLongDate, type InvoiceDetailDto } from "../../../lib/service/dView";
 import { InvoiceStatusChip } from "../chips";
+import "../print.css";
 
 export default function InvoiceDoc({
   invoice,
@@ -11,8 +12,15 @@ export default function InvoiceDoc({
   jobHref?: string;
 }) {
   const company = invoice.company;
+  const tz = company.timezone;
   return (
-    <article className={`rounded-2xl border border-m-border bg-m-card p-6 ${print ? "print:border-0 print:shadow-none" : ""}`}>
+    <article
+      className={
+        print
+          ? "service-print-doc rounded-2xl border border-slate-200 bg-white p-6 text-slate-900"
+          : "rounded-2xl border border-m-border bg-m-card p-6"
+      }
+    >
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-lg font-semibold">{company.companyName}</p>
@@ -20,9 +28,9 @@ export default function InvoiceDoc({
         </div>
         <div className="text-right text-sm">
           <p className="font-semibold">Invoice INV-{invoice.number}</p>
-          <p className="text-m-text-muted">{invoice.invoiceDate}</p>
+          <p className="text-m-text-muted">{formatServiceLongDate(invoice.invoiceDate, tz)}</p>
           {invoice.jobNumber != null ? (
-            jobHref ? (
+            jobHref && !print ? (
               <a href={jobHref} className="text-m-accent">
                 Job #{invoice.jobNumber}
               </a>
@@ -36,6 +44,7 @@ export default function InvoiceDoc({
               {invoice.optionName ? ", " + invoice.optionName : ""}
             </p>
           ) : null}
+          {invoice.customerName ? <p>{invoice.customerName}</p> : null}
           <div className="mt-2 flex justify-end">
             <InvoiceStatusChip status={invoice.status} />
           </div>
@@ -94,7 +103,7 @@ export default function InvoiceDoc({
               return (
                 <li key={p.id} className="flex justify-between">
                   <span>
-                    {p.receivedOn} · {p.methodLabel}
+                    {formatServiceLongDate(p.receivedOn, tz)} · {p.methodLabel}
                     {p.reference ? " · " + p.reference : ""}
                   </span>
                   <span className="tabular-nums">{formatMoney(p.amount)}</span>

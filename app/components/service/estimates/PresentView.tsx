@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import "../print.css";
 import { monthlyPayment } from "../../../lib/service/pricing";
 import {
   formatMoney,
+  formatServiceDateTime,
+  formatServiceLongDate,
   type CompanySettings,
   type EstimateDetailDto,
 } from "../../../lib/service/dView";
+import { EstimateStatusChip } from "../chips";
 
 export default function PresentView({
   estimate,
@@ -29,16 +33,16 @@ export default function PresentView({
   const [busy, setBusy] = useState(false);
   const sold = estimate.status === "sold";
   const job = estimate.job;
-  const dateLabel = new Date(estimate.presentedAt || estimate.createdAt || Date.now()).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: settings.timezone || "America/New_York",
-  });
+  const dateLabel = formatServiceLongDate(estimate.presentedAt || estimate.createdAt, settings.timezone);
 
   return (
-    <div className={print ? "bg-white text-slate-900" : "min-h-dvh bg-m-dark text-m-text"}>
+    <div
+      className={
+        print
+          ? "service-print-doc fixed inset-0 z-[60] overflow-auto bg-white text-slate-900"
+          : "service-present-overlay fixed inset-0 z-[60] overflow-auto bg-m-dark text-m-text"
+      }
+    >
       {print ? null : (
         <div className="flex items-center justify-between border-b border-m-border bg-m-sidebar px-4 py-3 text-sm">
           <p className="text-m-text-muted">Customer view · prices only, no costs or margins</p>
@@ -61,7 +65,11 @@ export default function PresentView({
             <p className="text-m-text-muted">
               {job ? [job.address, job.city].filter(Boolean).join(", ") : ""}
             </p>
+            {job && job.number != null ? <p>Job #{job.number}</p> : null}
             <p className="text-m-text-muted">{dateLabel}</p>
+            <div className="mt-2 flex justify-end">
+              <EstimateStatusChip status={estimate.status} />
+            </div>
           </div>
         </header>
         <h1 className="mt-8 text-3xl font-semibold">{estimate.name}</h1>
@@ -70,7 +78,11 @@ export default function PresentView({
         </p>
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           {estimate.options.map(function (option) {
-            const monthly = monthlyPayment(option.totals.total, settings.financeApr ?? settings.apr, settings.financeTermMonths ?? settings.termMonths);
+            const monthly = monthlyPayment(
+              option.totals.total,
+              settings.financeApr ?? settings.apr,
+              settings.financeTermMonths ?? settings.termMonths
+            );
             const selected = chosen === option.id;
             const hasReplace = option.lines.some(function (line) {
               return line.kind === "assembly" && line.mode === "full";
@@ -83,19 +95,23 @@ export default function PresentView({
                 <div className="flex items-start justify-between">
                   <h2 className="text-lg font-semibold">{option.name}</h2>
                   {hasReplace ? (
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300">New equipment</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">
+                      New equipment
+                    </span>
                   ) : null}
                 </div>
                 <p className="mt-2 text-3xl font-semibold tabular-nums">{formatMoney(option.totals.total)}</p>
                 <p className="text-sm text-m-text-muted">
                   or about {formatMoney(monthly)}/mo
-                  <span className="block text-xs">Example: {(settings.apr * 100).toFixed(2)}% APR, {settings.termMonths} months</span>
+                  <span className="block text-xs">
+                    Example: {(settings.apr * 100).toFixed(2)}% APR, {settings.termMonths} months
+                  </span>
                 </p>
                 <ul className="mt-4 space-y-2 text-sm">
                   {option.lines.map(function (line) {
                     return (
                       <li key={line.id}>
-                        <span className="text-emerald-300">✓</span> {line.copy.title}
+                        <span className="text-emerald-800 dark:text-emerald-300">✓</span> {line.copy.title}
                         {line.copy.detail.length ? (
                           <p className="pl-4 text-xs text-m-text-muted">{line.copy.detail.join(" · ")}</p>
                         ) : null}
@@ -103,7 +119,7 @@ export default function PresentView({
                     );
                   })}
                   {option.discountPct > 0 ? (
-                    <li className="text-amber-200">You save {formatMoney(option.totals.discount)}</li>
+                    <li className="text-amber-900 dark:text-amber-200">You save {formatMoney(option.totals.discount)}</li>
                   ) : null}
                 </ul>
                 {sold || print ? null : (
@@ -126,7 +142,7 @@ export default function PresentView({
             <p className="text-lg font-semibold">Thank you. Your work is approved.</p>
             <p className="text-sm text-m-text-muted">
               Signed by {estimate.signedBy}
-              {estimate.signedAt ? " · " + new Date(estimate.signedAt).toLocaleString("en-US") : ""}
+              {estimate.signedAt ? " · " + formatServiceDateTime(estimate.signedAt, settings.timezone) : ""}
             </p>
           </div>
         ) : print ? null : (

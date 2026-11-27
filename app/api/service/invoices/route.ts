@@ -1,4 +1,5 @@
 import { readJson, withServiceWrite } from "../_d";
+import { loadSettings } from "../../../lib/service/estimatesStore";
 import { createInvoiceFromSoldEstimate, listInvoices } from "../../../lib/service/invoicesStore";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,8 @@ export async function GET(request: Request) {
   return withServiceWrite(request, "service/invoices", async function (ctx) {
     const { searchParams } = new URL(request.url);
     const invoices = await listInvoices(ctx.tenantId, searchParams.get("jobId"));
-    return { invoices: invoices };
+    const settings = await loadSettings(ctx.tenantId);
+    return { invoices: invoices, timezone: settings.timezone };
   });
 }
 

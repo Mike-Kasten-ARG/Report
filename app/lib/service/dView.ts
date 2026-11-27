@@ -4,6 +4,11 @@
  */
 
 import {
+  formatLongDateInZone,
+  formatTimeInZone,
+  normalizeServiceTimezone,
+} from "./calendar";
+import {
   assemblyFullAmounts,
   repairPartsAmounts,
   type LineAmounts,
@@ -303,6 +308,43 @@ export function formatPct(ratio: number): string {
 
 export function formatHours(hrs: number): string {
   return Math.round(hrs * 100) / 100 + " h";
+}
+
+export function formatCount(n: number, singular: string, plural: string): string {
+  return n + " " + (n === 1 ? singular : plural);
+}
+
+/**
+ * Long form date in the company timezone: "Friday, November 20, 2026".
+ * YYYY-MM-DD stays on that calendar day; instants convert in `timeZone`.
+ */
+export function formatServiceLongDate(value: string | Date | null | undefined, timeZone: string): string {
+  if (value == null || value === "") return "—";
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const formatted = formatLongDateInZone(trimmed, timeZone);
+      return formatted || "—";
+    }
+  }
+  const d = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: normalizeServiceTimezone(timeZone),
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(d);
+}
+
+/** Long date plus clock time in the company timezone, never the browser zone. */
+export function formatServiceDateTime(value: string | Date | null | undefined, timeZone: string): string {
+  if (value == null || value === "") return "—";
+  const d = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(d.getTime())) return "—";
+  const tz = normalizeServiceTimezone(timeZone);
+  return formatServiceLongDate(d, tz) + ", " + formatTimeInZone(d, tz);
 }
 
 export function replaceAmounts(catalog: PricingCatalog, settings: PricingSettings, modelId: string | null): LinePrice | null {

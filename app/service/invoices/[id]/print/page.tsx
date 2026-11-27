@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import "../../../../components/service/print.css";
 import InvoiceDoc from "../../../../components/service/invoices/InvoiceDoc";
 import { type InvoiceDetailDto } from "../../../../lib/service/dView";
 
@@ -32,11 +31,8 @@ export default function PrintInvoicePage() {
 
   if (!invoice) return <p className="p-6">Loading…</p>;
   return (
-    <>
-      <style>{`@media print { header, aside, nav, .no-print { display: none !important; } main, .app-main { margin: 0 !important; padding: 0 !important; } body { background: #fff !important; } }`}</style>
-      <div className="p-6">
-        <InvoiceDoc invoice={invoice} print />
-      </div>
-    </>
+    <div className="service-print-doc fixed inset-0 z-[60] overflow-auto bg-white p-6 text-slate-900">
+      <InvoiceDoc invoice={invoice} print />
+    </div>
   );
 }
