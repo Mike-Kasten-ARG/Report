@@ -22,6 +22,11 @@
   --m-accent-hex: #1E90FF;
   --m-on-accent-hex: #ffffff;
   --m-accent-2-hex: #00D4C8;
+  /* Dark classic-teal / login-gate / midnight-blue: white on #1E90FF is 3.24:1. Other schemes keep accent. */
+  --m-btn-primary-bg: 21 101 192;
+  --m-btn-primary-fg: 255 255 255;
+  --m-btn-primary-bg-hex: #1565c0;
+  --m-btn-primary-fg-hex: #ffffff;
 
   /* Hierarchy tokens — shared with P0 polish. Do not rename. */
   --kpi-primary: var(--m-text);
@@ -86,6 +91,10 @@ html[data-theme="light"] {
   --m-accent-hex: #0b57d0;
   --m-on-accent-hex: #ffffff;
   --m-accent-2-hex: #0f766e;
+  --m-btn-primary-bg: var(--m-accent);
+  --m-btn-primary-fg: var(--m-on-accent);
+  --m-btn-primary-bg-hex: var(--m-accent-hex);
+  --m-btn-primary-fg-hex: var(--m-on-accent-hex);
   --alert-critical: 185 28 28;
   --alert-critical-hex: #b91c1c;
   --alert-ok: 22 101 52;
@@ -163,7 +172,9 @@ body {
   }
 
   .ui-btn-primary {
-    @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-m-accent px-3 py-2 text-sm font-semibold text-m-on-accent hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60;
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60;
+    background-color: rgb(var(--m-btn-primary-bg));
+    color: rgb(var(--m-btn-primary-fg));
   }
 
   .ui-kpi-primary {
@@ -219,9 +230,9 @@ body {
   }
 }
 
-/* Dark primary: white on --m-accent-hex #1E90FF is 3.24:1. Darken fill only so Light buttons stay --m-accent. */
-html:not([data-theme="light"]) .ui-btn-primary {
-  background-color: #1565c0;
+/* N4: Dark classic-magenta accent is 2.83:1 on the card. Lighten dashboard job links only. */
+html[data-theme="dark"][data-color-scheme="classic-magenta"] .service-job-link {
+  color: #ff8ab3;
 }
 
 button,
@@ -984,9 +995,13 @@ html[data-theme="light"] .hover\:text-white:hover {
 }
 html[data-theme="light"] .bg-m-accent,
 html[data-theme="light"] .bg-m-accent .text-white,
-html[data-theme="light"] .ui-btn-primary,
 html[data-theme="light"] .text-m-on-accent {
   color: rgb(var(--m-on-accent));
+}
+html[data-theme="light"] .ui-btn-primary,
+html[data-theme="light"] .bg-m-btn-primary,
+html[data-theme="light"] .text-m-btn-primary-fg {
+  color: rgb(var(--m-btn-primary-fg));
 }
 html[data-theme="light"] .text-red-200,
 html[data-theme="light"] .text-red-300,
