@@ -86,6 +86,26 @@ test("API auth: Master gate, single tenant (combined → Pick one tenant), tech 
   assert.match(auth, /requireExplicitTenantForWrite\(scoped\.tenant, request\)/);
   assert.match(auth, /requireSingleTenantScope\(scoped\.scope\)/);
   assert.doesNotMatch(auth, /masterNoTenant/);
+  const handler = read("app/lib/service/routeHandler.ts");
+  assert.match(handler, /requireServiceTenant\(request\)/);
+  assert.match(handler, /serviceHttpResponse\(e, logLabel\)/);
+  for (const f of [
+    "app/api/service/settings/route.ts",
+    "app/api/service/technicians/route.ts",
+    "app/api/service/technicians/[id]/route.ts",
+    "app/api/service/dashboard/route.ts",
+    "app/api/service/reports/route.ts",
+  ]) {
+    assert.match(read(f), /serviceApi\(/, f);
+  }
+});
+
+test("A pages are dashboard/reports/settings, not placeholders", function () {
+  assert.doesNotMatch(read("app/service/page.tsx"), /ServicePlaceholder/);
+  assert.doesNotMatch(read("app/service/dashboard/page.tsx"), /ServicePlaceholder/);
+  assert.doesNotMatch(read("app/service/reports/page.tsx"), /ServicePlaceholder/);
+  assert.doesNotMatch(read("app/service/settings/page.tsx"), /ServicePlaceholder/);
+  assert.match(read("app/service/customers/page.tsx"), /ServicePlaceholder/);
 });
 
 test("routes + nav", function () {
@@ -97,6 +117,7 @@ test("routes + nav", function () {
     ["Dashboard", "Dispatch", "Customers", "Jobs", "Estimates", "Invoices", "Pricebook", "Reports", "Import", "Settings"]
   );
   assert.equal(serviceNavActive("/service", "/service"), true);
+  assert.equal(serviceNavActive("/service/dashboard", "/service"), true);
   assert.equal(serviceNavActive("/service/jobs", "/service"), false);
   assert.equal(serviceNavActive("/service/jobs/123", "/service/jobs"), true);
   assert.equal(serviceJobHref("a b", "estimates"), "/service/jobs/a%20b?tab=estimates");
@@ -114,8 +135,18 @@ test("service code never touches CRM/Hermes, nte_ or env directly", function () 
     "app/lib/service/pricing.ts",
     "app/lib/service/routes.ts",
     "app/lib/service/types.ts",
+    "app/lib/service/settingsStore.ts",
+    "app/lib/service/dashboardStore.ts",
+    "app/lib/service/reportsStore.ts",
+    "app/lib/service/routeHandler.ts",
     "app/components/service/ServiceShell.tsx",
     "app/service/layout.tsx",
+    "app/api/service/settings/route.ts",
+    "app/api/service/dashboard/route.ts",
+    "app/api/service/reports/route.ts",
+    "app/api/service/technicians/route.ts",
+    "app/api/service/technicians/[id]/route.ts",
+    "app/lib/service/calendar.ts",
   ];
   for (const f of files) {
     // Code only: doc comments legitimately say "never CRM_DATABASE_URL / Hermes / nte_".
