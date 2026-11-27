@@ -4,20 +4,14 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import PresentView from "../../../../components/service/estimates/PresentView";
 import { type CompanySettings, type EstimateDetailDto } from "../../../../lib/service/dView";
-import { fixtureEstimate, FIXTURE_SETTINGS } from "../../../../lib/service/_d_fixtures";
 
 export default function PresentEstimatePage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [estimate, setEstimate] = useState<EstimateDetailDto | null>(null);
-  const [settings, setSettings] = useState<CompanySettings>(FIXTURE_SETTINGS);
-  const fixture = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("fixture") === "1";
+  const [settings, setSettings] = useState<CompanySettings | null>(null);
 
   useEffect(function () {
-    if (fixture) {
-      setEstimate(fixtureEstimate("presented"));
-      return;
-    }
     fetch("/api/service/estimates/" + encodeURIComponent(params.id))
       .then(function (res) {
         return res.json();
@@ -26,9 +20,9 @@ export default function PresentEstimatePage() {
         if (body.estimate) setEstimate(body.estimate);
         if (body.settings) setSettings(body.settings);
       });
-  }, [fixture, params.id]);
+  }, [params.id]);
 
-  if (!estimate) return <p className="p-6 text-m-text-muted">Loading estimate…</p>;
+  if (!estimate || !settings) return <p className="p-6 text-m-text-muted">Loading estimate…</p>;
 
   return (
     <PresentView

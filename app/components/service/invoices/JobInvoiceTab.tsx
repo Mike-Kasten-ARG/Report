@@ -4,26 +4,22 @@ import { useCallback, useEffect, useState } from "react";
 import PickOneTenantNotice from "../../PickOneTenantNotice";
 import { formatMoney, type EstimateDetailDto, type InvoiceDetailDto } from "../../../lib/service/dView";
 import { isPickOneTenantError } from "../../../lib/tenantScopeConstants";
-import { fixtureEstimate, fixtureInvoice } from "../../../lib/service/_d_fixtures";
 import InvoiceDoc from "./InvoiceDoc";
 import RecordPayment from "./RecordPayment";
 
 export default function JobInvoiceTab({
   jobId,
   onChanged,
-  fixture,
 }: {
   jobId: string;
   onChanged?: () => void;
-  fixture?: boolean;
 }) {
-  const [invoice, setInvoice] = useState<InvoiceDetailDto | null>(fixture ? fixtureInvoice(true) : null);
-  const [sold, setSold] = useState<EstimateDetailDto | null>(fixture ? fixtureEstimate("sold") : null);
+  const [invoice, setInvoice] = useState<InvoiceDetailDto | null>(null);
+  const [sold, setSold] = useState<EstimateDetailDto | null>(null);
   const [pickOne, setPickOne] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async function () {
-    if (fixture) return;
     const invRes = await fetch("/api/service/invoices?jobId=" + encodeURIComponent(jobId));
     const invBody = await invRes.json().catch(function () {
       return {};
@@ -55,7 +51,7 @@ export default function JobInvoiceTab({
       const packed = await detail.json();
       setSold(packed.estimate || null);
     }
-  }, [fixture, jobId]);
+  }, [jobId]);
 
   useEffect(function () {
     load();

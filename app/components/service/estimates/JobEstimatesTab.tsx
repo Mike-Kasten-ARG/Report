@@ -2,39 +2,48 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PickOneTenantNotice from "../../PickOneTenantNotice";
+import { DEFAULT_PRICING_SETTINGS } from "../../../lib/service/pricing";
 import {
   type CompanySettings,
   type EstimateDetailDto,
   type PricingCatalog,
 } from "../../../lib/service/dView";
 import { isPickOneTenantError } from "../../../lib/tenantScopeConstants";
-import { fixtureEstimate, FIXTURE_CATALOG, FIXTURE_SETTINGS } from "../../../lib/service/_d_fixtures";
 import EstimateEditor from "./EstimateEditor";
 import PricebookAddModal from "./PricebookAddModal";
+
+const EMPTY_CATALOG: PricingCatalog = { parts: {}, services: {}, models: {}, bom: {} };
+const EMPTY_SETTINGS: CompanySettings = {
+  ...DEFAULT_PRICING_SETTINGS,
+  companyName: "",
+  companyPhone: null,
+  companyEmail: null,
+  companyAddress: null,
+  logoUrl: null,
+  estimateTerms: null,
+  invoiceTerms: null,
+  timezone: "America/New_York",
+  apr: DEFAULT_PRICING_SETTINGS.financeApr || 0.0999,
+  termMonths: DEFAULT_PRICING_SETTINGS.financeTermMonths || 60,
+};
 
 export default function JobEstimatesTab({
   jobId,
   estimateId,
   onChanged,
-  fixture,
 }: {
   jobId: string;
   estimateId?: string;
   onChanged?: () => void;
-  fixture?: boolean;
 }) {
-  const [estimate, setEstimate] = useState<EstimateDetailDto | null>(fixture ? fixtureEstimate("presented") : null);
-  const [catalog, setCatalog] = useState<PricingCatalog>(FIXTURE_CATALOG);
-  const [settings, setSettings] = useState<CompanySettings>(FIXTURE_SETTINGS);
+  const [estimate, setEstimate] = useState<EstimateDetailDto | null>(null);
+  const [catalog, setCatalog] = useState<PricingCatalog>(EMPTY_CATALOG);
+  const [settings, setSettings] = useState<CompanySettings>(EMPTY_SETTINGS);
   const [pickOne, setPickOne] = useState(false);
   const [error, setError] = useState("");
   const [picker, setPicker] = useState(false);
 
   const load = useCallback(async function () {
-    if (fixture) {
-      setEstimate(fixtureEstimate("presented"));
-      return;
-    }
     const res = await fetch("/api/service/estimates?jobId=" + encodeURIComponent(jobId));
     const body = await res.json().catch(function () {
       return {};
@@ -58,7 +67,7 @@ export default function JobEstimatesTab({
     if (packed.estimate) setEstimate(packed.estimate);
     if (packed.catalog) setCatalog(packed.catalog);
     if (packed.settings) setSettings(packed.settings);
-  }, [estimateId, fixture, jobId]);
+  }, [estimateId, jobId]);
 
   useEffect(function () {
     load();

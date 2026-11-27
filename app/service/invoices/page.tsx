@@ -1,26 +1,18 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import PickOneTenantNotice from "../../components/PickOneTenantNotice";
 import { InvoiceStatusChip } from "../../components/service/chips";
 import ServiceDChrome from "../../components/service/ServiceDChrome";
 import { serviceInvoiceHref } from "../../lib/service/routes";
 import { formatMoney, type InvoiceListRow } from "../../lib/service/dView";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
-import { fixtureInvoiceList } from "../../lib/service/_d_fixtures";
 
-function InvoicesPageInner() {
+export default function InvoicesPage() {
   const [rows, setRows] = useState<InvoiceListRow[]>([]);
   const [pickOne, setPickOne] = useState(false);
-  const search = useSearchParams();
-  const fixture = search.get("fixture") === "1";
 
   useEffect(function () {
-    if (fixture) {
-      setRows(fixtureInvoiceList());
-      return;
-    }
     fetch("/api/service/invoices")
       .then(function (res) {
         return res.json().then(function (body) {
@@ -37,7 +29,7 @@ function InvoicesPageInner() {
       .catch(function () {
         setRows([]);
       });
-  }, [fixture]);
+  }, []);
 
   if (pickOne) {
     return (
@@ -84,13 +76,5 @@ function InvoicesPageInner() {
         </table>
       </div>
     </ServiceDChrome>
-  );
-}
-
-export default function InvoicesPage() {
-  return (
-    <Suspense fallback={<p className="p-6 text-m-text-muted">Loading invoices…</p>}>
-      <InvoicesPageInner />
-    </Suspense>
   );
 }

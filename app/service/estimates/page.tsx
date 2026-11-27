@@ -1,25 +1,17 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import PickOneTenantNotice from "../../components/PickOneTenantNotice";
 import { EstimateStatusChip } from "../../components/service/chips";
 import ServiceDChrome from "../../components/service/ServiceDChrome";
 import { formatMoney, type EstimateListRow } from "../../lib/service/dView";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
-import { fixtureEstimateList } from "../../lib/service/_d_fixtures";
 
-function EstimatesPageInner() {
+export default function EstimatesPage() {
   const [rows, setRows] = useState<EstimateListRow[]>([]);
   const [pickOne, setPickOne] = useState(false);
-  const search = useSearchParams();
-  const fixture = search.get("fixture") === "1";
 
   useEffect(function () {
-    if (fixture) {
-      setRows(fixtureEstimateList());
-      return;
-    }
     fetch("/api/service/estimates")
       .then(function (res) {
         return res.json().then(function (body) {
@@ -36,7 +28,7 @@ function EstimatesPageInner() {
       .catch(function () {
         setRows([]);
       });
-  }, [fixture]);
+  }, []);
 
   if (pickOne) {
     return (
@@ -98,13 +90,5 @@ function EstimatesPageInner() {
         </table>
       </div>
     </ServiceDChrome>
-  );
-}
-
-export default function EstimatesPage() {
-  return (
-    <Suspense fallback={<p className="p-6 text-m-text-muted">Loading estimates…</p>}>
-      <EstimatesPageInner />
-    </Suspense>
   );
 }
