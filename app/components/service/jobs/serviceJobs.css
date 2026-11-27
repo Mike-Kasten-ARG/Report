@@ -126,7 +126,7 @@ html[data-theme="light"] {
 
 .svc-offhours-cue {
   position: absolute;
-  top: 6px;
+  top: 44px;
   z-index: 4;
   min-height: 32px;
   min-width: 32px;
@@ -144,7 +144,7 @@ html[data-theme="light"] {
 }
 
 .svc-offhours-cue-before {
-  left: 8px;
+  left: 198px;
 }
 
 .svc-offhours-cue-after {
@@ -152,7 +152,7 @@ html[data-theme="light"] {
 }
 
 .svc-offhours-cue:focus-visible {
-  outline: 2px solid var(--m-accent-hex, #0b57d0);
+  outline: 2px solid var(--m-text-hex, #102033);
   outline-offset: 2px;
 }
 

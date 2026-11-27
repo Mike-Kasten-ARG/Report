@@ -352,6 +352,8 @@ export type BoardGridRange = {
 };
 
 export type BoardLayoutJob = {
+  id?: string;
+  technicianId?: string | null;
   scheduledStart?: string | Date | null;
   durationHours: number;
   startHour?: number;
@@ -480,6 +482,39 @@ export function initialScrollLeft(gridStart: number, dayStartHour: number, pxPer
   return (dayStartHour - gridStart) * pxPerHour;
 }
 
+/** View key for applying the opening scroll; same-day refetches keep the same key. */
+export function boardScrollViewKey(date: string, gridStart: number, pxPerHour: number): string {
+  return date + "|" + String(gridStart) + "|" + String(pxPerHour);
+}
+
+export function shouldApplyInitialScroll(prevKey: string | null, nextKey: string): boolean {
+  return prevKey !== nextKey;
+}
+
+/** Opening scroll. Early-only days (no slice inside the working band) stay at 0. */
+export function boardInitialScrollLeft(
+  jobs: BoardLayoutJob[],
+  dateYmd: string,
+  tz: string,
+  gridStart: number,
+  dayStartHour: number,
+  dayEndHour: number,
+  pxPerHour: number
+): number {
+  let inBand = false;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+    if (!slice) continue;
+    if (slice.startHour < dayEndHour && slice.endHour > dayStartHour) {
+      inBand = true;
+      break;
+    }
+  }
+  if (!inBand) return 0;
+  return initialScrollLeft(gridStart, dayStartHour, pxPerHour);
+}
+
 export function scrollLeftToHour(hour: number, gridStart: number, pxPerHour: number): number {
   const x = (hour - gridStart) * pxPerHour;
   return x < 0 ? 0 : x;
@@ -497,6 +532,44 @@ export function scrollLeftToShowEnd(
   return next < 0 ? 0 : next;
 }
 
+export function jobsOnDrawnTechs<T extends { technicianId?: string | null }>(
+  jobs: T[],
+  technicians: Array<{ id: string }>
+): T[] {
+  const drawn: Record<string, true> = Object.create(null);
+  for (let i = 0; i < technicians.length; i++) drawn[technicians[i].id] = true;
+  const out: T[] = [];
+  for (let i = 0; i < jobs.length; i++) {
+    const id = jobs[i].technicianId;
+    if (id && drawn[id]) out.push(jobs[i]);
+  }
+  return out;
+}
+
+export function cueScrollBehavior(prefersReducedMotion: boolean): ScrollBehavior {
+  return prefersReducedMotion ? "auto" : "smooth";
+}
+
+export type CueFocusNode = {
+  focus: (options?: { preventScroll?: boolean }) => void;
+};
+
+export type CueFocusRoot = CueFocusNode & {
+  querySelector: (selector: string) => CueFocusNode | null;
+};
+
+export function cueJobSelector(jobId: string): string {
+  return '[data-job-id="' + jobId + '"]';
+}
+
+export function resolveCueFocusTarget(root: CueFocusRoot, jobId: string | undefined | null): CueFocusNode {
+  if (jobId) {
+    const node = root.querySelector(cueJobSelector(jobId));
+    if (node) return node;
+  }
+  return root;
+}
+
 /** Hide the cue once the scroller has reached the click target (job edge in view). */
 export function offHoursCueRevealed(side: "before" | "after", scrollLeft: number, targetScrollLeft: number): boolean {
   if (side === "before") return scrollLeft > targetScrollLeft + 1;
@@ -508,6 +581,7 @@ export type OffHoursCueInfo = {
   bandHour: number;
   targetStartHour: number;
   targetEndHour: number;
+  targetJobId?: string;
 };
 
 export function beforeHoursCue(
@@ -519,6 +593,7 @@ export function beforeHoursCue(
   let count = 0;
   let earliest = Infinity;
   let earliestEnd = Infinity;
+  let targetJobId: string | undefined;
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i];
     const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
@@ -528,11 +603,18 @@ export function beforeHoursCue(
       if (slice.startHour < earliest) {
         earliest = slice.startHour;
         earliestEnd = slice.endHour;
+        targetJobId = job.id;
       }
     }
   }
   if (count === 0) return null;
-  return { count: count, bandHour: dayStartHour, targetStartHour: earliest, targetEndHour: earliestEnd };
+  return {
+    count: count,
+    bandHour: dayStartHour,
+    targetStartHour: earliest,
+    targetEndHour: earliestEnd,
+    targetJobId: targetJobId,
+  };
 }
 
 export function afterHoursCue(
@@ -544,6 +626,7 @@ export function afterHoursCue(
   let count = 0;
   let latestStart = -Infinity;
   let latestEnd = -Infinity;
+  let targetJobId: string | undefined;
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i];
     const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
@@ -553,11 +636,33 @@ export function afterHoursCue(
       if (slice.endHour > latestEnd) {
         latestStart = slice.startHour;
         latestEnd = slice.endHour;
+        targetJobId = job.id;
       }
     }
   }
   if (count === 0) return null;
-  return { count: count, bandHour: dayEndHour, targetStartHour: latestStart, targetEndHour: latestEnd };
+  return {
+    count: count,
+    bandHour: dayEndHour,
+    targetStartHour: latestStart,
+    targetEndHour: latestEnd,
+    targetJobId: targetJobId,
+  };
+}
+
+export function offHoursCuePlainText(
+  side: "before" | "after",
+  count: number,
+  bandHour: number,
+  compact?: boolean
+): string {
+  if (compact) {
+    return count + (side === "before" ? " earlier" : " later");
+  }
+  const jobs = count === 1 ? "1 job" : count + " jobs";
+  const hour = formatHourHeader(bandHour);
+  if (side === "before") return jobs + " before " + hour;
+  return jobs + " after " + hour;
 }
 
 export function offHoursCueLabel(
@@ -566,11 +671,12 @@ export function offHoursCueLabel(
   bandHour: number,
   compact?: boolean
 ): string {
-  if (compact) {
-    return side === "before" ? "← " + count + " earlier" : count + " later →";
-  }
-  const jobs = count === 1 ? "1 job" : count + " jobs";
-  const hour = formatHourHeader(bandHour);
-  if (side === "before") return "← " + jobs + " before " + hour;
-  return jobs + " after " + hour + " →";
+  const text = offHoursCuePlainText(side, count, bandHour, compact);
+  if (side === "before") return "← " + text;
+  return text + " →";
+}
+
+/** Accessible name: starts with the visible compact words and contains the full sentence. */
+export function offHoursCueAriaLabel(side: "before" | "after", count: number, bandHour: number): string {
+  return offHoursCuePlainText(side, count, bandHour, true) + ", " + offHoursCuePlainText(side, count, bandHour);
 }

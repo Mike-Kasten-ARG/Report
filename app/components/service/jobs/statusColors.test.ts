@@ -99,6 +99,12 @@ test("hours-band and off-hours tints keep muted and body text at ≥4.5 for 11 s
   const cueBlock = block(css, ".svc-offhours-cue {", ".svc-offhours-cue-before");
   assert.match(cueBlock, /background:\s*var\(--m-card-hex, #121a28\)/);
   assert.match(cueBlock, /color:\s*var\(--m-text-hex, #ffffff\)/);
+  const ringBlock = block(css, ".svc-offhours-cue:focus-visible {", ".svc-offhours-cue-narrow");
+  assert.match(ringBlock, /outline:\s*2px solid var\(--m-text-hex, #102033\)/);
+  assert.doesNotMatch(ringBlock, /--m-accent-hex/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  const narrowRule = block(css, "@media (max-width: 640px) {", ".svc-hours-band");
+  assert.match(narrowRule, /\.svc-offhours-cue-narrow \{\s*display:\s*inline;/);
   for (let i = 0; i < COLOR_SCHEMES.length; i++) {
     const scheme = COLOR_SCHEMES[i];
     const modes: Array<"light" | "dark"> = ["light", "dark"];
@@ -106,6 +112,11 @@ test("hours-band and off-hours tints keep muted and body text at ≥4.5 for 11 s
       const tokens = appearanceTokens(modes[m], scheme.tokens);
       const ratio = contrastRatio(tokens.text, tokens.card);
       assert.ok(ratio >= 4.5, scheme.id + " " + modes[m] + " cue text on solid card " + ratio.toFixed(2));
+      const hoursBand = mixHex(tokens.accent, tokens.card, 0.08);
+      const ringOnCard = contrastRatio(tokens.text, tokens.card);
+      const ringOnBand = contrastRatio(tokens.text, hoursBand);
+      assert.ok(ringOnCard >= 3, scheme.id + " " + modes[m] + " cue ring on card " + ringOnCard.toFixed(2));
+      assert.ok(ringOnBand >= 3, scheme.id + " " + modes[m] + " cue ring on band " + ringOnBand.toFixed(2));
     }
   }
 });

@@ -4,17 +4,29 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
-  boardGridRange,
-  COMPACT_PX_PER_HOUR,
-  formatHour,
-  hourColumnIndex,
-  jobBlockLayout,
   afterHoursCue,
   beforeHoursCue,
+  boardGridRange,
+  boardInitialScrollLeft,
+  boardScrollViewKey,
+  COMPACT_PX_PER_HOUR,
+  cueJobSelector,
+  cueScrollBehavior,
+  formatHour,
+  hourColumnIndex,
   initialScrollLeft,
+  jobBlockLayout,
+  jobsOnDrawnTechs,
   layoutJobOnBoard,
+  offHoursCueAriaLabel,
   offHoursCueLabel,
+  offHoursCuePlainText,
   offHoursCueRevealed,
+  resolveCueFocusTarget,
+  scrollLeftToHour,
+  scrollLeftToShowEnd,
+  shouldApplyInitialScroll,
+  TECH_COL_PX,
   visibleJobSlice,
   withDayDefaults,
   workingHoursBand,
@@ -267,6 +279,29 @@ test("initialScrollLeft puts the working band at the timeline left", function ()
   assert.equal(initialScrollLeft(grid.gridStart, settings.dayStartHour, PX), 0);
 });
 
+test("boardInitialScrollLeft opens early-only days at 0 and mixed days at the band", function () {
+  const onlyEarly = jobAt(DAY, 5, 1);
+  const earlyGrid = boardGridRange([onlyEarly], DAY, TZ, 7, 19);
+  assert.equal(earlyGrid.gridStart, 5);
+  assert.equal(boardInitialScrollLeft([onlyEarly], DAY, TZ, earlyGrid.gridStart, 7, 19, PX), 0);
+  assert.notEqual(initialScrollLeft(earlyGrid.gridStart, 7, PX), 0);
+
+  const mixed = [jobAt(DAY, 1, 2), jobAt(DAY, 8, 2)];
+  const mixedGrid = boardGridRange(mixed, DAY, TZ, 7, 19);
+  assert.equal(mixedGrid.gridStart, 1);
+  assert.equal(boardInitialScrollLeft(mixed, DAY, TZ, mixedGrid.gridStart, 7, 19, PX), 6 * PX);
+});
+
+test("shouldApplyInitialScroll keeps same-day refetch and resets on date change", function () {
+  const day27 = boardScrollViewKey(DAY, 1, PX);
+  const refetch = boardScrollViewKey(DAY, 1, PX);
+  const day28 = boardScrollViewKey("2026-11-28", 7, PX);
+  assert.equal(shouldApplyInitialScroll(null, day27), true);
+  assert.equal(shouldApplyInitialScroll(day27, refetch), false);
+  assert.equal(shouldApplyInitialScroll(day27, day28), true);
+  assert.equal(day27, DAY + "|1|" + PX);
+});
+
 test("before/after hour cues count assigned jobs and format header hours", function () {
   const early = jobAt(DAY, 1, 2);
   const one = beforeHoursCue([early], DAY, TZ, 7);
@@ -274,17 +309,33 @@ test("before/after hour cues count assigned jobs and format header hours", funct
   assert.equal(one.count, 1);
   assert.equal(offHoursCueLabel("before", one.count, 7), "← 1 job before 7 AM");
   assert.equal(offHoursCueLabel("before", one.count, 7, true), "← 1 earlier");
+  assert.equal(offHoursCuePlainText("before", one.count, 7, true), "1 earlier");
+  assert.equal(offHoursCueAriaLabel("before", one.count, 7), "1 earlier, 1 job before 7 AM");
+  assert.ok(offHoursCueAriaLabel("before", one.count, 7).indexOf("1 earlier") === 0);
+  assert.ok(offHoursCueAriaLabel("before", one.count, 7).indexOf("1 job before 7 AM") >= 0);
 
-  const twoEarly = beforeHoursCue([jobAt(DAY, 1, 1), jobAt(DAY, 5, 1)], DAY, TZ, 7);
+  const twoEarly = beforeHoursCue(
+    [
+      { ...jobAt(DAY, 5, 1), id: "late-early" },
+      { ...jobAt(DAY, 1, 1), id: "earliest" },
+    ],
+    DAY,
+    TZ,
+    7
+  );
   assert.ok(twoEarly);
   assert.equal(twoEarly.count, 2);
+  assert.equal(twoEarly.targetStartHour, 1);
+  assert.equal(twoEarly.targetJobId, "earliest");
   assert.equal(offHoursCueLabel("before", twoEarly.count, 7), "← 2 jobs before 7 AM");
 
-  const late = afterHoursCue([jobAt(DAY, 21, 2)], DAY, TZ, 19);
+  const late = afterHoursCue([{ ...jobAt(DAY, 21, 2), id: "nine-pm" }], DAY, TZ, 19);
   assert.ok(late);
   assert.equal(late.count, 1);
+  assert.equal(late.targetJobId, "nine-pm");
   assert.equal(offHoursCueLabel("after", late.count, 19), "1 job after 7 PM →");
   assert.equal(offHoursCueLabel("after", late.count, 19, true), "1 later →");
+  assert.equal(offHoursCueAriaLabel("after", late.count, 19), "1 later, 1 job after 7 PM");
 
   const midnight = zonedHourToInstant(DAY, 22, TZ);
   const day1 = afterHoursCue(
@@ -302,23 +353,93 @@ test("before/after hour cues count assigned jobs and format header hours", funct
   assert.equal(inside, null);
   assert.equal(insideAfter, null);
 
+  assert.equal(beforeHoursCue([jobAt(DAY, 7, 2)], DAY, TZ, 7), null);
+  assert.equal(afterHoursCue([jobAt(DAY, 17, 2)], DAY, TZ, 19), null);
+
   assert.equal(offHoursCueRevealed("before", 6 * PX, 0), true);
   assert.equal(offHoursCueRevealed("before", 0, 0), false);
   assert.equal(offHoursCueRevealed("after", 0, 10 * PX), true);
   assert.equal(offHoursCueRevealed("after", 10 * PX, 10 * PX), false);
 });
 
-test("BoardGrid sets scrollLeft from initialScrollLeft in an effect keyed on date", function () {
+test("scrollLeftToHour clamps below the grid and scrollLeftToShowEnd includes the tech column", function () {
+  assert.equal(scrollLeftToHour(7, 1, PX), 6 * PX);
+  assert.equal(scrollLeftToHour(0, 5, PX), 0);
+  assert.equal(scrollLeftToHour(4, 5, PX), 0);
+  const withTech = scrollLeftToShowEnd(23, 7, PX, 400, TECH_COL_PX);
+  const missingTech = scrollLeftToShowEnd(23, 7, PX, 400, 0);
+  assert.equal(withTech, TECH_COL_PX + (23 - 7) * PX - 400);
+  assert.equal(TECH_COL_PX, 190);
+  assert.equal(withTech - missingTech, TECH_COL_PX);
+  assert.notEqual(withTech, missingTech);
+});
+
+test("jobsOnDrawnTechs drops jobs whose tech is not on the board", function () {
+  const jobs = [
+    { ...jobAt(DAY, 1, 1), id: "drawn", technicianId: "tech-a" },
+    { ...jobAt(DAY, 5, 1), id: "inactive", technicianId: "tech-gone" },
+  ];
+  const drawn = jobsOnDrawnTechs(jobs, [{ id: "tech-a" }]);
+  assert.equal(drawn.length, 1);
+  assert.equal(drawn[0].id, "drawn");
+  const cue = beforeHoursCue(drawn, DAY, TZ, 7);
+  assert.ok(cue);
+  assert.equal(cue.count, 1);
+});
+
+test("cue click focuses the target job block, not body", function () {
+  const focused: Array<{ who: string; opts: { preventScroll?: boolean } | undefined }> = [];
+  const job = {
+    focus: function (opts?: { preventScroll?: boolean }) {
+      focused.push({ who: "job", opts: opts });
+    },
+  };
+  const scroller = {
+    querySelector: function (sel: string) {
+      return sel === cueJobSelector("j-early") ? job : null;
+    },
+    focus: function (opts?: { preventScroll?: boolean }) {
+      focused.push({ who: "scroller", opts: opts });
+    },
+  };
+  resolveCueFocusTarget(scroller, "j-early").focus({ preventScroll: true });
+  assert.equal(focused.length, 1);
+  assert.equal(focused[0].who, "job");
+  assert.equal(focused[0].opts && focused[0].opts.preventScroll, true);
+  focused.length = 0;
+  resolveCueFocusTarget(scroller, "missing").focus({ preventScroll: true });
+  assert.equal(focused[0].who, "scroller");
+  assert.equal(cueScrollBehavior(true), "auto");
+  assert.equal(cueScrollBehavior(false), "smooth");
+});
+
+test("BoardGrid applies opening scroll via shouldApplyInitialScroll and a view-key ref", function () {
   const src = readFileSync(join(repoRoot, "app/components/service/dispatch/BoardGrid.tsx"), "utf8");
-  assert.match(src, /el\.scrollLeft\s*=\s*initialScrollLeft\(grid\.gridStart,\s*board\.dayStartHour,\s*pxPerHour\);/);
-  assert.match(src, /useEffect/);
-  assert.match(src, /\[\s*board\.date,/);
-  assert.match(src, /grid\.gridStart/);
+  const blockSrc = readFileSync(join(repoRoot, "app/components/service/dispatch/JobBlock.tsx"), "utf8");
+  const css = readFileSync(join(repoRoot, "app/components/service/jobs/serviceJobs.css"), "utf8");
+  assert.match(src, /shouldApplyInitialScroll\(appliedViewKeyRef\.current,\s*viewKey\)/);
+  assert.match(src, /el\.scrollLeft\s*=\s*boardInitialScrollLeft\(/);
+  assert.match(src, /boardScrollViewKey\(/);
+  assert.match(src, /appliedViewKeyRef/);
+  assert.doesNotMatch(src, /el\.scrollLeft\s*=\s*initialScrollLeft\(/);
+  assert.match(src, /jobsOnDrawnTechs/);
   assert.match(src, /data-svc-board-scroll/);
   assert.match(src, /data-svc-offhours-cue="before"/);
   assert.match(src, /data-svc-offhours-cue="after"/);
-  assert.match(src, /behavior:\s*"smooth"/);
-  assert.doesNotMatch(src, /el\.scrollLeft\s*=\s*initialScrollLeft\([^;]*smooth/);
+  assert.match(src, /tabIndex=\{-1\}/);
+  assert.match(src, /resolveCueFocusTarget\(el,\s*before\.targetJobId\)\.focus\(\{\s*preventScroll:\s*true\s*\}\)/);
+  assert.match(src, /resolveCueFocusTarget\(el,\s*after\.targetJobId\)\.focus\(\{\s*preventScroll:\s*true\s*\}\)/);
+  assert.match(src, /ResizeObserver/);
+  assert.match(src, /requestAnimationFrame/);
+  assert.match(src, /prefers-reduced-motion: reduce/);
+  assert.match(src, /aria-hidden="true"/);
+  assert.match(src, /left:\s*TECH_COL_PX\s*\+\s*8/);
+  assert.match(blockSrc, /data-job-id=\{job\.id\}/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /\.svc-offhours-cue:focus-visible/);
+  assert.match(css, /outline:\s*2px solid var\(--m-text-hex, #102033\)/);
+  assert.match(css, /\.svc-offhours-cue-before \{\s*left:\s*198px;/);
+  assert.match(css, /\.svc-offhours-cue \{\s*[^}]*top:\s*44px;/);
 });
 
 test("TechRow and BoardGrid pass gridStart into layoutJobOnBoard and workingHoursBand", function () {

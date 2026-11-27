@@ -46,6 +46,7 @@ export default function JobBlock({
   return (
     <button
       type="button"
+      data-job-id={job.id}
       draggable={!!draggable}
       onDragStart={function (event) {
         if (!draggable) return;
