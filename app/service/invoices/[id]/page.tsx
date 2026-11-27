@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import EmailInvoice from "../../../components/service/invoices/EmailInvoice";
 import InvoiceDoc from "../../../components/service/invoices/InvoiceDoc";
 import RecordPayment from "../../../components/service/invoices/RecordPayment";
 import ServiceDChrome from "../../../components/service/ServiceDChrome";
@@ -11,6 +12,7 @@ import type { InvoiceDetailDto } from "../../../lib/service/dView";
 export default function InvoiceDetailPage() {
   const params = useParams<{ id: string }>();
   const [invoice, setInvoice] = useState<InvoiceDetailDto | null>(null);
+  const [emailConfigured, setEmailConfigured] = useState(false);
 
   useEffect(function () {
     fetch("/api/service/invoices/" + encodeURIComponent(params.id))
@@ -19,6 +21,7 @@ export default function InvoiceDetailPage() {
       })
       .then(function (body) {
         if (body.invoice) setInvoice(body.invoice);
+        setEmailConfigured(!!body.emailConfigured);
       });
   }, [params.id]);
 
@@ -33,10 +36,11 @@ export default function InvoiceDetailPage() {
   return (
     <ServiceDChrome active="invoices" title={"INV-" + invoice.number}>
       <p className="mb-3 text-sm text-m-text-muted">{invoice.customerName}</p>
-      <div className="mb-3">
+      <div className="mb-3 flex flex-wrap items-center gap-4">
         <a href={serviceInvoicePrintHref(invoice.id)} className="text-sm text-m-text underline">
           Print
         </a>
+        <EmailInvoice invoice={invoice} emailConfigured={emailConfigured} />
       </div>
       <InvoiceDoc invoice={invoice} jobHref={invoice.jobId ? serviceJobHref(invoice.jobId) : undefined} />
       <RecordPayment
