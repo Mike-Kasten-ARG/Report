@@ -117,7 +117,7 @@ export default function MyDayClient({ date, tech }: { date?: string; tech?: stri
       {unlinked && !picker ? (
         <p className="mt-6 text-sm text-m-text">
           Your login isn&apos;t linked to a technician yet. Ask your office to link you under{" "}
-          <a href={SERVICE_SETTINGS_HREF} className="text-m-accent underline">
+          <a href={SERVICE_SETTINGS_HREF} className="text-m-text underline">
             Settings → Technicians
           </a>
           .

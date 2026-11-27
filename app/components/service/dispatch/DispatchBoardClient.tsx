@@ -158,7 +158,7 @@ export default function DispatchBoardClient({ date }: { date?: string }) {
       <div>
         <h1 className="text-2xl font-bold text-m-text">Dispatch board</h1>
         <p className="mt-3 text-sm text-m-text">{TECH_FORBIDDEN.dispatch}</p>
-        <Link href={SERVICE_MY_DAY_HREF} className="mt-4 inline-flex min-h-11 items-center font-semibold text-m-accent">
+        <Link href={SERVICE_MY_DAY_HREF} className="mt-4 inline-flex min-h-11 items-center font-semibold text-m-text underline">
           Open My Day
         </Link>
       </div>

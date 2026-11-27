@@ -112,10 +112,10 @@ export default function JobsListClient({
       <NewJobModal
         open={modalOpen}
         onClose={closeModal}
-        onCreated={function (href, message) {
+        onCreated={function (href) {
           closeModal();
           const join = href.indexOf("?") >= 0 ? "&" : "?";
-          router.push(href + join + "created=" + encodeURIComponent(message));
+          router.push(href + join + "created=1");
         }}
       />
     </div>

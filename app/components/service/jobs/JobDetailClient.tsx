@@ -24,6 +24,7 @@ import {
   type JobDetailDto,
   type JobStatus,
 } from "../../../lib/service/jobsModel";
+import { createdToastText } from "./createdToast";
 import { SERVICE_JOBS_HREF, serviceJobHref, type ServiceJobTab } from "../../../lib/service/routes";
 import JobHeader from "./JobHeader";
 import JobOverviewTab from "./JobOverviewTab";
@@ -101,11 +102,20 @@ export default function JobDetailClient({
   useEffect(
     function () {
       if (!created || createdShown.current) return;
+      if (created !== "1") {
+        createdShown.current = true;
+        router.replace(serviceJobHref(jobId, active === "overview" ? undefined : active), { scroll: false });
+        return;
+      }
+      if (loading) return;
       createdShown.current = true;
-      setToast(created === "1" ? "Job created." : created);
+      if (!notFound && detail) {
+        const text = createdToastText(created, detail.job);
+        if (text) setToast(text);
+      }
       router.replace(serviceJobHref(jobId, active === "overview" ? undefined : active), { scroll: false });
     },
-    [created, jobId, router, active]
+    [created, loading, notFound, detail, jobId, router, active]
   );
 
   function setTab(next: ServiceJobTab) {
@@ -166,7 +176,7 @@ export default function JobDetailClient({
       <div>
         <h1 className="text-2xl font-bold text-m-text">Job not found</h1>
         <p className="mt-2 text-sm text-m-text-muted">This job isn’t in this company, or the link is wrong.</p>
-        <Link href={SERVICE_JOBS_HREF} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-m-accent">
+        <Link href={SERVICE_JOBS_HREF} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-m-text underline">
           Back to Jobs
         </Link>
       </div>
