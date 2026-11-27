@@ -14,15 +14,15 @@ html[data-theme="dark"] {
 }
 
 html[data-theme="light"] {
-  --svc-st-unassigned: #56625f;
-  --svc-st-scheduled: #2f66b0;
-  --svc-st-dispatched: #7353bd;
-  --svc-st-working: #8a5d05;
-  --svc-st-done: #1f6b46;
-  --svc-st-invoiced: #0d6b6b;
-  --svc-st-canceled: #b83227;
-  --svc-warn: #8a5a0c;
-  --svc-bad: #b83227;
+  --svc-st-unassigned: #515c59;
+  --svc-st-scheduled: #2b5a9c;
+  --svc-st-dispatched: #6449a3;
+  --svc-st-working: #7a5105;
+  --svc-st-done: #1d6542;
+  --svc-st-invoiced: #0d6262;
+  --svc-st-canceled: #a32e23;
+  --svc-warn: #7a5105;
+  --svc-bad: #a32e23;
 }
 
 .svc-chip {

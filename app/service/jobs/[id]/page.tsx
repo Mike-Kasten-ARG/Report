@@ -13,7 +13,7 @@ export default function ServiceJobDetailPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { tab?: string };
+  searchParams: { tab?: string; created?: string };
 }) {
-  return <JobDetailClient jobId={params.id} tab={searchParams.tab} />;
+  return <JobDetailClient jobId={params.id} tab={searchParams.tab} created={searchParams.created} />;
 }

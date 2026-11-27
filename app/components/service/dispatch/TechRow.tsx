@@ -3,6 +3,7 @@
 import type { DragEvent } from "react";
 import type { BoardJobDto, BoardTechnicianDto } from "../../../lib/service/jobsModel";
 import { TECH_COL_PX } from "../../../lib/service/dispatch";
+import { techAvatarStyle } from "../jobs/statusColors";
 import JobBlock from "./JobBlock";
 
 function initialsOf(tech: BoardTechnicianDto): string {
@@ -21,6 +22,8 @@ export default function TechRow({
   overlapIds,
   loadCap,
   canDrag,
+  rowHeight,
+  roomy,
   onOpen,
   onDragStart,
   onDrop,
@@ -34,16 +37,19 @@ export default function TechRow({
   overlapIds: Record<string, boolean>;
   loadCap: number;
   canDrag: boolean;
+  rowHeight: number;
+  roomy?: boolean;
   onOpen: (id: string) => void;
   onDragStart: (event: DragEvent<HTMLButtonElement>, job: BoardJobDto) => void;
   onDrop: (event: DragEvent<HTMLDivElement>, technicianId: string) => void;
 }) {
   const hue = tech.colorHue == null ? 200 : tech.colorHue;
+  const avatar = techAvatarStyle(hue);
   const loadPct = loadCap > 0 ? Math.min(100, (tech.bookedHours / loadCap) * 100) : 0;
   return (
     <div
       className="relative flex border-t border-m-border"
-      style={{ minHeight: 52 }}
+      style={{ minHeight: rowHeight }}
       onDragOver={function (event) {
         event.preventDefault();
       }}
@@ -54,7 +60,7 @@ export default function TechRow({
       <div className="svc-tech-sticky flex shrink-0 items-center gap-2 px-3 py-2" style={{ width: TECH_COL_PX }}>
         <span
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-          style={{ background: "hsl(" + hue + " 50% 28%)", color: "#ffffff" }}
+          style={{ background: avatar.background, color: avatar.color }}
         >
           {initialsOf(tech)}
         </span>
@@ -68,7 +74,7 @@ export default function TechRow({
           </div>
         </div>
       </div>
-      <div className="relative" style={{ width: dayHours * pxPerHour, minHeight: 52 }}>
+      <div className="relative" style={{ width: dayHours * pxPerHour, minHeight: rowHeight }}>
         {hours.map(function (h, i) {
           return (
             <div
@@ -90,6 +96,7 @@ export default function TechRow({
               width={width}
               overlapping={!!overlapIds[job.id]}
               draggable={canDrag}
+              roomy={roomy}
               onOpen={onOpen}
               onDragStart={onDragStart}
             />

@@ -6,6 +6,7 @@ import {
   canReassign,
   canTransition,
   defaultSummaryForType,
+  formatOverlapToast,
   illegalTransitionMessage,
   mapsUrl,
   nextStatus,
@@ -148,6 +149,18 @@ test("arrivalRange uses window minutes when set, otherwise duration", function (
   assert.ok(noWindow);
   assert.equal(noWindow && noWindow.end.getTime() - noWindow.start.getTime(), 2 * 60 * 60 * 1000);
   assert.equal(arrivalRange({ scheduledStart: null, durationHours: 2, arrivalWindowMinutes: null }), null);
+});
+
+test("formatOverlapToast lists every conflict", function () {
+  assert.equal(formatOverlapToast([{ number: 1047 }], "Marcus"), "Saved. Overlaps #1047 for Marcus.");
+  assert.equal(
+    formatOverlapToast([{ number: 1047 }, { number: 1054 }], "Marcus"),
+    "Saved. Overlaps #1047 and #1054 for Marcus."
+  );
+  assert.equal(
+    formatOverlapToast([{ number: 1 }, { number: 2 }, { number: 3 }], null),
+    "Saved. Overlaps #1, #2, and #3."
+  );
 });
 
 test("mapsUrl encodes address parts", function () {

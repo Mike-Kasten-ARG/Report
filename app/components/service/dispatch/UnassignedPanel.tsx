@@ -3,6 +3,7 @@
 import type { DragEvent } from "react";
 import { startTimeOptions } from "../../../lib/service/dispatch";
 import type { BoardDto, FormTechnicianDto } from "../../../lib/service/jobsModel";
+import { accentTintChipStyle } from "../jobs/statusColors";
 import UnassignedCard from "./UnassignedCard";
 
 export default function UnassignedPanel({
@@ -39,13 +40,7 @@ export default function UnassignedPanel({
     >
       <div className="flex items-center justify-between">
         <h2 className="text-[15px] font-semibold text-m-text">Unassigned</h2>
-        <span
-          className="svc-chip"
-          style={{
-            color: "var(--m-accent-hex, #1E90FF)",
-            background: "color-mix(in srgb, var(--m-accent-hex, #1E90FF) 12%, transparent)",
-          }}
-        >
+        <span className="svc-chip" style={accentTintChipStyle()}>
           {board.unassigned.length}
         </span>
       </div>

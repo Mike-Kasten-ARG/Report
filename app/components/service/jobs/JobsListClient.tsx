@@ -10,7 +10,6 @@ import { SERVICE_JOBS_HREF } from "../../../lib/service/routes";
 import NewJobModal from "../NewJobModal";
 import JobStatusPills from "./JobStatusPills";
 import JobsTable from "./JobsTable";
-import { Toast } from "./Toast";
 import "./serviceJobs.css";
 
 const EMPTY_COUNTS: JobCounts = {
@@ -40,7 +39,6 @@ export default function JobsListClient({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ message: string; status?: number } | null>(null);
   const [modalOpen, setModalOpen] = useState(!!openNew);
-  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(function () {
     setLoading(true);
@@ -115,19 +113,11 @@ export default function JobsListClient({
         open={modalOpen}
         onClose={closeModal}
         onCreated={function (href, message) {
-          setToast(message);
           closeModal();
-          router.push(href);
+          const join = href.indexOf("?") >= 0 ? "&" : "?";
+          router.push(href + join + "created=" + encodeURIComponent(message));
         }}
       />
-      {toast ? (
-        <Toast
-          message={toast}
-          onDone={function () {
-            setToast(null);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

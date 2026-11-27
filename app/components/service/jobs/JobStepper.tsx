@@ -6,7 +6,7 @@ export default function JobStepper({ status }: { status: JobStatus }) {
   const currentIndex = STEPPER_STATUSES.indexOf(status);
   if (status === "canceled") {
     return (
-      <div className="mt-4 rounded-xl border border-m-border bg-m-card px-4 py-3 text-sm" style={{ color: "var(--svc-st-canceled, #f06b5f)" }}>
+      <div className="mt-4 rounded-xl border border-m-border bg-m-card px-4 py-3 text-sm" style={{ color: "var(--svc-st-canceled, #a32e23)" }}>
         This job is canceled.
       </div>
     );
@@ -21,7 +21,8 @@ export default function JobStepper({ status }: { status: JobStatus }) {
           : past
             ? "color-mix(in srgb, var(--m-accent-hex, #1E90FF) 45%, transparent)"
             : "var(--m-border-hex, #1e3348)";
-        const labelColor = current ? "var(--m-accent-hex, #1E90FF)" : past ? "var(--m-text-hex, #ffffff)" : "var(--m-text-muted-hex, #8aa8c4)";
+        const labelColor =
+          current || past ? "var(--m-text-hex, #102033)" : "var(--m-text-muted-hex, #3a4f66)";
         return (
           <div key={step} className="min-w-0">
             <div className="h-[3px] w-full rounded-full" style={{ background: color }} />

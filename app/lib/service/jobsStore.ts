@@ -900,7 +900,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
         serviceTenantSql("l", "$1") +
         " AND l.deleted_at IS NULL WHERE " +
         serviceTenantSql("j", "$1") +
-        " AND j.deleted_at IS NULL AND j.technician_id IS NULL AND j.status = 'unassigned' ORDER BY j.number DESC",
+        " AND j.deleted_at IS NULL AND j.technician_id IS NULL AND j.status = 'unassigned' ORDER BY j.number ASC",
       [tenantId]
     ),
   ]);

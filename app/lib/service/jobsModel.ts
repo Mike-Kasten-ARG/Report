@@ -325,6 +325,21 @@ export function formatMoney(value: number | null | undefined): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
 }
 
+export function formatOverlapList(overlaps: { number: number }[]): string {
+  const nums: string[] = [];
+  for (let i = 0; i < overlaps.length; i++) nums.push("#" + overlaps[i].number);
+  if (!nums.length) return "";
+  if (nums.length === 1) return nums[0];
+  if (nums.length === 2) return nums[0] + " and " + nums[1];
+  return nums.slice(0, nums.length - 1).join(", ") + ", and " + nums[nums.length - 1];
+}
+
+export function formatOverlapToast(overlaps: { number: number }[], techFirst?: string | null): string {
+  const list = formatOverlapList(overlaps);
+  if (!list) return "Saved";
+  return "Saved. Overlaps " + list + (techFirst ? " for " + techFirst : "") + ".";
+}
+
 export type PatchJobInput = {
   summary?: unknown;
   priority?: unknown;

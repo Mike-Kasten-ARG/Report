@@ -10,6 +10,8 @@ export const DEFAULT_DAY_START_HOUR = 7;
 export const DEFAULT_DAY_END_HOUR = 19;
 export const COMPACT_PX_PER_HOUR = 64;
 export const COMFORTABLE_PX_PER_HOUR = 84;
+export const BOARD_ROW_COMPACT = 52;
+export const BOARD_ROW_COMFORTABLE = 76;
 export const TECH_COL_PX = 190;
 /** Look back this far when detecting overlaps that cross midnight. Matches max job duration. */
 export const OVERLAP_LOOKBACK_HOURS = 8;

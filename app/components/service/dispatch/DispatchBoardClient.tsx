@@ -14,7 +14,7 @@ import {
   TECH_COL_PX,
 } from "../../../lib/service/dispatch";
 import { fetchBoard, JobsRequestError, postJobAssign } from "../../../lib/service/jobsClient";
-import { formatJobNumber, TECH_FORBIDDEN, type BoardDto, type BoardJobDto } from "../../../lib/service/jobsModel";
+import { formatJobNumber, formatOverlapToast, TECH_FORBIDDEN, type BoardDto, type BoardJobDto } from "../../../lib/service/jobsModel";
 import { SERVICE_MY_DAY_HREF, serviceDispatchHref, serviceJobHref } from "../../../lib/service/routes";
 import DensityToggle from "./DensityToggle";
 import DispatchDateNav from "./DispatchDateNav";
@@ -112,22 +112,8 @@ export default function DispatchBoardClient({ date }: { date?: string }) {
         setToast("Job " + formatJobNumber(data.job.job.number) + " → " + first + ", " + formatHour(startHour || 13));
       }
       if (data.overlaps && data.overlaps.length) {
-        const other = data.overlaps[0];
-        const otherJob = board.jobs.filter(function (j) {
-          return j.id === other.jobId;
-        })[0];
-        const otherTech = otherJob
-          ? board.technicians.filter(function (t) {
-              return t.id === otherJob.technicianId;
-            })[0]
-          : tech;
-        const otherFirst = otherTech ? otherTech.name.split(" ")[0] : "";
-        setToast(
-          "Saved. Overlaps job #" +
-            other.number +
-            (otherFirst ? " for " + otherFirst : "") +
-            "."
-        );
+        const first = tech ? tech.name.split(" ")[0] : "";
+        setToast(formatOverlapToast(data.overlaps, first));
       }
       load(board.date);
     } catch (err: unknown) {

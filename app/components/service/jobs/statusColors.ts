@@ -18,16 +18,19 @@ export const SVC_DARK = {
 } as const;
 
 export const SVC_LIGHT = {
-  unassigned: "#56625f",
-  scheduled: "#2f66b0",
-  dispatched: "#7353bd",
-  working: "#8a5d05",
-  done: "#1f6b46",
-  invoiced: "#0d6b6b",
-  canceled: "#b83227",
-  warn: "#8a5a0c",
-  bad: "#b83227",
+  unassigned: "#515c59",
+  scheduled: "#2b5a9c",
+  dispatched: "#6449a3",
+  working: "#7a5105",
+  done: "#1d6542",
+  invoiced: "#0d6262",
+  canceled: "#a32e23",
+  warn: "#7a5105",
+  bad: "#a32e23",
 } as const;
+
+export const TECH_AVATAR_SATURATION = 50;
+export const TECH_AVATAR_LIGHTNESS = 28;
 
 export type SvcTone = keyof typeof SVC_DARK;
 
@@ -58,17 +61,71 @@ export function cssVarForTone(tone: SvcTone): string {
   return "--svc-st-" + tone;
 }
 
-export function colorWithFallback(tone: SvcTone, theme: "dark" | "light" = "dark"): string {
+export function colorWithFallback(tone: SvcTone, theme: "dark" | "light" = "light"): string {
   const hex = theme === "light" ? SVC_LIGHT[tone] : SVC_DARK[tone];
   return "var(" + cssVarForTone(tone) + ", " + hex + ")";
 }
 
 export function statusChipStyle(status: JobStatus): { color: string; background: string } {
-  const hex = SVC_DARK[SVC_STATUS_TONES[status]];
   const css = colorWithFallback(SVC_STATUS_TONES[status]);
   return {
     color: css,
     background: "color-mix(in srgb, " + css + " 10%, transparent)",
+  };
+}
+
+/** Accent-tinted chip: theme text on the 12% tint (not accent-on-tint). */
+export function accentTintChipStyle(): { color: string; background: string } {
+  return {
+    color: "var(--m-text-hex, #102033)",
+    background: "color-mix(in srgb, var(--m-accent-hex, #0b57d0) 12%, transparent)",
+  };
+}
+
+export function overlapChipStyle(): { color: string; background: string } {
+  return {
+    color: "var(--m-text-hex, #102033)",
+    background: "color-mix(in srgb, var(--svc-bad, #a32e23) 12%, transparent)",
+  };
+}
+
+export function hslToHex(h: number, s: number, l: number): string {
+  const sat = s / 100;
+  const light = l / 100;
+  const c = (1 - Math.abs(2 * light - 1)) * sat;
+  const hp = ((h % 360) + 360) % 360 / 60;
+  const x = c * (1 - Math.abs((hp % 2) - 1));
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (hp < 1) {
+    r = c;
+    g = x;
+  } else if (hp < 2) {
+    r = x;
+    g = c;
+  } else if (hp < 3) {
+    g = c;
+    b = x;
+  } else if (hp < 4) {
+    g = x;
+    b = c;
+  } else if (hp < 5) {
+    r = x;
+    b = c;
+  } else {
+    r = c;
+    b = x;
+  }
+  const m = light - c / 2;
+  return rgbToHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+
+export function techAvatarStyle(hue: number): { background: string; color: string } {
+  const h = ((Number(hue) % 360) + 360) % 360;
+  return {
+    background: "hsl(" + h + " " + TECH_AVATAR_SATURATION + "% " + TECH_AVATAR_LIGHTNESS + "%)",
+    color: "#ffffff",
   };
 }
 

@@ -23,7 +23,7 @@ export default function JobsTable({ jobs, timezone }: { jobs: JobListRow[]; time
         <tbody>
           {jobs.map(function (job) {
             return (
-              <tr key={job.id} className="border-b border-m-border last:border-0 hover:bg-m-dark/40">
+              <tr key={job.id} className="border-b border-m-border last:border-0 odd:bg-m-dark/40 hover:bg-m-dark/40">
                 <td className="px-4 py-2.5 font-semibold">
                   <Link href={serviceJobHref(job.id)} className="text-m-text hover:underline">
                     {formatJobNumber(job.number)}

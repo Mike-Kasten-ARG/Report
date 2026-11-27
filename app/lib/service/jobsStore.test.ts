@@ -609,3 +609,18 @@ test("PGlite N8: edit event records field names; reopen clears canceled_reason",
   assert.equal(reopened && reopened.job.canceledReason, null);
   await db.close();
 });
+
+test("PGlite: unassigned board list is lowest job number first", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  await createJob(T1, { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", summary: "Later" }, office, sql);
+  await createJob(T1, { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", summary: "Earlier" }, office, sql);
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.deepEqual(
+    board.unassigned.map(function (j) {
+      return j.number;
+    }),
+    [1001, 1002]
+  );
+  await db.close();
+});

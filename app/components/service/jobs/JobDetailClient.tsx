@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import JobEstimatesTab from "../estimates/JobEstimatesTab";
@@ -17,6 +17,7 @@ import {
   postQuickAdd,
 } from "../../../lib/service/jobsClient";
 import {
+  formatOverlapToast,
   isTechnicianActor,
   type FormSelfDto,
   type FormTechnicianDto,
@@ -36,7 +37,15 @@ function parseTab(value?: string | null): ServiceJobTab {
   return "overview";
 }
 
-export default function JobDetailClient({ jobId, tab }: { jobId: string; tab?: string }) {
+export default function JobDetailClient({
+  jobId,
+  tab,
+  created,
+}: {
+  jobId: string;
+  tab?: string;
+  created?: string;
+}) {
   const router = useRouter();
   const active = parseTab(tab);
   const [detail, setDetail] = useState<JobDetailDto | null>(null);
@@ -49,6 +58,7 @@ export default function JobDetailClient({ jobId, tab }: { jobId: string; tab?: s
   const [toast, setToast] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const createdShown = useRef(false);
 
   const load = useCallback(
     function () {
@@ -88,6 +98,16 @@ export default function JobDetailClient({ jobId, tab }: { jobId: string; tab?: s
     [load]
   );
 
+  useEffect(
+    function () {
+      if (!created || createdShown.current) return;
+      createdShown.current = true;
+      setToast(created === "1" ? "Job created." : created);
+      router.replace(serviceJobHref(jobId, active === "overview" ? undefined : active), { scroll: false });
+    },
+    [created, jobId, router, active]
+  );
+
   function setTab(next: ServiceJobTab) {
     router.replace(serviceJobHref(jobId, next), { scroll: false });
   }
@@ -107,9 +127,8 @@ export default function JobDetailClient({ jobId, tab }: { jobId: string; tab?: s
       const data = await postJobAssign(jobId, { technicianId: technicianId });
       setDetail(data.job);
       if (data.overlaps && data.overlaps.length) {
-        const other = data.overlaps[0];
         const techName = data.job.technician ? data.job.technician.name.split(" ")[0] : "";
-        setToast("Saved. Overlaps job #" + other.number + (techName ? " for " + techName : "") + ".");
+        setToast(formatOverlapToast(data.overlaps, techName));
       } else {
         setToast("Saved");
       }

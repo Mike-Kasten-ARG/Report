@@ -3,7 +3,7 @@
 import type { DragEvent } from "react";
 import { formatHour } from "../../../lib/service/dispatch";
 import { formatJobNumber, type BoardJobDto } from "../../../lib/service/jobsModel";
-import { jobBlockStyle } from "../jobs/statusColors";
+import { jobBlockStyle, overlapChipStyle } from "../jobs/statusColors";
 
 export default function JobBlock({
   job,
@@ -11,6 +11,7 @@ export default function JobBlock({
   width,
   overlapping,
   draggable,
+  roomy,
   onOpen,
   onDragStart,
 }: {
@@ -19,6 +20,7 @@ export default function JobBlock({
   width: number;
   overlapping?: boolean;
   draggable?: boolean;
+  roomy?: boolean;
   onOpen: (id: string) => void;
   onDragStart: (event: DragEvent<HTMLButtonElement>, job: BoardJobDto) => void;
 }) {
@@ -35,7 +37,7 @@ export default function JobBlock({
       onClick={function () {
         onOpen(job.id);
       }}
-      className={"absolute overflow-hidden rounded-md px-1.5 py-1 text-left " + (overlapping ? "svc-overlap" : "")}
+      className={"absolute flex flex-col overflow-hidden rounded-md px-1.5 py-1 text-left " + (overlapping ? "svc-overlap" : "")}
       style={{
         left: left,
         width: Math.max(width, 8),
@@ -48,21 +50,22 @@ export default function JobBlock({
       }}
       title={overlapping ? "Overlap" : job.summary}
     >
-      {overlapping ? (
-        <span
-          className="svc-chip absolute right-1 top-1"
-          style={{ color: "var(--svc-bad, #f06b5f)", background: "color-mix(in srgb, var(--svc-bad, #f06b5f) 12%, transparent)" }}
-        >
-          Overlap
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="min-w-0 flex-1 truncate text-xs font-bold leading-tight">
+          {formatJobNumber(job.number)} {job.customerLastName}
         </span>
-      ) : null}
-      <span className="block truncate text-xs font-bold">
-        {formatJobNumber(job.number)} {job.customerLastName}
+        {overlapping ? (
+          <span className="svc-chip shrink-0" style={overlapChipStyle()}>
+            Overlap
+          </span>
+        ) : null}
       </span>
-      <span className="block truncate text-[11px] opacity-80">
+      <span className="block min-w-0 truncate text-[11px] leading-tight opacity-80">
         {formatHour(job.startHour)} · {job.jobType}
       </span>
-      {wide ? <span className="mt-0.5 block truncate text-[11px] opacity-70">{job.summary}</span> : null}
+      {wide && roomy ? (
+        <span className="mt-0.5 block min-w-0 truncate text-[11px] leading-tight opacity-70">{job.summary}</span>
+      ) : null}
     </button>
   );
 }

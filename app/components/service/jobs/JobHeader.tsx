@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { formatJobNumber, markStatusLabel, nextStatus, type JobDetailDto, type JobStatus } from "../../../lib/service/jobsModel";
 import { SERVICE_JOBS_HREF, serviceCustomerHref } from "../../../lib/service/routes";
+import { accentTintChipStyle } from "./statusColors";
 import StatusChip from "./StatusChip";
 
 export default function JobHeader({
@@ -38,13 +39,7 @@ export default function JobHeader({
               {detail.customer.name}
             </Link>
             {detail.member ? (
-              <span
-                className="svc-chip ml-2"
-                style={{
-                  color: "var(--m-accent-hex, #1E90FF)",
-                  background: "color-mix(in srgb, var(--m-accent-hex, #1E90FF) 12%, transparent)",
-                }}
-              >
+              <span className="svc-chip ml-2" style={accentTintChipStyle()}>
                 Member
               </span>
             ) : null}

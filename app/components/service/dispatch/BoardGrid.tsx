@@ -1,7 +1,7 @@
 "use client";
 
 import type { DragEvent, Ref } from "react";
-import { formatHour, TECH_COL_PX } from "../../../lib/service/dispatch";
+import { BOARD_ROW_COMFORTABLE, BOARD_ROW_COMPACT, COMFORTABLE_PX_PER_HOUR, formatHour, TECH_COL_PX } from "../../../lib/service/dispatch";
 import type { BoardDto, BoardJobDto } from "../../../lib/service/jobsModel";
 import NowLine from "./NowLine";
 import TechRow from "./TechRow";
@@ -31,7 +31,8 @@ export default function BoardGrid({
   const loadCap = dayHours;
   const nowLeft =
     board.nowHour != null ? TECH_COL_PX + (board.nowHour - board.dayStartHour) * pxPerHour : null;
-  const rowH = 52;
+  const roomy = pxPerHour >= COMFORTABLE_PX_PER_HOUR;
+  const rowH = roomy ? BOARD_ROW_COMFORTABLE : BOARD_ROW_COMPACT;
   const bodyH = Math.max(board.technicians.length, 1) * rowH;
   return (
     <div className="svc-board-scroll rounded-xl border border-m-border bg-m-card">
@@ -67,6 +68,8 @@ export default function BoardGrid({
                 overlapIds={overlapIds}
                 loadCap={loadCap}
                 canDrag={canDrag}
+                rowHeight={rowH}
+                roomy={roomy}
                 onOpen={onOpen}
                 onDragStart={onDragStart}
                 onDrop={onDrop}
