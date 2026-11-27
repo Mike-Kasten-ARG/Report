@@ -34,5 +34,5 @@ export async function POST(request: Request) {
       externalRef: body.externalRef || body.external_ref,
     });
     return { customer: customer };
-  });
+  }, SERVICE_B_MANAGE);
 }

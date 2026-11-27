@@ -1,4 +1,4 @@
-import { withServiceRead, withServiceWrite, readJsonBody } from "../../../lib/service/b/api";
+import { withServiceRead, withServiceWrite, readJsonBody, SERVICE_B_MANAGE } from "../../../lib/service/b/api";
 import { createLocation, listLocations } from "../../../lib/service/customersStore";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const customerId = searchParams.get("customerId") || searchParams.get("customer") || "";
     const locations = await listLocations(auth.tenantId, customerId);
     return { locations: locations };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function POST(request: Request) {
@@ -28,5 +28,5 @@ export async function POST(request: Request) {
       externalRef: body.externalRef || body.external_ref,
     });
     return { location: location };
-  });
+  }, SERVICE_B_MANAGE);
 }

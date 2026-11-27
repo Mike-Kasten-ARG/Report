@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       externalRef: bodyField(body, "externalRef", "external_ref"),
     });
     return { equipment: equipment };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function DELETE(request: Request, context: { params: { id: string } }) {

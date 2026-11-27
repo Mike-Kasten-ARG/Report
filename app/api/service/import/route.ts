@@ -1,4 +1,4 @@
-import { withServiceRead } from "../../../lib/service/b/api";
+import { withServiceRead, SERVICE_B_MANAGE } from "../../../lib/service/b/api";
 import { IMPORT_ENTITIES, IMPORT_FIELDS, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, listImportBatches } from "../../../lib/service/importServiceTitan";
 
 export const dynamic = "force-dynamic";
@@ -13,5 +13,5 @@ export async function GET(request: Request) {
       fields: IMPORT_FIELDS,
       limits: { maxBytes: IMPORT_MAX_BYTES, maxRows: IMPORT_MAX_ROWS },
     };
-  });
+  }, SERVICE_B_MANAGE);
 }

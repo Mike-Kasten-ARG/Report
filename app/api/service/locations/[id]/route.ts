@@ -9,7 +9,7 @@ export async function GET(request: Request, context: { params: { id: string } })
   return withServiceRead(request, "service/locations/id", async function (auth) {
     const location = await getLocation(auth.tenantId, context.params.id);
     return { location: location };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       externalRef: bodyField(body, "externalRef", "external_ref"),
     });
     return { location: location };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function DELETE(request: Request, context: { params: { id: string } }) {

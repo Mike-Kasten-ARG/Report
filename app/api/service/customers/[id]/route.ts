@@ -10,7 +10,7 @@ export async function GET(request: Request, context: { params: { id: string } })
     const customer = await getCustomer(auth.tenantId, context.params.id);
     const equipment = await listEquipment(auth.tenantId, { customerId: customer.id, withHistory: true });
     return { customer: customer, equipment: equipment };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
@@ -31,7 +31,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       externalRef: bodyField(body, "externalRef", "external_ref"),
     });
     return { customer: customer };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function DELETE(request: Request, context: { params: { id: string } }) {
@@ -45,7 +45,7 @@ export async function DELETE(request: Request, context: { params: { id: string }
       action: AUDIT_ACTIONS.SERVICE_CUSTOMER_DELETE,
       entityType: "service_customer",
       entityId: deleted.id,
-      summary: "Deleted service customer " + deleted.name,
+      summary: "Deleted service customer " + deleted.id,
       before: deleted,
     });
     return { ok: true, id: deleted.id };
