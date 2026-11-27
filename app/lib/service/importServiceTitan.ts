@@ -36,7 +36,9 @@ import {
 export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const IMPORT_MAX_ROWS = 5000;
 export const IMPORT_PREVIEW_ROWS = 25;
-export const IMPORT_COMMIT_BUDGET_MS = 240000;
+/** Must match `export const maxDuration = 300` on the import commit and preview routes. */
+export const IMPORT_MAX_DURATION_S = 300;
+export const IMPORT_COMMIT_BUDGET_MS = IMPORT_MAX_DURATION_S * 1000 - 45000;
 export const IMPORT_EXTRA_CELLS_MESSAGE = "Row has extra columns";
 
 let importNow = function () {
@@ -110,6 +112,7 @@ export type ImportCommitResult = {
   skipped: number;
   errors: ImportRowError[];
   batchId: string;
+  status: "committed" | "failed" | "partial";
 };
 
 export const IMPORT_FIELDS: Record<ImportEntity, ImportFieldDef[]> = {
@@ -505,6 +508,23 @@ export async function classifyRow(
   }
 }
 
+export function customerByNameQuery(tenantId: string, name: string): { text: string; values: unknown[] } {
+  return {
+    text:
+      "SELECT id FROM public.service_customers WHERE tenant_id = $1::uuid AND lower(name) = lower($2::text) AND deleted_at IS NULL ORDER BY created_at ASC LIMIT $3::int",
+    values: [tenantId, name, 1],
+  };
+}
+
+export function locationByCustomerExternalRefQuery(tenantId: string, externalRef: string): { text: string; values: unknown[] } {
+  return {
+    text:
+      "SELECT loc.id FROM public.service_locations loc JOIN public.service_customers c ON c.id = loc.customer_id AND c.tenant_id = loc.tenant_id " +
+      "WHERE loc.tenant_id = $1::uuid AND c.external_ref = $2::text AND loc.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY loc.is_primary DESC LIMIT $3::int",
+    values: [tenantId, externalRef, 1],
+  };
+}
+
 function liveLookups(tenantId: string): LookupFns {
   const nameCache: Record<string, { id: string } | null> = {};
   return {
@@ -526,10 +546,8 @@ function liveLookups(tenantId: string): LookupFns {
     customerByName: async function (name) {
       const key = name.trim().toLowerCase();
       if (Object.prototype.hasOwnProperty.call(nameCache, key)) return nameCache[key];
-      const rows = await runServiceSql(
-        "SELECT id FROM public.service_customers WHERE tenant_id = $1::uuid AND lower(name) = lower($2::text) AND deleted_at IS NULL ORDER BY created_at ASC LIMIT $3::int",
-        [tenantId, name, 1]
-      );
+      const q = customerByNameQuery(tenantId, name);
+      const rows = await runServiceSql(q.text, q.values);
       const hit = rows[0] ? { id: String(rows[0].id) } : null;
       nameCache[key] = hit;
       return hit;
@@ -823,11 +841,8 @@ async function commitEquipmentRow(tenantId: string, values: Record<string, strin
     locationId = loc ? loc.id : null;
   }
   if (!locationId && values.customer_external_ref) {
-    const loc = await runServiceSql(
-      "SELECT loc.id FROM public.service_locations loc JOIN public.service_customers c ON c.id = loc.customer_id AND c.tenant_id = loc.tenant_id " +
-        "WHERE loc.tenant_id = $1::uuid AND c.external_ref = $2::text AND loc.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY loc.is_primary DESC LIMIT $3::int",
-      [tenantId, values.customer_external_ref, 1]
-    );
+    const locQ = locationByCustomerExternalRefQuery(tenantId, values.customer_external_ref);
+    const loc = await runServiceSql(locQ.text, locQ.values);
     locationId = loc[0] ? String(loc[0].id) : null;
   }
   if (!locationId) return "skip";
@@ -1015,7 +1030,9 @@ export async function commitImport(opts: {
   const errors: ImportRowError[] = [];
   const counts = { inserted: 0, updated: 0, skipped: 0 };
   let batchId = "";
-  let status: "preview" | "committed" | "failed" = "failed";
+  let dbStatus: "preview" | "committed" | "failed" = "failed";
+  let status: "committed" | "failed" | "partial" = "failed";
+  let budgetStopped = false;
   const started = importNow();
   try {
     batchId = await recordImportBatch({
@@ -1033,6 +1050,7 @@ export async function commitImport(opts: {
     for (let i = 0; i < opts.rows.length; i++) {
       const rowNum = i + 2;
       if (importNow() - started >= IMPORT_COMMIT_BUDGET_MS) {
+        budgetStopped = true;
         errors.push({ row: rowNum, message: "Import stopped because it ran too long" });
         counts.skipped += opts.rows.length - i;
         break;
@@ -1070,9 +1088,16 @@ export async function commitImport(opts: {
         errors.push({ row: rowNum, message: importRowMessage(e, rowNum) });
       }
     }
-    status = errors.length && counts.inserted + counts.updated === 0 ? "failed" : "committed";
+    if (budgetStopped) {
+      status = "partial";
+      dbStatus = "failed";
+    } else {
+      status = errors.length && counts.inserted + counts.updated === 0 ? "failed" : "committed";
+      dbStatus = status;
+    }
   } catch (e) {
     status = "failed";
+    dbStatus = "failed";
     if (!errors.length) errors.push({ row: 0, message: importRowMessage(e, 0) });
   } finally {
     if (batchId) {
@@ -1085,7 +1110,7 @@ export async function commitImport(opts: {
             updated: counts.updated,
             skipped: counts.skipped,
             errors: errors,
-            status: status,
+            status: dbStatus,
             rowCount: opts.rows.length,
           });
           await runServiceSql(q.text, q.values);
@@ -1121,6 +1146,7 @@ export async function commitImport(opts: {
     skipped: counts.skipped,
     errors: errors,
     batchId: batchId,
+    status: status,
   };
 }
 

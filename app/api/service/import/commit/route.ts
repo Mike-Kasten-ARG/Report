@@ -4,6 +4,7 @@ import { serviceClientError } from "../../../../lib/service/db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 async function readImportPayload(request: Request): Promise<{
   entity: string;

@@ -39,6 +39,13 @@ test("import preview shows mapped fields instead of raw JSON", function () {
   assert.doesNotMatch(src, /JSON\.stringify\(row\.values\)/);
 });
 
+test("import done step shows a distinct partial status when the budget stops the commit", function () {
+  const src = read("app/components/service/import/ImportWizard.tsx");
+  assert.match(src, /status: body\.status/);
+  assert.match(src, /result\.status === "partial"/);
+  assert.match(src, /Partial — import stopped because it ran too long/);
+});
+
 test("equipment serials expose the full value at 390 via title", function () {
   const src = read("app/components/service/customers/EquipmentTable.tsx");
   assert.match(src, /title=\{row\.serial/);

@@ -48,7 +48,7 @@ export default function ImportWizard() {
   const [preview, setPreview] = useState<PreviewRow[]>([]);
   const [counts, setCounts] = useState({ insert: 0, update: 0, skip: 0, errors: [] as { row: number; message: string }[] });
   const [step, setStep] = useState<"upload" | "map" | "preview" | "done">("upload");
-  const [result, setResult] = useState<{ inserted: number; updated: number; skipped: number } | null>(null);
+  const [result, setResult] = useState<{ inserted: number; updated: number; skipped: number; status: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -146,7 +146,7 @@ export default function ImportWizard() {
     });
     setBusy(false);
     if (!body) return;
-    setResult({ inserted: body.inserted || 0, updated: body.updated || 0, skipped: body.skipped || 0 });
+    setResult({ inserted: body.inserted || 0, updated: body.updated || 0, skipped: body.skipped || 0, status: body.status || "committed" });
     setStep("done");
     loadMeta();
   }
@@ -231,7 +231,7 @@ export default function ImportWizard() {
       ) : null}
       {step === "done" && result ? (
         <div className="rounded-lg border border-m-border bg-m-card p-4">
-          <p className="text-white">Imported {ENTITY_LABELS[entity]}: {result.inserted} new, {result.updated} updated, {result.skipped} skipped.</p>
+          <p className="text-white">Imported {ENTITY_LABELS[entity]}: {result.inserted} new, {result.updated} updated, {result.skipped} skipped{result.status === "partial" ? ". Partial — import stopped because it ran too long." : "."}</p>
           <button type="button" className={btnPrimary + " mt-4"} onClick={function () { setStep("upload"); setResult(null); setCsvText(""); setFile(null); }}>Import another file</button>
         </div>
       ) : null}

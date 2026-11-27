@@ -4,6 +4,7 @@ import { assertContentLength, withServiceWrite, readJsonBody, SERVICE_B_MANAGE }
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 async function readImportPayload(request: Request): Promise<{
   entity: string;
