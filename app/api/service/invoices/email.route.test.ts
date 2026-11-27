@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { NextResponse } from "next/server";
-import { D_IDS, presentThenSign, resetServicePglite, seedEst3101Catalog, seedEst3101Draft } from "../../../../../lib/service/_d_pglite";
-import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../../../../../lib/tenantScopeConstants";
-import { setRequireServiceTenantForTests } from "../../../../../lib/service/dAuth";
-import { setServiceSqlForTests } from "../../../../../lib/service/dSql";
-import { setServiceMailerForTests } from "../../../../../lib/service/serviceMail";
-import { createInvoiceFromSoldEstimate } from "../../../../../lib/service/invoicesStore";
+import { D_IDS, presentThenSign, resetServicePglite, seedEst3101Catalog, seedEst3101Draft } from "../../../lib/service/_d_pglite";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../../../lib/tenantScopeConstants";
+import { setRequireServiceTenantForTests } from "../../../lib/service/dAuth";
+import { setServiceSqlForTests } from "../../../lib/service/dSql";
+import { setServiceMailerForTests } from "../../../lib/service/serviceMail";
+import { createInvoiceFromSoldEstimate } from "../../../lib/service/invoicesStore";
 
-mock.module(new URL("../../../../../lib/demo/session.ts", import.meta.url).href, {
+mock.module(new URL("../../../lib/demo/session.ts", import.meta.url).href, {
   namedExports: {
     demoJson: async function (data: unknown, init?: ResponseInit) {
       return NextResponse.json(data, init);
@@ -16,7 +16,7 @@ mock.module(new URL("../../../../../lib/demo/session.ts", import.meta.url).href,
   },
 });
 
-mock.module(new URL("../../../../../lib/audit/index.ts", import.meta.url).href, {
+mock.module(new URL("../../../lib/audit/index.ts", import.meta.url).href, {
   namedExports: {
     writeAuditEvent: async function () {
       return;
@@ -47,9 +47,9 @@ let POST_EMAIL: (request: Request, ctx: { params: { id: string } }) => Promise<R
 let GET_CRON: (request: Request) => Promise<Response>;
 
 before(async function () {
-  const email = await import("./route.ts");
+  const email = await import("./[id]/email/route.ts");
   POST_EMAIL = email.POST;
-  const cron = await import("../../../../cron/service-invoice-erp-email/route.ts");
+  const cron = await import("../../cron/service-invoice-erp-email/route.ts");
   GET_CRON = cron.GET;
 });
 
@@ -65,7 +65,7 @@ test("Email invoice is office-only; missing Resend key is 200 not 500", async fu
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
-  const invoice = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  const invoice = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   setRequireServiceTenantForTests(async function () {
     return { ...okAuth, serviceRole: "technician", isMaster: false };
   });
@@ -128,6 +128,25 @@ test("nightly cron is 401 without CRON_SECRET and 200 when email is not configur
     const body = await res.json();
     assert.equal(body.configured, false);
     assert.equal(body.error, "Email isn't configured.");
+    setServiceMailerForTests({
+      configured: function () {
+        return true;
+      },
+      send: async function () {
+        throw new Error("should not send");
+      },
+    });
+    setServiceSqlForTests(async function () {
+      throw new Error("db down");
+    });
+    const exploded = await GET_CRON(
+      new Request("http://local.test/api/cron/service-invoice-erp-email", {
+        headers: { authorization: "Bearer cron-test-secret" },
+      })
+    );
+    assert.equal(exploded.status, 500);
+    const failed = await exploded.json();
+    assert.equal(failed.ok, false);
   } finally {
     if (prev === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = prev;

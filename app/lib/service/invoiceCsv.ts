@@ -25,13 +25,29 @@ export const INVOICE_CSV_COLUMNS = [
 export type InvoiceCsvColumn = (typeof INVOICE_CSV_COLUMNS)[number];
 export type InvoiceCsvRow = Record<InvoiceCsvColumn, string>;
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const TEXT_COLUMNS: { [K in InvoiceCsvColumn]?: true } = {
+  invoice_date: true,
+  status: true,
+  customer_name: true,
+  customer_email: true,
+  option_name: true,
+  line_description: true,
+  pending_sync: true,
+};
+
+/** Formula / whitespace prefix. Text cells only — never money. */
+const TEXT_GUARD = /^[=+\-@\t\r\n ]/;
 
 export function csvCell(value: unknown): string {
-  let text = value == null ? "" : String(value);
-  if (FORMULA_PREFIX.test(text)) text = "'" + text;
+  const text = value == null ? "" : String(value);
   if (/[",\n\r]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
   return text;
+}
+
+export function csvTextCell(value: unknown): string {
+  let text = value == null ? "" : String(value);
+  if (TEXT_GUARD.test(text)) text = "'" + text;
+  return csvCell(text);
 }
 
 export function csvMoney(value: unknown): string {
@@ -54,7 +70,7 @@ export function invoiceCsv(rows: InvoiceCsvRow[]): string {
   const header = INVOICE_CSV_COLUMNS.join(",");
   const body = rows.map(function (row) {
     return INVOICE_CSV_COLUMNS.map(function (col) {
-      return csvCell(row[col]);
+      return TEXT_COLUMNS[col] ? csvTextCell(row[col]) : csvCell(row[col]);
     }).join(",");
   });
   return [header].concat(body).join("\n") + (body.length ? "\n" : "");
