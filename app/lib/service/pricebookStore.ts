@@ -832,7 +832,11 @@ export async function updateModel(tenantId: string, id: string, input: Record<st
 
 export function deleteModelQuery(tenantId: string, id: string): { text: string; values: unknown[] } {
   return {
-    text: "UPDATE public.service_equipment_models SET deleted_at = now(), updated_at = now() WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL RETURNING id",
+    text:
+      "WITH gone AS (UPDATE public.service_equipment_models SET deleted_at = now(), updated_at = now() " +
+      "WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL RETURNING id), " +
+      "bom AS (DELETE FROM public.service_model_bom WHERE tenant_id = $1::uuid AND model_id IN (SELECT id FROM gone)) " +
+      "SELECT id FROM gone",
     values: [tenantId, id],
   };
 }
@@ -842,7 +846,6 @@ export async function deleteModel(tenantId: string, id: string): Promise<{ id: s
   return wrapServiceDb(async function () {
     const blocked = await usageMessage("model", tenantId, model.id, model.name);
     if (blocked) throw serviceClientError(409, "Cannot delete an item that is still used");
-    await runServiceSql("DELETE FROM public.service_model_bom WHERE tenant_id = $1::uuid AND model_id = $2::uuid", [tenantId, model.id]);
     const q = deleteModelQuery(tenantId, model.id);
     const rows = await runServiceSql(q.text, q.values);
     if (!rows.length) throw serviceClientError(404, "Model not found");

@@ -619,8 +619,14 @@ export function restoreCustomerQuery(
 ): { text: string; values: unknown[] } {
   return {
     text:
-      "UPDATE public.service_customers SET deleted_at = NULL, name = $3::text, customer_type = $4::text, phone = $5::text, email = $6::text, billing_address = $7::text, billing_city = $8::text, billing_state = $9::text, billing_zip = $10::text, customer_since = $11::int, notes = $12::text, do_not_service = $13::boolean, external_ref = $14::text, updated_at = now() " +
-      "WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NOT NULL RETURNING id",
+      "WITH prior AS (SELECT id, deleted_at FROM public.service_customers WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NOT NULL), " +
+      "restored AS (UPDATE public.service_customers c SET deleted_at = NULL, name = $3::text, customer_type = $4::text, phone = $5::text, email = $6::text, billing_address = $7::text, billing_city = $8::text, billing_state = $9::text, billing_zip = $10::text, customer_since = $11::int, notes = $12::text, do_not_service = $13::boolean, external_ref = $14::text, updated_at = now() " +
+      "FROM prior WHERE c.tenant_id = $1::uuid AND c.id = prior.id RETURNING c.id), " +
+      "locs AS (UPDATE public.service_locations loc SET deleted_at = NULL, updated_at = now() FROM prior " +
+      "WHERE loc.tenant_id = $1::uuid AND loc.customer_id = prior.id AND loc.deleted_at IS NOT NULL AND loc.deleted_at = prior.deleted_at), " +
+      "eq AS (UPDATE public.service_installed_equipment e SET deleted_at = NULL, updated_at = now() FROM prior, public.service_locations loc " +
+      "WHERE loc.tenant_id = $1::uuid AND loc.customer_id = prior.id AND e.tenant_id = $1::uuid AND e.location_id = loc.id AND e.deleted_at IS NOT NULL AND e.deleted_at = prior.deleted_at) " +
+      "SELECT id FROM restored",
     values: [
       tenantId,
       id,
@@ -792,7 +798,15 @@ export async function updateCustomer(tenantId: string, id: string, input: Custom
 
 export function deleteCustomerQuery(tenantId: string, id: string): { text: string; values: unknown[] } {
   return {
-    text: "UPDATE public.service_customers SET deleted_at = now(), updated_at = now() WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL RETURNING id, name",
+    text:
+      "WITH ts AS (SELECT now() AS t), " +
+      "dead AS (UPDATE public.service_customers c SET deleted_at = ts.t, updated_at = ts.t FROM ts " +
+      "WHERE c.tenant_id = $1::uuid AND c.id = $2::uuid AND c.deleted_at IS NULL RETURNING c.id, c.name, c.deleted_at), " +
+      "locs AS (UPDATE public.service_locations loc SET deleted_at = dead.deleted_at, updated_at = dead.deleted_at FROM dead " +
+      "WHERE loc.tenant_id = $1::uuid AND loc.customer_id = dead.id AND loc.deleted_at IS NULL), " +
+      "eq AS (UPDATE public.service_installed_equipment e SET deleted_at = dead.deleted_at, updated_at = dead.deleted_at FROM dead, public.service_locations loc " +
+      "WHERE loc.tenant_id = $1::uuid AND loc.customer_id = dead.id AND e.tenant_id = $1::uuid AND e.location_id = loc.id AND e.deleted_at IS NULL) " +
+      "SELECT id, name FROM dead",
     values: [tenantId, id],
   };
 }
@@ -803,14 +817,6 @@ export async function deleteCustomer(tenantId: string, id: string): Promise<{ id
     const q = deleteCustomerQuery(tenantId, customerId);
     const rows = await runServiceSql(q.text, q.values);
     if (!rows.length) throw serviceClientError(404, "Customer not found");
-    await runServiceSql(
-      "UPDATE public.service_locations SET deleted_at = now(), updated_at = now() WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND deleted_at IS NULL",
-      [tenantId, customerId]
-    );
-    await runServiceSql(
-      "UPDATE public.service_installed_equipment e SET deleted_at = now(), updated_at = now() FROM public.service_locations loc WHERE e.tenant_id = $1::uuid AND loc.tenant_id = $1::uuid AND e.location_id = loc.id AND loc.customer_id = $2::uuid AND e.deleted_at IS NULL",
-      [tenantId, customerId]
-    );
     return { id: String(rows[0].id), name: text(rows[0].name) };
   });
 }

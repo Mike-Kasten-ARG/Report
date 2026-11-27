@@ -87,7 +87,11 @@ test("customer/location/equipment SQL references every typed $n and scopes tenan
       externalRef: null,
     })
   );
-  check(deleteCustomerQuery(TENANT, CUST));
+  const deleteCustomerSql = deleteCustomerQuery(TENANT, CUST);
+  check(deleteCustomerSql);
+  assert.match(deleteCustomerSql.text, /^WITH /);
+  assert.match(deleteCustomerSql.text, /service_locations/);
+  assert.match(deleteCustomerSql.text, /service_installed_equipment/);
   check(
     createLocationQuery(TENANT, {
       customerId: CUST,
@@ -140,22 +144,23 @@ test("customer/location/equipment SQL references every typed $n and scopes tenan
     })
   );
   check(deleteEquipmentQuery(TENANT, EQ));
-  check(
-    restoreCustomerQuery(TENANT, CUST, {
-      name: "Rosa",
-      customerType: "Residential",
-      phone: null,
-      email: null,
-      billingAddress: null,
-      billingCity: null,
-      billingState: null,
-      billingZip: null,
-      customerSince: null,
-      notes: null,
-      doNotService: false,
-      externalRef: "ST-1",
-    })
-  );
+  const restoreSql = restoreCustomerQuery(TENANT, CUST, {
+    name: "Rosa",
+    customerType: "Residential",
+    phone: null,
+    email: null,
+    billingAddress: null,
+    billingCity: null,
+    billingState: null,
+    billingZip: null,
+    customerSince: null,
+    notes: null,
+    doNotService: false,
+    externalRef: "ST-1",
+  });
+  check(restoreSql);
+  assert.match(restoreSql.text, /^WITH /);
+  assert.match(restoreSql.text, /service_locations/);
 });
 
 test("garbage locationId does not list the whole tenant", function () {

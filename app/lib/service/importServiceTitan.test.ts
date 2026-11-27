@@ -73,6 +73,31 @@ test("required mapping is enforced", function () {
   );
 });
 
+test("tab characters are not CSV delimiters", function () {
+  const parsed = parseCsv("Name,Notes\nRosa\tAlvarez,left intact\n");
+  assert.deepEqual(parsed.headers, ["Name", "Notes"]);
+  assert.equal(parsed.rows[0][0], "Rosa\tAlvarez");
+  assert.equal(parsed.rows[0][1], "left intact");
+  const tsv = parseCsv("Name\tPhone\nRosa\t555\n");
+  assert.deepEqual(tsv.headers, ["Name\tPhone"]);
+});
+
+test("no-ref customers classify as update when name+phone match", async function () {
+  const classified = await classifyRow(
+    "customers",
+    { name: "Rosa Alvarez", phone: "(555) 201-4410", email: "rosa.alvarez@example.com" },
+    lookups({
+      customerByNameContact: async function (name: string, phone: string, email: string) {
+        assert.equal(name, "Rosa Alvarez");
+        assert.equal(phone, "(555) 201-4410");
+        assert.equal(email, "rosa.alvarez@example.com");
+        return { id: "cust-1" };
+      },
+    })
+  );
+  assert.equal(classified.action, "update");
+});
+
 test("row cap rejects oversized CSVs", function () {
   const headers = "Name\n";
   const lines = [];

@@ -14,7 +14,7 @@ type Tab = "models" | "parts" | "services";
 type Settings = { laborRate: number; laborCost: number; taxRate: number; targetMargin: number };
 type Part = { id: string; sku: string; name: string; category: string; unit: string | null; cost: number; price: number; laborHours: number; installedPrice: number; margin: number; usedIn: string[]; warrantyMonths: number };
 type ServiceRow = { id: string; sku: string; name: string; cost: number; price: number; laborHours: number };
-type BomLine = { partId: string; sku: string; name: string; qty: number; repairPrice: number; partPrice: number; laborHours: number };
+type BomLine = { partId: string; sku: string; name: string; qty: number; repairPrice: number; partPrice: number; laborHours: number; unit?: "lb" | null };
 type Model = { id: string; sku: string; brand: string | null; name: string; cost: number; price: number; installHours: number; componentCount: number; replaceTotal: number; allPartsRepaired: number; allPartsPctOfReplace: number | null; margin: number; bom: BomLine[] };
 
 export default function PricebookScreen() {
@@ -26,6 +26,7 @@ export default function PricebookScreen() {
   const [openModel, setOpenModel] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [status, setStatus] = useState<number>();
   const [newPart, setNewPart] = useState(false);
   const [newService, setNewService] = useState(false);
@@ -72,26 +73,35 @@ export default function PricebookScreen() {
     });
     const json = await res.json().catch(function () { return { error: "Couldn't save" }; });
     if (!res.ok || json.error) {
-      setError(json.error || "Couldn't save");
-      setStatus(res.status);
+      setSaveError(json.error || "Couldn't save");
       return null;
     }
+    setSaveError(null);
     return json;
   }
 
   async function savePartField(id: string, field: string, value: string) {
-    await patchJson(SERVICE_PRICEBOOK_PARTS_API + "/" + id, "PATCH", { [field]: Number(value) });
-    load();
+    const ok = await patchJson(SERVICE_PRICEBOOK_PARTS_API + "/" + id, "PATCH", { [field]: Number(value) });
+    if (ok) load();
   }
 
   async function saveModelField(id: string, field: string, value: string) {
-    await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + id, "PATCH", { [field]: Number(value) });
-    load();
+    const ok = await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + id, "PATCH", { [field]: Number(value) });
+    if (ok) load();
   }
 
   async function saveServiceField(id: string, field: string, value: string) {
-    await patchJson(SERVICE_PRICEBOOK_SERVICES_API + "/" + id, "PATCH", { [field]: Number(value) });
-    load();
+    const ok = await patchJson(SERVICE_PRICEBOOK_SERVICES_API + "/" + id, "PATCH", { [field]: Number(value) });
+    if (ok) load();
+  }
+
+  function FormSaveError() {
+    if (!saveError) return null;
+    return (
+      <p className="sm:col-span-3 text-sm text-alert-critical" role="alert">
+        {saveError}
+      </p>
+    );
   }
 
   if (loading && !parts.length && !models.length && !services.length) return <UiLoading label="Loading pricebook" />;
@@ -115,6 +125,9 @@ export default function PricebookScreen() {
         <button type="button" className={tab === "parts" ? btnPrimary : btnGhost} onClick={function () { setTab("parts"); }}>Components ({parts.length})</button>
         <button type="button" className={tab === "services" ? btnPrimary : btnGhost} onClick={function () { setTab("services"); }}>Services ({services.length})</button>
       </div>
+      {saveError && !newPart && !newService && !newModel ? (
+        <p className="mb-3 text-sm text-alert-critical" role="alert">{saveError}</p>
+      ) : null}
       {tab === "models" ? (
         <div>
           <button type="button" className={btnPrimary + " mb-3"} onClick={function () { setNewModel(true); }}>New equipment model</button>
@@ -126,6 +139,7 @@ export default function PricebookScreen() {
               <input className={inputClass} placeholder="Cost" value={modelForm.cost} onChange={function (e) { setModelForm({ ...modelForm, cost: e.target.value }); }} />
               <input className={inputClass} placeholder="Price" value={modelForm.price} onChange={function (e) { setModelForm({ ...modelForm, price: e.target.value }); }} />
               <input className={inputClass} placeholder="Install hours" value={modelForm.installHours} onChange={function (e) { setModelForm({ ...modelForm, installHours: e.target.value }); }} />
+              <FormSaveError />
               <div className="flex gap-2 sm:col-span-3">
                 <button type="button" className={btnPrimary} onClick={async function () { const ok = await patchJson(SERVICE_PRICEBOOK_MODELS_API, "POST", modelForm); if (ok) { setNewModel(false); load(); } }}>Create</button>
                 <button type="button" className={btnGhost} onClick={function () { setNewModel(false); }}>Cancel</button>
@@ -159,22 +173,82 @@ export default function PricebookScreen() {
                         <tr key={row.id + "-bom"} className="border-t border-m-border bg-m-dark/40">
                           <td className={tdClass} colSpan={7}>
                             <p className="mb-2 text-xs uppercase text-m-text-muted">Bill of materials</p>
-                            {row.bom.map(function (line) {
-                              return (
-                                <div key={line.partId} className="mb-1 flex flex-wrap items-center gap-2 text-sm">
-                                  <span className="text-white">{line.name}</span>
-                                  <span className="text-m-text-muted">{line.sku}</span>
-                                  <input className={inputNarrow + " w-20"} defaultValue={line.qty} onBlur={async function (e) { await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { partId: line.partId, qty: Number(e.target.value) }); load(); }} />
-                                  <span>{formatMoney(line.repairPrice)}</span>
-                                  <select className={inputNarrow + " w-48"} defaultValue="" onChange={async function (e) { if (!e.target.value) return; await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { fromPartId: line.partId, toPartId: e.target.value }); load(); }}>
-                                    <option value="">Swap</option>
-                                    {parts.map(function (p) { return <option key={p.id} value={p.id}>{p.name}</option>; })}
-                                  </select>
-                                  <button type="button" className={btnGhost} onClick={async function () { await fetch(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom?partId=" + encodeURIComponent(line.partId), { method: "DELETE" }); load(); }}>Remove</button>
-                                </div>
-                              );
-                            })}
-                            <select className={inputClass + " mt-2 max-w-md"} defaultValue="" onChange={async function (e) { if (!e.target.value) return; await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "POST", { partId: e.target.value, qty: 1 }); load(); e.target.value = ""; }}>
+                            {saveError ? <p className="mb-2 text-sm text-alert-critical" role="alert">{saveError}</p> : null}
+                            <table className="min-w-full text-sm">
+                              <thead>
+                                <tr>
+                                  <th className={thClass}>Component</th>
+                                  <th className={thClass}>SKU</th>
+                                  <th className={thClass}>Qty</th>
+                                  <th className={thClass}>Part</th>
+                                  <th className={thClass}>Labor h</th>
+                                  <th className={thClass}>Labor $</th>
+                                  <th className={thClass}>Repair</th>
+                                  <th className={thClass}></th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {row.bom.map(function (line) {
+                                  const laborDollars = Math.max(0, line.repairPrice - line.partPrice * line.qty);
+                                  return (
+                                    <tr key={line.partId} className="border-t border-m-border/60">
+                                      <td className={tdClass}>{line.name}</td>
+                                      <td className={tdClass + " text-m-text-muted"}>{line.sku}</td>
+                                      <td className={tdClass}>
+                                        <div className="flex items-center gap-1">
+                                          <button
+                                            type="button"
+                                            className={btnGhost + " px-2 py-1"}
+                                            aria-label="Decrease qty"
+                                            disabled={line.qty <= 1}
+                                            onClick={async function () {
+                                              const next = Math.round((line.qty - 1) * 100) / 100;
+                                              if (next <= 0) return;
+                                              const ok = await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { partId: line.partId, qty: next });
+                                              if (ok) load();
+                                            }}
+                                          >
+                                            −
+                                          </button>
+                                          <input
+                                            className={inputNarrow + " w-16 text-center"}
+                                            defaultValue={line.qty}
+                                            aria-label="Qty"
+                                            onBlur={async function (e) {
+                                              const ok = await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { partId: line.partId, qty: Number(e.target.value) });
+                                              if (ok) load();
+                                            }}
+                                          />
+                                          <button
+                                            type="button"
+                                            className={btnGhost + " px-2 py-1"}
+                                            aria-label="Increase qty"
+                                            onClick={async function () {
+                                              const ok = await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { partId: line.partId, qty: line.qty + 1 });
+                                              if (ok) load();
+                                            }}
+                                          >
+                                            +
+                                          </button>
+                                        </div>
+                                      </td>
+                                      <td className={tdClass}>{formatMoney(line.partPrice)}</td>
+                                      <td className={tdClass}>{line.laborHours}</td>
+                                      <td className={tdClass}>{formatMoney(laborDollars)}</td>
+                                      <td className={tdClass}>{formatMoney(line.repairPrice)}</td>
+                                      <td className={tdClass}>
+                                        <select className={inputNarrow + " w-40"} defaultValue="" onChange={async function (e) { if (!e.target.value) return; const ok = await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { fromPartId: line.partId, toPartId: e.target.value }); if (ok) load(); }}>
+                                          <option value="">Swap</option>
+                                          {parts.map(function (p) { return <option key={p.id} value={p.id}>{p.name}</option>; })}
+                                        </select>
+                                        <button type="button" className={btnGhost + " ml-2"} onClick={async function () { const ok = await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom?partId=" + encodeURIComponent(line.partId), "DELETE"); if (ok) load(); }}>Remove</button>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                            <select className={inputClass + " mt-2 max-w-md"} defaultValue="" onChange={async function (e) { if (!e.target.value) return; const ok = await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "POST", { partId: e.target.value, qty: 1 }); if (ok) load(); e.target.value = ""; }}>
                               <option value="">+ Add a component from the catalog</option>
                               {parts.map(function (p) { return <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>; })}
                             </select>
@@ -206,6 +280,7 @@ export default function PricebookScreen() {
               <input className={inputClass} placeholder="Cost" value={partForm.cost} onChange={function (e) { setPartForm({ ...partForm, cost: e.target.value }); }} />
               <input className={inputClass} placeholder="Price" value={partForm.price} onChange={function (e) { setPartForm({ ...partForm, price: e.target.value }); }} />
               <input className={inputClass} placeholder="Labor h" value={partForm.laborHours} onChange={function (e) { setPartForm({ ...partForm, laborHours: e.target.value }); }} />
+              <FormSaveError />
               <div className="flex gap-2 sm:col-span-3">
                 <button type="button" className={btnPrimary} onClick={async function () { const ok = await patchJson(SERVICE_PRICEBOOK_PARTS_API, "POST", partForm); if (ok) { setNewPart(false); load(); } }}>Create</button>
                 <button type="button" className={btnGhost} onClick={function () { setNewPart(false); }}>Cancel</button>
@@ -246,6 +321,7 @@ export default function PricebookScreen() {
               <input className={inputClass} placeholder="Cost" value={serviceForm.cost} onChange={function (e) { setServiceForm({ ...serviceForm, cost: e.target.value }); }} />
               <input className={inputClass} placeholder="Price" value={serviceForm.price} onChange={function (e) { setServiceForm({ ...serviceForm, price: e.target.value }); }} />
               <input className={inputClass} placeholder="Labor h" value={serviceForm.laborHours} onChange={function (e) { setServiceForm({ ...serviceForm, laborHours: e.target.value }); }} />
+              <FormSaveError />
               <div className="flex gap-2 sm:col-span-3">
                 <button type="button" className={btnPrimary} onClick={async function () { const ok = await patchJson(SERVICE_PRICEBOOK_SERVICES_API, "POST", serviceForm); if (ok) { setNewService(false); load(); } }}>Create</button>
                 <button type="button" className={btnGhost} onClick={function () { setNewService(false); }}>Cancel</button>

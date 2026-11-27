@@ -9,8 +9,10 @@ import {
   createEquipment,
   createLocation,
   deleteCustomer,
+  findDeletedCustomerByExternalRef,
   listCustomers,
   listEquipment,
+  listLocations,
   updateCustomer,
   updateEquipment,
 } from "./customersStore";
@@ -20,6 +22,34 @@ import { commitFromCsv, previewAndRecord } from "./importServiceTitan";
 const here = dirname(fileURLToPath(import.meta.url));
 const OWNER_SETUP_SQL = readFileSync(join(here, "owner-setup.sql"), "utf8");
 const TENANT = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+
+async function withPglite(run: (db: { query: (text: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> }) => Promise<void>) {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  try {
+    await db.exec("CREATE ROLE authenticator; CREATE TABLE public.tenants (id uuid PRIMARY KEY, name text);");
+    await db.exec(OWNER_SETUP_SQL);
+    await db.query("INSERT INTO public.tenants (id, name) VALUES ($1::uuid, $2::text), ($3::uuid, $4::text)", [TENANT, "AskMike Shop", OTHER, "Other Shop"]);
+    await db.query(
+      "INSERT INTO public.service_settings (tenant_id, labor_rate, labor_cost, tax_rate, target_margin) VALUES ($1::uuid, $2::numeric, $3::numeric, $4::numeric, $5::numeric)",
+      [TENANT, 145, 52, 0.07, 0.5]
+    );
+    await db.query(
+      "INSERT INTO public.service_settings (tenant_id, labor_rate, labor_cost, tax_rate, target_margin) VALUES ($1::uuid, $2::numeric, $3::numeric, $4::numeric, $5::numeric)",
+      [OTHER, 145, 52, 0.07, 0.5]
+    );
+    setServiceQueryForTests(async function (text, values) {
+      assertServiceSqlBinds(text, values);
+      const result = await db.query(text, values);
+      return result.rows as Record<string, unknown>[];
+    });
+    await run(db);
+  } finally {
+    setServiceQueryForTests(null);
+    await db.close();
+  }
+}
 
 test("customer, location, equipment, pricebook, and import write paths run on PGlite against owner-setup.sql", async function () {
   const { PGlite } = await import("@electric-sql/pglite");
@@ -288,4 +318,101 @@ test("customer, location, equipment, pricebook, and import write paths run on PG
     setServiceQueryForTests(null);
     await db.close();
   }
+});
+
+test("no-ref customer import dedupes on name + phone/email", async function () {
+  await withPglite(async function (db) {
+    const csv = "Customer Name,Phone,E-mail\nRosa Alvarez,(555) 201-4410,rosa.alvarez@example.com\n";
+    const mapping = { name: "Customer Name", phone: "Phone", email: "E-mail" };
+    const opts = { tenantId: TENANT, createdBy: "mike", entity: "customers" as const, filename: "noref.csv", csvText: csv, mapping: mapping };
+    const first = await commitFromCsv(opts);
+    const second = await commitFromCsv(opts);
+    assert.equal(first.inserted, 1);
+    assert.equal(first.errors.length, 0);
+    assert.equal(second.inserted, 0);
+    assert.equal(second.updated, 1);
+    const count = await db.query("SELECT COUNT(*)::int AS n FROM public.service_customers WHERE tenant_id = $1::uuid AND deleted_at IS NULL", [TENANT]);
+    assert.equal(Number((count.rows[0] as { n?: number }).n || 0), 1);
+  });
+});
+
+test("equipment import dedupes on location + serial", async function () {
+  await withPglite(async function (db) {
+    const customer = await createCustomer(TENANT, "mike", { name: "Rosa Alvarez", phone: "(555) 201-4410" });
+    await createLocation(TENANT, {
+      customerId: customer.id,
+      label: "Home",
+      address: "418 Birchwood Ln",
+      zip: "10001",
+      isPrimary: true,
+      externalRef: "ST-L1",
+    });
+    const csv = "Location ID,Serial,Description\nST-L1,TC3614A88213,Condenser\n";
+    const mapping = { location_external_ref: "Location ID", serial: "Serial", description: "Description" };
+    const opts = { tenantId: TENANT, createdBy: "mike", entity: "equipment" as const, filename: "eq.csv", csvText: csv, mapping: mapping };
+    const first = await commitFromCsv(opts);
+    const second = await commitFromCsv(opts);
+    assert.equal(first.inserted, 1);
+    assert.equal(second.inserted, 0);
+    assert.equal(second.updated, 1);
+    const count = await db.query("SELECT COUNT(*)::int AS n FROM public.service_installed_equipment WHERE tenant_id = $1::uuid AND deleted_at IS NULL", [TENANT]);
+    assert.equal(Number((count.rows[0] as { n?: number }).n || 0), 1);
+  });
+});
+
+test("locations import path dedupes on customer + address + zip", async function () {
+  await withPglite(async function (db) {
+    await createCustomer(TENANT, "mike", { name: "Rosa Alvarez", phone: "(555) 201-4410", externalRef: "ST-C1" });
+    const csv = "Customer ID,Address,ZIP\nST-C1,418 Birchwood Ln,10001\n";
+    const mapping = { customer_external_ref: "Customer ID", address: "Address", zip: "ZIP" };
+    const opts = { tenantId: TENANT, createdBy: "mike", entity: "locations" as const, filename: "loc.csv", csvText: csv, mapping: mapping };
+    const first = await commitFromCsv(opts);
+    const second = await commitFromCsv(opts);
+    assert.equal(first.inserted, 1);
+    assert.equal(second.inserted, 0);
+    assert.equal(second.updated, 1);
+    const count = await db.query("SELECT COUNT(*)::int AS n FROM public.service_locations WHERE tenant_id = $1::uuid AND deleted_at IS NULL", [TENANT]);
+    assert.equal(Number((count.rows[0] as { n?: number }).n || 0), 1);
+  });
+});
+
+test("soft-deleted external_ref in another tenant is not returned or restored", async function () {
+  await withPglite(async function () {
+    const other = await createCustomer(OTHER, "mike", { name: "Harbor View Dental", phone: "(555) 340-7720", externalRef: "ST-SHARED" });
+    await deleteCustomer(OTHER, other.id);
+    const leaked = await findDeletedCustomerByExternalRef(TENANT, "ST-SHARED");
+    assert.equal(leaked, null);
+    const created = await createCustomer(TENANT, "mike", { name: "Local Shop", phone: "(555) 111-0000", externalRef: "ST-SHARED" });
+    assert.notEqual(created.id, other.id);
+    assert.equal(created.restored, undefined);
+    const stillDead = await findDeletedCustomerByExternalRef(OTHER, "ST-SHARED");
+    assert.ok(stillDead);
+    assert.equal(stillDead && stillDead.id, other.id);
+  });
+});
+
+test("restoring a customer also restores locations and equipment from the same delete", async function () {
+  await withPglite(async function () {
+    const customer = await createCustomer(TENANT, "mike", { name: "Rosa Alvarez", phone: "(555) 201-4410", externalRef: "ST-C1" });
+    const location = await createLocation(TENANT, {
+      customerId: customer.id,
+      label: "Home",
+      address: "418 Birchwood Ln",
+      zip: "10001",
+      isPrimary: true,
+    });
+    const unit = await createEquipment(TENANT, { locationId: location.id, serial: "TC3614A88213", description: "Condenser" });
+    await deleteCustomer(TENANT, customer.id);
+    assert.equal((await listLocations(TENANT, customer.id)).length, 0);
+    assert.equal((await listEquipment(TENANT, { locationId: location.id })).length, 0);
+    const restored = await createCustomer(TENANT, "mike", { name: "Rosa Alvarez", phone: "(555) 201-4410", externalRef: "ST-C1" });
+    assert.equal(restored.restored, true);
+    assert.equal(restored.id, customer.id);
+    const locs = await listLocations(TENANT, customer.id);
+    assert.equal(locs.length, 1);
+    assert.equal(locs[0].id, location.id);
+    const units = await listEquipment(TENANT, { locationId: location.id });
+    assert.equal(units.length, 1);
+    assert.equal(units[0].id, unit.id);
+  });
 });

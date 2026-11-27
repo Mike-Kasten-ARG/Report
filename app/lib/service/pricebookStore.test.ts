@@ -133,7 +133,10 @@ test("pricebook SQL references every typed $n", function () {
       externalRef: null,
     })
   );
-  check(deleteModelQuery(TENANT, MODEL));
+  const deleteModelSql = deleteModelQuery(TENANT, MODEL);
+  check(deleteModelSql);
+  assert.match(deleteModelSql.text, /^WITH /);
+  assert.match(deleteModelSql.text, /service_model_bom/);
   check(upsertBomQuery(TENANT, MODEL, PART, 1, 0));
   check(deleteBomLineQuery(TENANT, MODEL, PART));
 });

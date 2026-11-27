@@ -245,7 +245,9 @@ export default function EquipmentTable({ locationId, jobId, onQuote }: Equipment
                         </span>
                       ) : null}
                     </td>
-                    <td className={tdClass + " max-w-[7rem] truncate sm:max-w-none"}>{row.serial || "—"}</td>
+                    <td className={tdClass + " max-w-[7rem] truncate sm:max-w-none"} title={row.serial || undefined}>
+                      {row.serial || "—"}
+                    </td>
                     <td className={tdClass + " hidden sm:table-cell"}>{row.replacePrice != null ? formatMoney(row.replacePrice) : "—"}</td>
                     <td className={tdClass}>
                       {showQuote ? (

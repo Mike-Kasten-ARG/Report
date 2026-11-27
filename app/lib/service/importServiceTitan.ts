@@ -213,7 +213,7 @@ export function parseCsv(text: string): { headers: string[]; rows: string[][] } 
       inQuotes = true;
       continue;
     }
-    if (ch === "," || ch === "\t") {
+    if (ch === ",") {
       row.push(field);
       field = "";
       continue;
