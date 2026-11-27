@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { D_IDS, openServicePglite, presentThenSign, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
+import { D_IDS, resetServicePglite, presentThenSign, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
 import { setServiceSqlForTests } from "./dSql";
 import { createInvoiceFromSoldEstimate, getInvoice, recordPayment } from "./invoicesStore";
 
@@ -12,11 +12,16 @@ function money(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-test("invoice from sold option uses the server snapshot, not live catalog", async function () {
-  const { sql } = await openServicePglite();
+async function fresh() {
+  const sql = await resetServicePglite();
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
+  return sql;
+}
+
+test("invoice from sold option uses the server snapshot, not live catalog", async function () {
+  const sql = await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair, { ip: "198.51.100.10" });
   await sql("UPDATE public.service_parts SET price = price + 5000 WHERE tenant_id = $1::uuid", [D_IDS.tenant]);
   const created = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate, createdBy: "dana" });
@@ -30,10 +35,7 @@ test("invoice from sold option uses the server snapshot, not live catalog", asyn
 });
 
 test("second invoice create is 200-idempotent with existing:true and no duplicate", async function () {
-  const { sql } = await openServicePglite();
-  setServiceSqlForTests(sql);
-  await seedEst3101Catalog(sql);
-  await seedEst3101Draft(sql);
+  const sql = await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const first = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
   const second = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
@@ -45,10 +47,7 @@ test("second invoice create is 200-idempotent with existing:true and no duplicat
 });
 
 test("partial payment maps Card (external) UI to DB card", async function () {
-  const { sql } = await openServicePglite();
-  setServiceSqlForTests(sql);
-  await seedEst3101Catalog(sql);
-  await seedEst3101Draft(sql);
+  const sql = await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const created = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   const partial = await recordPayment(D_IDS.tenant, {
@@ -75,10 +74,7 @@ test("partial payment maps Card (external) UI to DB card", async function () {
 });
 
 test("payment larger than remaining balance is rejected", async function () {
-  const { sql } = await openServicePglite();
-  setServiceSqlForTests(sql);
-  await seedEst3101Catalog(sql);
-  await seedEst3101Draft(sql);
+  const sql = await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const created = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   await assert.rejects(

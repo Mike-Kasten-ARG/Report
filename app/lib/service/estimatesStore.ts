@@ -658,13 +658,23 @@ async function requireWritableEstimate(tenantId: string, estimateId: string): Pr
   return status;
 }
 
-/** Child-row write + parent CAS bump in one statement. `wrote` must return id, estimate_id, tenant_id. */
-function withParentBump(wroteBody: string): string {
+/**
+ * Lock the parent estimate (draft CAS) first, then write the child FROM p.
+ * Empty p → no child write. Tag makes each lock a single-guard mutant needle.
+ */
+function parentLock(statusLine: string): string {
   return (
-    "WITH wrote AS (\n" +
-    wroteBody +
-    "\n),\n bump AS (\n UPDATE public.service_estimates e SET updated_at = clock_timestamp()\n FROM wrote\n WHERE e.id = wrote.estimate_id AND e.tenant_id = wrote.tenant_id AND e.status = 'draft' AND e.deleted_at IS NULL\n RETURNING e.id\n)\n SELECT wrote.id FROM wrote"
+    "p AS (\n UPDATE public.service_estimates e SET updated_at = clock_timestamp()\n WHERE " +
+    serviceTenantSql("e", "$1") +
+    " AND e.id = $2::uuid " +
+    statusLine +
+    "\n RETURNING e.id, e.tenant_id\n)"
   );
+}
+
+let presentRaceHookForTests: null | (() => Promise<void>) = null;
+export function setPresentRaceHookForTests(fn: null | (() => Promise<void>)): void {
+  presentRaceHookForTests = fn;
 }
 
 function partsJson(parts: Record<string, number> | null | undefined): string {
@@ -726,11 +736,9 @@ export async function addOption(
   const name = text(input.name, names[Math.min(sortOrder, names.length - 1)] || "Option");
   const optionId = newServiceId();
   const inserted = await sql(
-    withParentBump(
-      "INSERT INTO public.service_estimate_options (id, tenant_id, estimate_id, name, discount_pct, sort_order)\n SELECT $3::uuid, e.tenant_id, e.id, $4, $5, $6\n FROM public.service_estimates e\n WHERE " +
-        serviceTenantSql("e", "$1") +
-        " AND e.id = $2::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n RETURNING id, estimate_id, tenant_id"
-    ),
+    "WITH " +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOption") +
+      ",\n wrote AS (\n INSERT INTO public.service_estimate_options (id, tenant_id, estimate_id, name, discount_pct, sort_order)\n SELECT $3::uuid, p.tenant_id, p.id, $4, $5, $6 FROM p\n RETURNING id, estimate_id, tenant_id\n)\n SELECT wrote.id FROM wrote",
     [tenantId, id, optionId, name, 0, sortOrder]
   );
   if (!inserted[0]) await throwIfNotDraft(tenantId, id, "Estimate not found");
@@ -744,12 +752,12 @@ export async function addOption(
     );
     if (!src[0]) throw serviceClientError(404, "Option not found");
     await sql(
-      withParentBump(
-        "UPDATE public.service_estimate_options o SET name = $3, discount_pct = $4, updated_at = now()\n FROM public.service_estimates e\n WHERE " +
-          serviceTenantSql("o", "$1") +
-          " AND o.id = $2::uuid AND e.id = o.estimate_id AND e.tenant_id = o.tenant_id AND e.status = 'draft'\n RETURNING o.id, o.estimate_id, o.tenant_id"
-      ),
-      [tenantId, optionId, name || text(src[0].name) + " copy", num(src[0].discount_pct)]
+      "WITH " +
+        parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionCopy") +
+        ",\n wrote AS (\n UPDATE public.service_estimate_options o SET name = $3, discount_pct = $4, updated_at = now()\n FROM p\n WHERE " +
+        serviceTenantSql("o", "$1") +
+        " AND o.id = $5::uuid AND o.estimate_id = p.id AND o.tenant_id = p.tenant_id\n RETURNING o.id, o.estimate_id, o.tenant_id\n)\n SELECT wrote.id FROM wrote",
+      [tenantId, id, name || text(src[0].name) + " copy", num(src[0].discount_pct), optionId]
     );
     const lines = await sql(
       "SELECT l.* FROM public.service_estimate_lines l\n JOIN public.service_estimate_options o ON o.id = l.option_id AND o.tenant_id = l.tenant_id\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = l.tenant_id\n WHERE " +
@@ -761,11 +769,9 @@ export async function addOption(
       const line = lines[i];
       const newLineId = newServiceId();
       await sql(
-        withParentBump(
-          "INSERT INTO public.service_estimate_lines (\n id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, part_id, service_id, qty, sort_order\n ) SELECT $3::uuid, e.tenant_id, $4::uuid, $5,\n $6::uuid, $7::uuid, $8, $9::uuid, $10::uuid, $11, $12\n FROM public.service_estimates e\n WHERE " +
-            serviceTenantSql("e", "$1") +
-            " AND e.id = $2::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n RETURNING id, $2::uuid AS estimate_id, tenant_id"
-        ),
+        "WITH " +
+          parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionLine") +
+          ",\n wrote AS (\n INSERT INTO public.service_estimate_lines (\n id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, part_id, service_id, qty, sort_order\n ) SELECT $3::uuid, p.tenant_id, $4::uuid, $5,\n $6::uuid, $7::uuid, $8, $9::uuid, $10::uuid, $11, $12 FROM p\n RETURNING id\n)\n SELECT wrote.id FROM wrote",
         [
           tenantId,
           id,
@@ -787,11 +793,9 @@ export async function addOption(
       );
       for (let p = 0; p < parts.length; p++) {
         await sql(
-          withParentBump(
-            "INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty)\n SELECT e.tenant_id, $3::uuid, $4::uuid, $5\n FROM public.service_estimates e\n WHERE " +
-              serviceTenantSql("e", "$1") +
-              " AND e.id = $2::uuid AND e.status = 'draft'\n RETURNING line_id AS id, $2::uuid AS estimate_id, tenant_id"
-          ),
+          "WITH " +
+            parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionPart") +
+            ",\n wrote AS (\n INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty)\n SELECT p.tenant_id, $3::uuid, $4::uuid, $5 FROM p\n RETURNING line_id AS id\n)\n SELECT wrote.id FROM wrote",
           [tenantId, id, newLineId, String(parts[p].part_id), num(parts[p].qty)]
         );
       }
@@ -812,11 +816,11 @@ export async function updateOption(
   const name = input.name != null ? text(input.name, "Option") : null;
   const discount = input.discountPct != null ? clampDiscountPct(input.discountPct) : null;
   const rows = await sql(
-    withParentBump(
-      "UPDATE public.service_estimate_options o\n SET name = COALESCE($4, o.name),\n discount_pct = COALESCE($5, o.discount_pct),\n updated_at = now()\n FROM public.service_estimates e\n WHERE " +
-        serviceTenantSql("o", "$1") +
-        " AND o.id = $3::uuid AND e.id = o.estimate_id AND e.tenant_id = o.tenant_id\n AND e.id = $2::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n RETURNING o.id, o.estimate_id, o.tenant_id"
-    ),
+    "WITH " +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:updateOption") +
+      ",\n wrote AS (\n UPDATE public.service_estimate_options o\n SET name = COALESCE($4, o.name),\n discount_pct = COALESCE($5, o.discount_pct),\n updated_at = now()\n FROM p\n WHERE " +
+      serviceTenantSql("o", "$1") +
+      " AND o.id = $3::uuid AND o.estimate_id = p.id AND o.tenant_id = p.tenant_id -- url:updateOption\n RETURNING o.id, o.estimate_id, o.tenant_id\n)\n SELECT wrote.id FROM wrote",
     [tenantId, eid, oid, name, discount]
   );
   if (!rows[0]) await throwIfNotDraft(tenantId, eid, "Option not found");
@@ -828,14 +832,13 @@ export async function deleteOption(tenantId: string, estimateId: string, optionI
   const oid = requireUuid(optionId, "Option not found");
   const sql = getSql();
   const rows = await sql(
-    "WITH draft AS (\n" +
-      " SELECT e.id FROM public.service_estimates e\n WHERE " +
-      serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n),\n" +
-      "count_ok AS (\n SELECT 1 AS ok FROM public.service_estimate_options o\n JOIN draft d ON d.id = o.estimate_id\n WHERE " +
+    "WITH " +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:deleteOption") +
+      ",\n" +
+      "count_ok AS (\n SELECT 1 AS ok FROM public.service_estimate_options o\n JOIN p ON p.id = o.estimate_id AND p.tenant_id = o.tenant_id\n WHERE " +
       serviceTenantSql("o", "$1") +
       " HAVING COUNT(*) > 1\n),\n" +
-      "opt AS (\n SELECT o.id FROM public.service_estimate_options o\n JOIN draft d ON d.id = o.estimate_id\n JOIN count_ok c ON true\n WHERE " +
+      "opt AS (\n SELECT o.id FROM public.service_estimate_options o\n JOIN p ON p.id = o.estimate_id AND p.tenant_id = o.tenant_id\n JOIN count_ok c ON true\n WHERE " +
       serviceTenantSql("o", "$1") +
       " AND o.id = $3::uuid\n),\n" +
       "del_parts AS (\n DELETE FROM public.service_estimate_line_parts p\n USING public.service_estimate_lines l, opt\n WHERE " +
@@ -846,8 +849,7 @@ export async function deleteOption(tenantId: string, estimateId: string, optionI
       " AND l.option_id = opt.id\n RETURNING l.id\n),\n" +
       "deleted AS (\n DELETE FROM public.service_estimate_options o\n USING opt\n WHERE " +
       serviceTenantSql("o", "$1") +
-      " AND o.id = opt.id\n RETURNING o.id, o.estimate_id, o.tenant_id\n),\n" +
-      "bump AS (\n UPDATE public.service_estimates e SET updated_at = clock_timestamp()\n FROM deleted\n WHERE e.id = deleted.estimate_id AND e.tenant_id = deleted.tenant_id AND e.status = 'draft'\n RETURNING e.id\n)\n SELECT deleted.id FROM deleted",
+      " AND o.id = opt.id\n RETURNING o.id, o.estimate_id, o.tenant_id\n)\n SELECT deleted.id FROM deleted",
     [tenantId, eid, oid]
   );
   if (!rows[0]) {
@@ -895,19 +897,19 @@ export async function addLine(
   );
   const lineId = newServiceId();
   const rows = await sql(
-    withParentBump(
-      "INSERT INTO public.service_estimate_lines (\n id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, part_id, service_id, qty, sort_order\n ) SELECT $4::uuid, e.tenant_id, o.id, $5,\n $6::uuid, $7::uuid, $8, $9::uuid, $10::uuid, $11, $12\n FROM public.service_estimate_options o\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = o.tenant_id\n WHERE " +
-        serviceTenantSql("o", "$1") +
-        " AND e.id = $2::uuid AND o.id = $3::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_equipment_models m WHERE " +
-        serviceTenantSql("m", "$1") +
-        " AND m.id = $6::uuid))\n AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_installed_equipment ie WHERE " +
-        serviceTenantSql("ie", "$1") +
-        " AND ie.id = $7::uuid AND ie.deleted_at IS NULL))\n AND ($9::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_parts p WHERE " +
-        serviceTenantSql("p", "$1") +
-        " AND p.id = $9::uuid))\n AND ($10::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_services s WHERE " +
-        serviceTenantSql("s", "$1") +
-        " AND s.id = $10::uuid))\n RETURNING id, $2::uuid AS estimate_id, tenant_id"
-    ),
+    "WITH " +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addLine") +
+      ",\n wrote AS (\n INSERT INTO public.service_estimate_lines (\n id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, part_id, service_id, qty, sort_order\n ) SELECT $4::uuid, p.tenant_id, o.id, $5,\n $6::uuid, $7::uuid, $8, $9::uuid, $10::uuid, $11, $12\n FROM p\n JOIN public.service_estimate_options o ON o.estimate_id = p.id AND o.tenant_id = p.tenant_id AND o.id = $3::uuid\n WHERE " +
+      serviceTenantSql("o", "$1") +
+      "\n AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_equipment_models m WHERE " +
+      serviceTenantSql("m", "$1") +
+      " AND m.id = $6::uuid))\n AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_installed_equipment ie WHERE " +
+      serviceTenantSql("ie", "$1") +
+      " AND ie.id = $7::uuid AND ie.deleted_at IS NULL))\n AND ($9::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_parts pt WHERE " +
+      serviceTenantSql("pt", "$1") +
+      " AND pt.id = $9::uuid))\n AND ($10::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_services s WHERE " +
+      serviceTenantSql("s", "$1") +
+      " AND s.id = $10::uuid))\n RETURNING id\n)\n SELECT wrote.id FROM wrote",
     [
       tenantId,
       eid,
@@ -985,8 +987,8 @@ export async function updateLine(
   const current = await sql(
     "SELECT l.kind, l.mode, l.qty, l.part_id, l.service_id, l.model_id\n FROM public.service_estimate_lines l\n JOIN public.service_estimate_options o ON o.id = l.option_id AND o.tenant_id = l.tenant_id\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = l.tenant_id\n WHERE " +
       serviceTenantSql("l", "$1") +
-      " AND l.id = $2::uuid AND e.id = $3::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, lid, eid]
+      " AND l.id = $3::uuid AND e.deleted_at IS NULL AND $2::uuid IS NOT NULL\n LIMIT 1",
+    [tenantId, eid, lid]
   );
   if (!current[0]) await throwIfNotDraft(tenantId, eid, "Line not found");
   const kind = asKind(current[0].kind);
@@ -997,18 +999,18 @@ export async function updateLine(
   const nextService = serviceId !== undefined ? serviceId : current[0].service_id ? String(current[0].service_id) : null;
   const nextModel = modelId !== undefined ? modelId : current[0].model_id ? String(current[0].model_id) : null;
   const rows = await sql(
-    withParentBump(
-      "UPDATE public.service_estimate_lines l\n SET mode = $4,\n qty = $5,\n part_id = $6::uuid,\n service_id = $7::uuid,\n model_id = $8::uuid,\n updated_at = now()\n FROM public.service_estimate_options o, public.service_estimates e\n WHERE " +
-        serviceTenantSql("l", "$1") +
-        " AND l.id = $2::uuid AND o.id = l.option_id AND o.tenant_id = l.tenant_id\n AND e.id = o.estimate_id AND e.tenant_id = l.tenant_id AND e.id = $3::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_parts p WHERE " +
-        serviceTenantSql("p", "$1") +
-        " AND p.id = $6::uuid))\n AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_services s WHERE " +
-        serviceTenantSql("s", "$1") +
-        " AND s.id = $7::uuid))\n AND ($8::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_equipment_models m WHERE " +
-        serviceTenantSql("m", "$1") +
-        " AND m.id = $8::uuid))\n RETURNING l.id, e.id AS estimate_id, l.tenant_id"
-    ),
-    [tenantId, lid, eid, mode == null ? null : String(mode), qty, nextPart, nextService, nextModel]
+    "WITH " +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:updateLine") +
+      ",\n wrote AS (\n UPDATE public.service_estimate_lines l\n SET mode = $4,\n qty = $5,\n part_id = $6::uuid,\n service_id = $7::uuid,\n model_id = $8::uuid,\n updated_at = now()\n FROM p, public.service_estimate_options o\n WHERE " +
+      serviceTenantSql("l", "$1") +
+      " AND l.id = $3::uuid AND o.id = l.option_id AND o.tenant_id = l.tenant_id\n AND o.estimate_id = p.id AND o.tenant_id = p.tenant_id -- url:updateLine\n AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_parts pt WHERE " +
+      serviceTenantSql("pt", "$1") +
+      " AND pt.id = $6::uuid))\n AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_services s WHERE " +
+      serviceTenantSql("s", "$1") +
+      " AND s.id = $7::uuid))\n AND ($8::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_equipment_models m WHERE " +
+      serviceTenantSql("m", "$1") +
+      " AND m.id = $8::uuid))\n RETURNING l.id\n)\n SELECT wrote.id FROM wrote",
+    [tenantId, eid, lid, mode == null ? null : String(mode), qty, nextPart, nextService, nextModel]
   );
   if (!rows[0]) {
     if (nextPart) {
@@ -1059,19 +1061,20 @@ async function replaceLineParts(
   const json = partsJson(parts);
   const sql = getSql();
   const rows = await sql(
-    "WITH line AS (\n SELECT l.id, e.id AS estimate_id, e.tenant_id FROM public.service_estimate_lines l\n JOIN public.service_estimate_options o ON o.id = l.option_id AND o.tenant_id = l.tenant_id\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = l.tenant_id\n WHERE " +
+    "WITH " +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:setLineParts") +
+      ",\n line AS (\n SELECT l.id, p.id AS estimate_id, p.tenant_id FROM p\n JOIN public.service_estimate_options o ON o.estimate_id = p.id AND o.tenant_id = p.tenant_id\n JOIN public.service_estimate_lines l ON l.option_id = o.id AND l.tenant_id = p.tenant_id\n WHERE " +
       serviceTenantSql("l", "$1") +
-      " AND l.id = $3::uuid AND e.id = $2::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n),\n" +
+      " AND l.id = $3::uuid\n),\n" +
       "wanted AS (\n SELECT x.part_id, x.qty FROM jsonb_to_recordset($4::jsonb) AS x(part_id uuid, qty numeric)\n WHERE x.qty > 0\n),\n" +
-      "ok AS (\n SELECT w.part_id, w.qty FROM wanted w\n JOIN public.service_parts p ON p.id = w.part_id AND " +
-      serviceTenantSql("p", "$1") +
+      "ok AS (\n SELECT w.part_id, w.qty FROM wanted w\n JOIN public.service_parts pt ON pt.id = w.part_id AND " +
+      serviceTenantSql("pt", "$1") +
       "\n),\n" +
       "gate AS (\n SELECT 1 AS ok FROM line\n WHERE (SELECT COUNT(*) FROM wanted) = (SELECT COUNT(*) FROM ok)\n),\n" +
-      "del AS (\n DELETE FROM public.service_estimate_line_parts p\n USING line, gate\n WHERE " +
-      serviceTenantSql("p", "$1") +
-      " AND p.line_id = line.id\n RETURNING p.part_id\n),\n" +
-      "ins AS (\n INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty)\n SELECT $1::uuid, line.id, ok.part_id, ok.qty FROM line, ok, gate\n RETURNING part_id\n),\n" +
-      "bump AS (\n UPDATE public.service_estimates e SET updated_at = clock_timestamp()\n FROM line, gate\n WHERE e.id = line.estimate_id AND e.tenant_id = line.tenant_id AND e.status = 'draft'\n RETURNING e.id\n)\n" +
+      "del AS (\n DELETE FROM public.service_estimate_line_parts pr\n USING line, gate\n WHERE " +
+      serviceTenantSql("pr", "$1") +
+      " AND pr.line_id = line.id\n RETURNING pr.part_id\n),\n" +
+      "ins AS (\n INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty)\n SELECT p.tenant_id, line.id, ok.part_id, ok.qty FROM p, line, ok, gate\n RETURNING part_id\n)\n" +
       "SELECT line.id FROM line JOIN gate ON true",
     [tenantId, estimateId, lineId, json]
   );
@@ -1096,16 +1099,17 @@ export async function deleteLine(tenantId: string, estimateId: string, lineId: s
   const lid = requireUuid(lineId, "Line not found");
   const sql = getSql();
   const rows = await sql(
-    "WITH line AS (\n SELECT l.id, e.id AS estimate_id, e.tenant_id FROM public.service_estimate_lines l\n JOIN public.service_estimate_options o ON o.id = l.option_id AND o.tenant_id = l.tenant_id\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = l.tenant_id\n WHERE " +
+    "WITH " +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:deleteLine") +
+      ",\n line AS (\n SELECT l.id, p.id AS estimate_id, p.tenant_id FROM p\n JOIN public.service_estimate_options o ON o.estimate_id = p.id AND o.tenant_id = p.tenant_id\n JOIN public.service_estimate_lines l ON l.option_id = o.id AND l.tenant_id = p.tenant_id\n WHERE " +
       serviceTenantSql("l", "$1") +
-      " AND l.id = $3::uuid AND e.id = $2::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n),\n" +
-      "del_parts AS (\n DELETE FROM public.service_estimate_line_parts p USING line\n WHERE " +
-      serviceTenantSql("p", "$1") +
-      " AND p.line_id = line.id\n RETURNING p.line_id\n),\n" +
-      "deleted AS (\n DELETE FROM public.service_estimate_lines l USING line\n WHERE " +
+      " AND l.id = $3::uuid -- wrote:deleteLine\n),\n" +
+      "del_parts AS (\n DELETE FROM public.service_estimate_line_parts pr USING line\n WHERE " +
+      serviceTenantSql("pr", "$1") +
+      " AND pr.line_id = line.id\n RETURNING pr.line_id\n),\n" +
+      "deleted AS (\n DELETE FROM public.service_estimate_lines l USING line, p -- wrote:deleteLine\n WHERE " +
       serviceTenantSql("l", "$1") +
-      " AND l.id = line.id\n RETURNING l.id, line.estimate_id, line.tenant_id\n),\n" +
-      "bump AS (\n UPDATE public.service_estimates e SET updated_at = clock_timestamp()\n FROM deleted\n WHERE e.id = deleted.estimate_id AND e.tenant_id = deleted.tenant_id AND e.status = 'draft'\n RETURNING e.id\n)\n SELECT deleted.id FROM deleted",
+      " AND l.id = line.id AND line.estimate_id = p.id\n RETURNING l.id\n)\n SELECT deleted.id FROM deleted",
     [tenantId, eid, lid]
   );
   if (!rows[0]) await throwIfNotDraft(tenantId, eid, "Line not found");
@@ -1214,8 +1218,8 @@ export async function presentEstimate(tenantId: string, estimateId: string): Pro
   if (status === "sold" || status === "declined") {
     throw serviceClientError(400, "Cannot present a sold or declined estimate");
   }
-  if (status === "presented") return getEstimate(tenantId, id);
   const payload = await computeSnapshotPayload(tenantId, id);
+  if (presentRaceHookForTests) await presentRaceHookForTests();
   const rows = await sql(
     "WITH e AS (\n UPDATE public.service_estimates est\n SET status = 'presented', presented_at = now(), updated_at = clock_timestamp()\n WHERE " +
       serviceTenantSql("est", "$1") +

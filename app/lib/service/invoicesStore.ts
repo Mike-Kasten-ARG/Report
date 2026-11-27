@@ -220,6 +220,11 @@ function invoiceLinesFromSnaps(
 /** Second create of the same sold estimate is 200 with existing:true (same id, no duplicate). Not 409. */
 export type InvoiceCreateResult = { invoice: InvoiceDetailDto; existing: boolean };
 
+let invoiceCreateRaceHookForTests: null | (() => Promise<void>) = null;
+export function setInvoiceCreateRaceHookForTests(fn: null | (() => Promise<void>)): void {
+  invoiceCreateRaceHookForTests = fn;
+}
+
 export async function createInvoiceFromSoldEstimate(
   tenantId: string,
   input: { estimateId: string; createdBy?: string; invoiceDate?: string | null }
@@ -243,6 +248,7 @@ export async function createInvoiceFromSoldEstimate(
     [tenantId, estimateId]
   );
   if (existing[0]) return { invoice: await getInvoice(tenantId, String(existing[0].id)), existing: true };
+  if (invoiceCreateRaceHookForTests) await invoiceCreateRaceHookForTests();
   const snapTotal = roundMoney(num(header[0].snap_total));
   const snapSubtotal = roundMoney(num(header[0].snap_subtotal));
   const snapDiscount = roundMoney(num(header[0].snap_discount));

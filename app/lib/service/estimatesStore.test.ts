@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { D_IDS, openServicePglite, presentThenSign, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
+import { D_IDS, resetServicePglite, presentThenSign, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
 import { setServiceSqlForTests } from "./dSql";
 import { declineEstimate, getEstimate, presentEstimate, signEstimate } from "./estimatesStore";
 
@@ -12,11 +12,16 @@ function money(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-test("PGlite: EST-3101 draft live totals match prototype", async function () {
-  const { sql } = await openServicePglite();
+async function fresh() {
+  const sql = await resetServicePglite();
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
+  return sql;
+}
+
+test("PGlite: EST-3101 draft live totals match prototype", async function () {
+  const sql = await fresh();
   const estimate = await getEstimate(D_IDS.tenant, D_IDS.estimate);
   const repair = estimate.options.find(function (o) {
     return o.name === "Repair";
@@ -34,10 +39,7 @@ test("PGlite: EST-3101 draft live totals match prototype", async function () {
 });
 
 test("mutation: pricebook edit after present does not change snapped totals", async function () {
-  const { sql } = await openServicePglite();
-  setServiceSqlForTests(sql);
-  await seedEst3101Catalog(sql);
-  await seedEst3101Draft(sql);
+  const sql = await fresh();
   await presentEstimate(D_IDS.tenant, D_IDS.estimate);
   const before = await getEstimate(D_IDS.tenant, D_IDS.estimate);
   const repairBefore = before.options.find(function (o) {
@@ -56,10 +58,7 @@ test("mutation: pricebook edit after present does not change snapped totals", as
 });
 
 test("sign stores signer name, time, and IP and keeps snapshot", async function () {
-  const { sql } = await openServicePglite();
-  setServiceSqlForTests(sql);
-  await seedEst3101Catalog(sql);
-  await seedEst3101Draft(sql);
+  const sql = await fresh();
   const signed = await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair, {
     ip: "203.0.113.44",
   });
@@ -75,10 +74,7 @@ test("sign stores signer name, time, and IP and keeps snapshot", async function 
 });
 
 test("decline without present does not snapshot prices", async function () {
-  const { sql } = await openServicePglite();
-  setServiceSqlForTests(sql);
-  await seedEst3101Catalog(sql);
-  await seedEst3101Draft(sql);
+  const sql = await fresh();
   const declined = await declineEstimate(D_IDS.tenant, D_IDS.estimate);
   assert.equal(declined.status, "declined");
   const repair = declined.options.find(function (o) {
@@ -96,10 +92,7 @@ test("decline without present does not snapshot prices", async function () {
 });
 
 test("sign without agreement is 400", async function () {
-  const { sql } = await openServicePglite();
-  setServiceSqlForTests(sql);
-  await seedEst3101Catalog(sql);
-  await seedEst3101Draft(sql);
+  const sql = await fresh();
   await assert.rejects(
     function () {
       return signEstimate(D_IDS.tenant, D_IDS.estimate, {

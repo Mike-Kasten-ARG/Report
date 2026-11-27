@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Guard mutants for AskMike Service D. Restores sources after each mutant.
- * Local only — never run against a live DB. Single-guard S1–S24 (EPM list)
- * plus extras. Baseline red fails the run.
+ * EPM 30-mutant single-guard set (S1–S28 + S1b + S29). Kills must be
+ * assertion/behavior, not 42P18. Tenant mutants keep $1 referenced.
+ * Local only — never run against a live DB. Baseline red fails the run.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -50,7 +51,7 @@ const tests = [
 function runTests() {
   const result = spawnSync(
     process.execPath,
-    [tsxCli, "--test", "--test-force-exit", "--experimental-test-module-mocks"].concat(tests),
+    [tsxCli, "--test", "--test-timeout=120000", "--test-force-exit", "--experimental-test-module-mocks"].concat(tests),
     { cwd: root, encoding: "utf8", env: { ...process.env, TZ: "UTC" } }
   );
   const out = (result.stdout || "") + (result.stderr || "");
@@ -63,23 +64,37 @@ function runTests() {
 const mutants = [
   {
     id: "S1",
-    name: "presented JS throw off (keep SQL draft)",
+    name: "present CTE status",
     apply: function () {
       patch(
         "estimates",
-        "if (status === \"presented\") throw serviceClientError(409, \"This estimate is locked. Revise to draft to edit.\");",
-        "",
+        "AND est.status = 'draft' AND est.deleted_at IS NULL AND est.updated_at = $3::timestamptz",
+        "AND est.status IN ('draft','presented') AND est.deleted_at IS NULL AND est.updated_at = $3::timestamptz",
         "S1"
       );
     },
   },
   {
-    id: "S2",
-    name: "presented SQL draft lock off (keep JS throw)",
+    id: "S1b",
+    name: "present updated_at CAS",
     apply: function () {
-      writeFileSync(
-        FILES.estimates,
-        originals.estimates.split("AND e.status = 'draft'").join("AND e.status IN ('draft','presented')")
+      patch(
+        "estimates",
+        "AND est.status = 'draft' AND est.deleted_at IS NULL AND est.updated_at = $3::timestamptz",
+        "AND est.status = 'draft' AND est.deleted_at IS NULL AND $3::timestamptz IS NOT NULL",
+        "S1b"
+      );
+    },
+  },
+  {
+    id: "S2",
+    name: "revise CTE",
+    apply: function () {
+      patch(
+        "estimates",
+        "AND est.id = $2::uuid AND est.status = 'presented' AND est.deleted_at IS NULL",
+        "AND est.id = $2::uuid AND est.status = 'draft' AND est.deleted_at IS NULL",
+        "S2"
       );
     },
   },
@@ -97,12 +112,12 @@ const mutants = [
   },
   {
     id: "S4",
-    name: "sign declined SQL off (keep JS)",
+    name: "sign snapped_at",
     apply: function () {
       patch(
         "estimates",
-        "AND e.id = $2::uuid AND e.status = 'presented' AND e.sold_option_id IS NULL",
-        "AND e.id = $2::uuid AND e.status IN ('presented','declined') AND e.sold_option_id IS NULL",
+        "AND o.snapped_at = $6::timestamptz AND o.snap_total = $7::numeric",
+        "AND $6::timestamptz IS NOT NULL AND o.snap_total = $7::numeric",
         "S4"
       );
     },
@@ -132,8 +147,8 @@ const mutants = [
     apply: function () {
       patch(
         "estimates",
-        "AND o.id = $3::uuid AND e.id = o.estimate_id AND e.tenant_id = o.tenant_id",
-        "AND o.id = $3::uuid AND e.tenant_id = o.tenant_id",
+        "WHERE o.id = $3::uuid AND o.estimate_id = e.id AND o.tenant_id = e.tenant_id",
+        "WHERE o.id = $3::uuid AND o.tenant_id = e.tenant_id",
         "S7"
       );
     },
@@ -152,12 +167,12 @@ const mutants = [
   },
   {
     id: "S9",
-    name: "sign EXISTS snap match off (keep presented + $6/$7 binds)",
+    name: "setLineParts draft gate",
     apply: function () {
       patch(
         "estimates",
-        "AND EXISTS (\\n SELECT 1 FROM public.service_estimate_options o\\n WHERE o.id = $3::uuid AND o.estimate_id = e.id AND o.tenant_id = e.tenant_id\\n AND o.snapped_at = $6::timestamptz AND o.snap_total = $7::numeric\\n )",
-        "AND $6::timestamptz IS NOT NULL AND $7::numeric IS NOT NULL",
+        "AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:setLineParts",
+        "AND e.deleted_at IS NULL -- lock:setLineParts",
         "S9"
       );
     },
@@ -176,12 +191,12 @@ const mutants = [
   },
   {
     id: "S11",
-    name: "getEstimate tenant predicate off",
+    name: "getEstimate tenant predicate off (keep $1 bind)",
     apply: function () {
       patch(
         "estimates",
-        "WHERE \" + serviceTenantSql(\"e\", \"$1\") + \" AND e.id = $2::uuid AND e.deleted_at IS NULL\\n LIMIT 1\", [tenantId, id]",
-        "WHERE e.id = $2::uuid AND e.deleted_at IS NULL\\n LIMIT 1\", [tenantId, id]",
+        "JOIN public.service_locations loc ON loc.id = j.location_id AND loc.tenant_id = e.tenant_id\\n WHERE \" + serviceTenantSql(\"e\", \"$1\") + \" AND e.id = $2::uuid AND e.deleted_at IS NULL\\n LIMIT 1\", [tenantId, id]",
+        "JOIN public.service_locations loc ON loc.id = j.location_id AND loc.tenant_id = e.tenant_id\\n WHERE $1::uuid IS NOT NULL AND e.id = $2::uuid AND e.deleted_at IS NULL\\n LIMIT 1\", [tenantId, id]",
         "S11"
       );
     },
@@ -195,9 +210,14 @@ const mutants = [
   },
   {
     id: "S13",
-    name: "qty > 0 JS off",
+    name: "deleteOption draft gate",
     apply: function () {
-      patch("estimates", "if (!(qty > 0)) throw serviceClientError(400, \"qty must be greater than 0\");", "", "S13");
+      patch(
+        "estimates",
+        "AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:deleteOption",
+        "AND e.deleted_at IS NULL -- lock:deleteOption",
+        "S13"
+      );
     },
   },
   {
@@ -214,36 +234,36 @@ const mutants = [
   },
   {
     id: "S15",
-    name: "invoice existing-row return off",
+    name: "invoice existing-row return becomes 409",
     apply: function () {
       patch(
         "invoices",
         "if (existing[0]) return { invoice: await getInvoice(tenantId, String(existing[0].id)), existing: true };",
-        "",
+        "if (existing[0]) throw serviceClientError(409, \"Invoice already exists\");",
         "S15"
       );
     },
   },
   {
     id: "S16",
-    name: "invoice NOT EXISTS off (keep CAS $3)",
+    name: "updateLine CTE draft gate",
     apply: function () {
       patch(
-        "invoices",
-        "AND e.updated_at = $3::timestamptz\\n AND NOT EXISTS (\\n SELECT 1 FROM public.service_invoices i\\n WHERE i.tenant_id = e.tenant_id AND i.estimate_id = e.id AND i.voided_at IS NULL\\n )",
-        "AND e.updated_at = $3::timestamptz",
+        "estimates",
+        "AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:updateLine",
+        "AND e.deleted_at IS NULL -- lock:updateLine",
         "S16"
       );
     },
   },
   {
     id: "S17",
-    name: "invoice CAS updated_at off (keep NOT EXISTS, keep $3 bind)",
+    name: "updateLine URL join",
     apply: function () {
       patch(
-        "invoices",
-        "AND e.updated_at = $3::timestamptz",
-        "AND $3::timestamptz IS NOT NULL",
+        "estimates",
+        "AND o.estimate_id = p.id AND o.tenant_id = p.tenant_id -- url:updateLine",
+        "AND o.tenant_id = p.tenant_id -- url:updateLine",
         "S17"
       );
     },
@@ -281,12 +301,12 @@ const mutants = [
   },
   {
     id: "S21",
-    name: "payment method required off",
+    name: "invoice-lock tenant predicate off (keep $1 bind)",
     apply: function () {
       patch(
         "invoices",
-        "if (!method) throw serviceClientError(400, \"method is required (cash, check, card, ACH, financing, other)\");",
-        "",
+        "LEFT JOIN public.service_estimate_options o ON o.id = e.sold_option_id AND o.tenant_id = e.tenant_id\\n WHERE \" +\n      serviceTenantSql(\"e\", \"$1\") +\n      \" AND e.id = $2::uuid AND e.deleted_at IS NULL\\n LIMIT 1",
+        "LEFT JOIN public.service_estimate_options o ON o.id = e.sold_option_id AND o.tenant_id = e.tenant_id\\n WHERE $1::uuid IS NOT NULL AND e.id = $2::uuid AND e.deleted_at IS NULL\\n LIMIT 1",
         "S21"
       );
     },
@@ -300,31 +320,37 @@ const mutants = [
   },
   {
     id: "S23",
-    name: "listInvoices tenant predicate off",
+    name: "listInvoices tenant predicate off (keep $1 bind)",
     apply: function () {
-      patch(
-        "invoices",
-        "WHERE \" +\n          serviceTenantSql(\"i\", \"$1\") +\n          \" AND i.voided_at IS NULL\\n ORDER BY i.number DESC\",",
-        "WHERE i.voided_at IS NULL\\n ORDER BY i.number DESC\",",
-        "S23"
-      );
+      let src = originals.invoices;
+      const a = "WHERE \" +\n          serviceTenantSql(\"i\", \"$1\") +\n          \" AND i.voided_at IS NULL\\n ORDER BY i.number DESC\",";
+      const b = "WHERE \" +\n          serviceTenantSql(\"i\", \"$1\") +\n          \" AND i.job_id = $2::uuid AND i.voided_at IS NULL\\n ORDER BY i.number DESC\",";
+      if (!src.includes(a) || !src.includes(b)) throw new Error("S23: needle not found in invoices");
+      src = src.split(a).join("WHERE $1::uuid IS NOT NULL AND i.voided_at IS NULL\\n ORDER BY i.number DESC\",");
+      src = src.split(b).join("WHERE $1::uuid IS NOT NULL AND i.job_id = $2::uuid AND i.voided_at IS NULL\\n ORDER BY i.number DESC\",");
+      writeFileSync(FILES.invoices, src);
     },
   },
   {
     id: "S24",
-    name: "withServiceWrite auth fail passthrough off",
+    name: "payment tenant predicate off (keep $1 bind)",
     apply: function () {
-      patch("dWrite", "if (!scoped.ok) return scoped.response;", "if (!scoped.ok) { /* off */ }", "S24");
+      patch(
+        "invoices",
+        "updated_at = now()\\n WHERE \" +\n      serviceTenantSql(\"i\", \"$1\") +\n      \" AND i.id = $2::uuid AND i.status <> 'void'",
+        "updated_at = now()\\n WHERE $1::uuid IS NOT NULL AND i.id = $2::uuid AND i.status <> 'void'",
+        "S24"
+      );
     },
   },
   {
     id: "S25",
-    name: "getInvoice tenant predicate off",
+    name: "deleteLine parent bump",
     apply: function () {
       patch(
-        "invoices",
-        "LEFT JOIN public.service_estimates e ON e.id = i.estimate_id AND e.tenant_id = i.tenant_id\\n WHERE \" +\n      serviceTenantSql(\"i\", \"$1\") +\n      \" AND i.id = $2::uuid\\n LIMIT 1\",",
-        "LEFT JOIN public.service_estimates e ON e.id = i.estimate_id AND e.tenant_id = i.tenant_id\\n WHERE i.id = $2::uuid\\n LIMIT 1\",",
+        "estimates",
+        "AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:deleteLine",
+        "AND e.deleted_at IS NULL -- lock:deleteLine",
         "S25"
       );
     },
@@ -345,13 +371,20 @@ const mutants = [
   },
   {
     id: "S28",
-    name: "payment zero amount allowed",
+    name: "ctid, concurrency",
+    apply: function () {
+      patch("invoices", "AND prev.ctid = j.ctid\\n AND prev.status IN", "AND prev.status IN", "S28");
+    },
+  },
+  {
+    id: "S29",
+    name: "invoice CAS updated_at off (keep $3 bind)",
     apply: function () {
       patch(
-        "dSql",
-        "if (!(n > 0) || n > 9999999999.99) {\n    throw serviceClientError(400, \"amount must be a non-zero number\");\n  }",
-        "if (n > 9999999999.99) {\n    throw serviceClientError(400, \"amount must be a non-zero number\");\n  }",
-        "S28"
+        "invoices",
+        "AND e.status = 'sold' AND e.deleted_at IS NULL AND e.updated_at = $3::timestamptz",
+        "AND e.status = 'sold' AND e.deleted_at IS NULL AND $3::timestamptz IS NOT NULL",
+        "S29"
       );
     },
   },
@@ -374,7 +407,7 @@ if (base.failed) {
 }
 console.log("BASELINE ok", base.out);
 
-const only = new Set(process.argv.slice(2).filter(function (a) { return /^(S|M)\d+$/.test(a); }));
+const only = new Set(process.argv.slice(2).filter(function (a) { return /^(S|M)\d+[a-z]?$/.test(a); }));
 const selected = only.size ? mutants.filter(function (m) { return only.has(m.id); }) : mutants;
 
 let killed = 0;
