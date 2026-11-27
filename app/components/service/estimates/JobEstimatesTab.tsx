@@ -88,7 +88,7 @@ export default function JobEstimatesTab({
   }
 
   if (pickOne) return <PickOneTenantNotice title="Estimates" />;
-  if (error) return <p className="text-sm text-rose-300">{error}</p>;
+  if (error) return <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>;
   if (!estimate) {
     return (
       <div className="rounded-xl border border-dashed border-m-border p-8 text-center">
@@ -114,6 +114,9 @@ export default function JobEstimatesTab({
         settings={settings}
         onSelectPresent={function () {
           window.location.href = "/service/estimates/" + estimate.id + "/present";
+        }}
+        onRevise={function () {
+          mutate("/api/service/estimates/" + estimate.id + "/revise", "POST");
         }}
         onDuplicate={function (optionId) {
           mutate("/api/service/estimates/" + estimate.id + "/options", "POST", { duplicateFrom: optionId });

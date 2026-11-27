@@ -24,7 +24,13 @@ export default function PresentView({
   settings: CompanySettings;
   print?: boolean;
   onClose?: () => void;
-  onSign?: (input: { optionId: string; signedBy: string; agreed: boolean }) => Promise<void> | void;
+  onSign?: (input: {
+    optionId: string;
+    signedBy: string;
+    agreed: boolean;
+    expectedTotal: number;
+    snappedAt: string | null;
+  }) => Promise<void> | void;
   onDecline?: () => Promise<void> | void;
 }) {
   const [chosen, setChosen] = useState<string | null>(estimate.soldOptionId);
@@ -177,7 +183,16 @@ export default function PresentView({
                 if (!onSign || !chosen) return;
                 setBusy(true);
                 try {
-                  await onSign({ optionId: chosen, signedBy: name.trim(), agreed: agreed });
+                  const option = estimate.options.find(function (o) {
+                    return o.id === chosen;
+                  });
+                  await onSign({
+                    optionId: chosen,
+                    signedBy: name.trim(),
+                    agreed: agreed,
+                    expectedTotal: option ? option.totals.total : 0,
+                    snappedAt: option ? option.snappedAt : null,
+                  });
                 } finally {
                   setBusy(false);
                 }

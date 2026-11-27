@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { serviceEstimatePresentHref } from "../../../lib/service/routes";
 import {
+  estimateLocked,
   formatMoney,
   type CompanySettings,
   type EstimateDetailDto,
@@ -18,6 +19,7 @@ export default function EstimateEditor({
   catalog,
   settings,
   onSelectPresent,
+  onRevise,
   onDuplicate,
   onAddOption,
   onRename,
@@ -31,6 +33,7 @@ export default function EstimateEditor({
   catalog: PricingCatalog;
   settings: CompanySettings;
   onSelectPresent?: () => void;
+  onRevise?: () => void;
   onDuplicate?: (optionId: string) => void;
   onAddOption?: () => void;
   onRename?: (name: string) => void;
@@ -49,7 +52,8 @@ export default function EstimateEditor({
     },
     [estimate.options, selected]
   );
-  const locked = estimate.status === "sold" || estimate.status === "declined";
+  const locked = estimateLocked(estimate.status);
+  const presented = estimate.status === "presented";
   const job = estimate.job;
 
   return (
@@ -69,7 +73,31 @@ export default function EstimateEditor({
           {estimate.signedBy ? <span className="text-xs text-m-text-muted">Approved by {estimate.signedBy}</span> : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          {locked ? null : (
+          {presented ? (
+            <>
+              <button
+                type="button"
+                className="rounded-lg border border-m-border px-3 py-1.5 text-sm"
+                onClick={function () {
+                  if (onRevise) onRevise();
+                }}
+              >
+                Revise
+              </button>
+              <a
+                href={serviceEstimatePresentHref(estimate.id)}
+                className="rounded-lg bg-m-accent px-3 py-1.5 text-sm font-medium text-m-on-accent"
+                onClick={function (event) {
+                  if (onSelectPresent) {
+                    event.preventDefault();
+                    onSelectPresent();
+                  }
+                }}
+              >
+                Present to customer
+              </a>
+            </>
+          ) : locked ? null : (
             <>
               <button
                 type="button"

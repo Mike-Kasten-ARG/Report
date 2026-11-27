@@ -281,8 +281,9 @@ export function parsePaymentMethod(value: unknown): PaymentMethod | null {
   return null;
 }
 
+/** D1: presented is locked until Revise returns it to draft. */
 export function estimateLocked(status: EstimateStatus): boolean {
-  return status === "sold" || status === "declined";
+  return status === "presented" || status === "sold" || status === "declined";
 }
 
 /** Snapshot is written on present/sign only — declined-without-present stays live. */

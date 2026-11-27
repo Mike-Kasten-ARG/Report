@@ -13,6 +13,8 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       signedBy: String(body.signedBy || body.signature || ""),
       agreed: body.agreed === true || body.agreed === "true" || body.agreed === 1,
       ip: auth.ip,
+      expectedTotal: body.expectedTotal as number | string | null,
+      snappedAt: body.snappedAt ? String(body.snappedAt) : null,
     });
     await auditService(
       request,

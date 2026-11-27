@@ -7,11 +7,48 @@ import {
   dateOrNull,
   getSql as getServiceSql,
   isoOrNull,
+  serviceClientError,
   type ServiceSql,
 } from "./db";
 
 export type { ServiceSql };
-export { nextNumber, serviceClientError, serviceHttpResponse, serviceTenantSql } from "./db";
+export { nextNumber, SERVICE_SEQUENCE_START, serviceClientError, serviceHttpResponse, serviceTenantSql } from "./db";
+
+export const SERVICE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Path ids: invalid UUID is 404 so Postgres never 500s on 22P02. */
+export function requireUuid(value: unknown, notFound = "Not found"): string {
+  const s = String(value == null ? "" : value).trim();
+  if (!SERVICE_UUID_RE.test(s)) throw serviceClientError(404, notFound);
+  return s;
+}
+
+/** Body ids: invalid UUID is 400. */
+export function requireUuidParam(value: unknown, message: string): string {
+  const s = String(value == null ? "" : value).trim();
+  if (!SERVICE_UUID_RE.test(s)) throw serviceClientError(400, message);
+  return s;
+}
+
+/**
+ * Cents-exact money. At most 2 decimal places, 0 < n ≤ numeric(12,2).
+ * D4: negatives (refunds) are 400 until v1.1.
+ */
+export function parseMoneyAmount(value: unknown): number {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw serviceClientError(400, "amount must be a non-zero number");
+    value = String(value);
+  }
+  const raw = String(value == null ? "" : value).trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+    throw serviceClientError(400, "amount must be a positive number with at most 2 decimal places");
+  }
+  const n = Number(raw);
+  if (!(n > 0) || n > 9999999999.99) {
+    throw serviceClientError(400, "amount must be a non-zero number");
+  }
+  return n;
+}
 
 let sqlOverride: ServiceSql | null = null;
 

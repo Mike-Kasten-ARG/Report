@@ -99,3 +99,36 @@ export async function seedEst3101Draft(sql: ServiceSql, tenantId = D_IDS.tenant)
   await sql("INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, qty, sort_order)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::uuid, $7, $8, $9)", [D_IDS.lineReplaceAsm, tenantId, D_IDS.optionReplace, "assembly", D_IDS.modelAc, D_IDS.equipE1, "full", 1, 0]);
   await sql("INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, service_id, qty, sort_order)\n VALUES\n ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7),\n ($8::uuid, $9::uuid, $10::uuid, $11, $12::uuid, $13, $14)", [D_IDS.linePermit, tenantId, D_IDS.optionReplace, "service", D_IDS.svcPermit, 1, 1, D_IDS.lineHaul, tenantId, D_IDS.optionReplace, "service", D_IDS.svcHaul, 1, 2]);
 }
+
+export async function seedOtherTenant(sql: ServiceSql): Promise<void> {
+  await sql("INSERT INTO public.tenants (id, name) VALUES ($1::uuid, $2) ON CONFLICT (id) DO NOTHING", [
+    D_IDS.otherTenant,
+    "Other Co",
+  ]);
+  await sql(
+    "INSERT INTO public.service_settings (tenant_id, company_name, labor_rate, labor_cost, tax_rate, target_margin)\n VALUES ($1::uuid, $2, 145, 52, 0.07, 0.5) ON CONFLICT (tenant_id) DO NOTHING",
+    [D_IDS.otherTenant, "Other Co"]
+  );
+}
+
+export async function presentThenSign(
+  tenantId: string,
+  estimateId: string,
+  optionId: string,
+  extra?: { signedBy?: string; ip?: string | null }
+) {
+  const { presentEstimate, signEstimate } = await import("./estimatesStore");
+  const presented = await presentEstimate(tenantId, estimateId);
+  const opt = presented.options.find(function (o) {
+    return o.id === optionId;
+  });
+  if (!opt || !opt.snappedAt) throw new Error("presented option missing snapshot");
+  return signEstimate(tenantId, estimateId, {
+    optionId: optionId,
+    signedBy: (extra && extra.signedBy) || "Rosa Alvarez",
+    agreed: true,
+    ip: extra && extra.ip,
+    expectedTotal: opt.totals.total,
+    snappedAt: opt.snappedAt,
+  });
+}
