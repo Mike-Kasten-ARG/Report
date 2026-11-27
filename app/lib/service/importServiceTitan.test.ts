@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./b/storeSql";
-import { commitFromCsv, classifyRow, insertImportBatchQuery, mappedValues, parseCsv, parseImportFile, suggestMapping, validateMapping, IMPORT_MAX_ROWS, bytesToCsvText } from "./importServiceTitan";
+import { commitFromCsv, classifyRow, insertImportBatchQuery, mappedValues, parseCsv, parseImportFile, rowHasExtraCells, suggestMapping, validateMapping, IMPORT_MAX_ROWS, bytesToCsvText } from "./importServiceTitan";
 
 function lookups(over: Record<string, unknown> = {}): any {
   return Object.assign(
@@ -71,6 +71,25 @@ test("required mapping is enforced", function () {
     },
     /Required column is not mapped/
   );
+});
+
+test("extra non-empty cells are not truncated", function () {
+  const parsed = parseCsv("Name,Phone\nRosa,555,secret\n");
+  assert.equal(parsed.rows[0].length, 3);
+  assert.equal(parsed.rows[0][2], "secret");
+  assert.equal(rowHasExtraCells(parsed.headers, parsed.rows[0]), true);
+  const trailing = parseCsv("Name,Phone\nRosa,555,\n");
+  assert.equal(rowHasExtraCells(trailing.headers, trailing.rows[0]), false);
+});
+
+test("equipment without id or serial is skipped", async function () {
+  const classified = await classifyRow(
+    "equipment",
+    { location_external_ref: "ST-L1", description: "Condenser" },
+    lookups()
+  );
+  assert.equal(classified.action, "skip");
+  assert.equal(classified.message, "needs id or serial");
 });
 
 test("tab characters are not CSV delimiters", function () {

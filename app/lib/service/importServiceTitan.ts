@@ -3,6 +3,7 @@
  * Idempotent on external_ref / SKU. Excel .xlsx is rejected with a CSV instruction.
  */
 
+import { AUDIT_ACTIONS, writeAuditEvent } from "../audit";
 import { parseHours, parseMoney, parseYearOrNull, phoneDigits } from "./b/parse";
 import { ServiceClientError, runServiceSql, serviceClientError, wrapServiceDb } from "./b/storeSql";
 import {
@@ -35,6 +36,23 @@ import {
 export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const IMPORT_MAX_ROWS = 5000;
 export const IMPORT_PREVIEW_ROWS = 25;
+export const IMPORT_COMMIT_BUDGET_MS = 240000;
+export const IMPORT_EXTRA_CELLS_MESSAGE = "Row has extra columns";
+
+let importNow = function () {
+  return Date.now();
+};
+
+export function setImportNowForTests(fn: (() => number) | null) {
+  importNow = fn || function () {
+    return Date.now();
+  };
+}
+
+let importAudit = writeAuditEvent;
+export function setImportAuditForTests(fn: typeof writeAuditEvent | null) {
+  importAudit = fn || writeAuditEvent;
+}
 
 export const IMPORT_ENTITIES = [
   "customers",
@@ -248,9 +266,17 @@ export function parseCsv(text: string): { headers: string[]; rows: string[][] } 
     if (empty) continue;
     const padded = cells.slice();
     while (padded.length < headers.length) padded.push("");
-    data.push(padded.slice(0, headers.length));
+    data.push(padded);
   }
   return { headers: headers, rows: data };
+}
+
+export function rowHasExtraCells(headers: string[], cells: string[]): boolean {
+  if (!cells || cells.length <= headers.length) return false;
+  for (let i = headers.length; i < cells.length; i++) {
+    if (String(cells[i] || "").trim()) return true;
+  }
+  return false;
 }
 
 export function detectSpreadsheetKind(bytes: Uint8Array, filename?: string): "csv" | "xlsx" | "empty" {
@@ -349,8 +375,20 @@ export function mappedValues(headers: string[], cells: string[], mapping: Import
   return out;
 }
 
+export function mappedNonBlank(values: Record<string, string>, key: string): string | undefined {
+  if (!Object.prototype.hasOwnProperty.call(values, key)) return undefined;
+  const s = String(values[key] || "").trim();
+  return s ? s : undefined;
+}
+
 export function validateMapping(entity: ImportEntity, mapping: ImportMapping): void {
   const fields = IMPORT_FIELDS[entity];
+  const allowed: Record<string, boolean> = {};
+  for (let i = 0; i < fields.length; i++) allowed[fields[i].key] = true;
+  const keys = Object.keys(mapping);
+  for (let k = 0; k < keys.length; k++) {
+    if (!allowed[keys[k]]) delete mapping[keys[k]];
+  }
   for (let i = 0; i < fields.length; i++) {
     if (fields[i].required && !mapping[fields[i].key]) {
       throw serviceClientError(400, "Required column is not mapped");
@@ -444,6 +482,9 @@ export async function classifyRow(
       if (!values.location_external_ref && !values.customer_external_ref) {
         return { action: "error", message: "Location is required" };
       }
+      if (!values.external_ref && !values.serial) {
+        return { action: "skip", message: "needs id or serial" };
+      }
       if (values.external_ref) {
         const existing = await lookups.equipmentByRef(values.external_ref);
         return existing ? { action: "update" } : { action: "insert" };
@@ -528,9 +569,17 @@ export async function previewImport(opts: {
   let wouldUpdate = 0;
   let wouldSkip = 0;
   for (let i = 0; i < opts.rows.length; i++) {
+    const rowNum = i + 2;
+    if (rowHasExtraCells(opts.headers, opts.rows[i])) {
+      wouldSkip += 1;
+      errors.push({ row: rowNum, message: IMPORT_EXTRA_CELLS_MESSAGE });
+      if (preview.length < IMPORT_PREVIEW_ROWS) {
+        preview.push({ row: rowNum, action: "error", values: {}, message: IMPORT_EXTRA_CELLS_MESSAGE });
+      }
+      continue;
+    }
     const values = mappedValues(opts.headers, opts.rows[i], opts.mapping);
     const classified = await classifyRow(opts.entity, values, lookups);
-    const rowNum = i + 2;
     if (classified.action === "insert") wouldInsert += 1;
     else if (classified.action === "update") wouldUpdate += 1;
     else if (classified.action === "skip") wouldSkip += 1;
@@ -622,7 +671,27 @@ async function upsertCustomerLocation(
   const locRef = values.location_external_ref || "";
   let locExisting: { id: string } | null = locRef ? await lookups.locationByRef(locRef) : null;
   if (!locExisting) locExisting = await lookups.locationByAddress(customerId, locAddress, values.location_zip || "");
-  const locPayload = {
+  const locPayload: Record<string, unknown> = {
+    customerId: customerId,
+    address: locAddress,
+  };
+  if (locExisting) {
+    const locLabel = mappedNonBlank(values, "location_label");
+    if (locLabel !== undefined) locPayload.label = locLabel;
+    const locCity = mappedNonBlank(values, "location_city");
+    if (locCity !== undefined) locPayload.city = locCity;
+    const locState = mappedNonBlank(values, "location_state");
+    if (locState !== undefined) locPayload.state = locState;
+    const locZip = mappedNonBlank(values, "location_zip");
+    if (locZip !== undefined) locPayload.zip = locZip;
+    const locPrimary = mappedNonBlank(values, "is_primary");
+    if (locPrimary !== undefined) locPayload.isPrimary = boolFromValue(locPrimary);
+    const locExt = mappedNonBlank(values, "location_external_ref");
+    if (locExt !== undefined) locPayload.externalRef = locExt;
+    await updateLocation(tenantId, locExisting.id, locPayload);
+    return "update";
+  }
+  await createLocation(tenantId, {
     customerId: customerId,
     label: values.location_label || "Home",
     address: locAddress,
@@ -630,13 +699,35 @@ async function upsertCustomerLocation(
     state: values.location_state,
     zip: values.location_zip,
     externalRef: locRef || null,
-  };
-  if (locExisting) {
-    await updateLocation(tenantId, locExisting.id, locPayload);
-    return "update";
-  }
-  await createLocation(tenantId, locPayload);
+  });
   return "insert";
+}
+
+function customerUpdatePayload(values: Record<string, string>): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  const name = mappedNonBlank(values, "name");
+  if (name !== undefined) payload.name = name;
+  const customerType = mappedNonBlank(values, "customer_type");
+  if (customerType !== undefined) payload.customerType = customerType;
+  const phone = mappedNonBlank(values, "phone");
+  if (phone !== undefined) payload.phone = phone;
+  const email = mappedNonBlank(values, "email");
+  if (email !== undefined) payload.email = email;
+  const billingAddress = mappedNonBlank(values, "billing_address");
+  if (billingAddress !== undefined) payload.billingAddress = billingAddress;
+  const billingCity = mappedNonBlank(values, "billing_city");
+  if (billingCity !== undefined) payload.billingCity = billingCity;
+  const billingState = mappedNonBlank(values, "billing_state");
+  if (billingState !== undefined) payload.billingState = billingState;
+  const billingZip = mappedNonBlank(values, "billing_zip");
+  if (billingZip !== undefined) payload.billingZip = billingZip;
+  const since = mappedNonBlank(values, "customer_since");
+  if (since !== undefined) payload.customerSince = yearFromValue(since);
+  const notes = mappedNonBlank(values, "notes");
+  if (notes !== undefined) payload.notes = notes;
+  const externalRef = mappedNonBlank(values, "external_ref");
+  if (externalRef !== undefined) payload.externalRef = externalRef;
+  return payload;
 }
 
 async function commitCustomerRow(
@@ -649,27 +740,26 @@ async function commitCustomerRow(
   if (!existing && !values.external_ref) {
     existing = await lookups.customerByNameContact(values.name, values.phone || "", values.email || "");
   }
-  const payload = {
-    name: values.name,
-    customerType: values.customer_type || "Residential",
-    phone: values.phone,
-    email: values.email,
-    billingAddress: values.billing_address,
-    billingCity: values.billing_city,
-    billingState: values.billing_state,
-    billingZip: values.billing_zip,
-    customerSince: yearFromValue(values.customer_since),
-    notes: values.notes,
-    externalRef: values.external_ref || null,
-  };
   let customerId: string;
   let action: "insert" | "update";
   if (existing) {
-    await updateCustomer(tenantId, existing.id, payload);
+    await updateCustomer(tenantId, existing.id, customerUpdatePayload(values));
     customerId = existing.id;
     action = "update";
   } else {
-    const created = await createCustomer(tenantId, createdBy, payload);
+    const created = await createCustomer(tenantId, createdBy, {
+      name: values.name,
+      customerType: values.customer_type || "Residential",
+      phone: values.phone,
+      email: values.email,
+      billingAddress: values.billing_address,
+      billingCity: values.billing_city,
+      billingState: values.billing_state,
+      billingZip: values.billing_zip,
+      customerSince: yearFromValue(values.customer_since),
+      notes: values.notes,
+      externalRef: values.external_ref || null,
+    });
     customerId = created.id;
     action = created.restored ? "update" : "insert";
   }
@@ -690,7 +780,28 @@ async function commitLocationRow(tenantId: string, values: Record<string, string
   if (!customerId) return "skip";
   let existing: { id: string } | null = values.external_ref ? await lookups.locationByRef(values.external_ref) : null;
   if (!existing) existing = await lookups.locationByAddress(customerId, values.address, values.zip || "");
-  const payload = {
+  if (existing) {
+    const payload: Record<string, unknown> = { customerId: customerId };
+    const label = mappedNonBlank(values, "label");
+    if (label !== undefined) payload.label = label;
+    const address = mappedNonBlank(values, "address");
+    if (address !== undefined) payload.address = address;
+    const city = mappedNonBlank(values, "city");
+    if (city !== undefined) payload.city = city;
+    const state = mappedNonBlank(values, "state");
+    if (state !== undefined) payload.state = state;
+    const zip = mappedNonBlank(values, "zip");
+    if (zip !== undefined) payload.zip = zip;
+    const accessNotes = mappedNonBlank(values, "access_notes");
+    if (accessNotes !== undefined) payload.accessNotes = accessNotes;
+    const isPrimary = mappedNonBlank(values, "is_primary");
+    if (isPrimary !== undefined) payload.isPrimary = boolFromValue(isPrimary);
+    const externalRef = mappedNonBlank(values, "external_ref");
+    if (externalRef !== undefined) payload.externalRef = externalRef;
+    await updateLocation(tenantId, existing.id, payload);
+    return "update";
+  }
+  await createLocation(tenantId, {
     customerId: customerId,
     label: values.label || "Home",
     address: values.address,
@@ -700,16 +811,12 @@ async function commitLocationRow(tenantId: string, values: Record<string, string
     accessNotes: values.access_notes,
     isPrimary: boolFromValue(values.is_primary),
     externalRef: values.external_ref || null,
-  };
-  if (existing) {
-    await updateLocation(tenantId, existing.id, payload);
-    return "update";
-  }
-  await createLocation(tenantId, payload);
+  });
   return "insert";
 }
 
 async function commitEquipmentRow(tenantId: string, values: Record<string, string>, lookups: LookupFns): Promise<"insert" | "update" | "skip"> {
+  if (!mappedNonBlank(values, "external_ref") && !mappedNonBlank(values, "serial")) return "skip";
   let locationId: string | null = null;
   if (values.location_external_ref) {
     const loc = await lookups.locationByRef(values.location_external_ref);
@@ -725,12 +832,30 @@ async function commitEquipmentRow(tenantId: string, values: Record<string, strin
   }
   if (!locationId) return "skip";
   let modelId: string | null = null;
-  if (values.model_sku) {
+  if (mappedNonBlank(values, "model_sku")) {
     const model = await lookups.modelBySku(values.model_sku);
     modelId = model ? model.id : null;
   }
   const description = [values.brand, values.description].filter(Boolean).join(" ").trim() || values.description;
-  const payload = {
+  let existing = values.external_ref ? await lookups.equipmentByRef(values.external_ref) : null;
+  if (!existing && values.serial) existing = await lookups.equipmentBySerial(locationId, values.serial);
+  if (existing) {
+    const payload: Record<string, unknown> = {};
+    if (mappedNonBlank(values, "model_sku") && modelId) payload.modelId = modelId;
+    const brand = mappedNonBlank(values, "brand");
+    const desc = mappedNonBlank(values, "description");
+    if (brand !== undefined || desc !== undefined) payload.description = description;
+    if (mappedNonBlank(values, "install_year") !== undefined) payload.installYear = yearFromValue(values.install_year);
+    const serial = mappedNonBlank(values, "serial");
+    if (serial !== undefined) payload.serial = serial;
+    const whereInstalled = mappedNonBlank(values, "where_installed");
+    if (whereInstalled !== undefined) payload.whereInstalled = whereInstalled;
+    const externalRef = mappedNonBlank(values, "external_ref");
+    if (externalRef !== undefined) payload.externalRef = externalRef;
+    await updateEquipment(tenantId, existing.id, payload);
+    return "update";
+  }
+  await createEquipment(tenantId, {
     locationId: locationId,
     modelId: modelId,
     description: description,
@@ -738,15 +863,45 @@ async function commitEquipmentRow(tenantId: string, values: Record<string, strin
     serial: values.serial,
     whereInstalled: values.where_installed,
     externalRef: values.external_ref || null,
-  };
-  let existing = values.external_ref ? await lookups.equipmentByRef(values.external_ref) : null;
-  if (!existing && values.serial) existing = await lookups.equipmentBySerial(locationId, values.serial);
-  if (existing) {
-    await updateEquipment(tenantId, existing.id, payload);
-    return "update";
-  }
-  await createEquipment(tenantId, payload);
+  });
   return "insert";
+}
+
+function pricebookUpdatePayload(
+  values: Record<string, string>,
+  extra: "part" | "service" | "model"
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  const sku = mappedNonBlank(values, "sku");
+  if (sku !== undefined) payload.sku = sku;
+  const name = mappedNonBlank(values, "name");
+  if (name !== undefined) payload.name = name;
+  if (mappedNonBlank(values, "cost") !== undefined) payload.cost = moneyFromValue(values.cost);
+  if (mappedNonBlank(values, "price") !== undefined) payload.price = moneyFromValue(values.price);
+  const externalRef = mappedNonBlank(values, "external_ref");
+  if (externalRef !== undefined) payload.externalRef = externalRef;
+  if (extra === "part") {
+    const category = mappedNonBlank(values, "category");
+    if (category !== undefined) payload.category = category;
+    const unit = mappedNonBlank(values, "unit");
+    if (unit !== undefined) payload.unit = unit;
+    if (mappedNonBlank(values, "labor_hours") !== undefined) payload.laborHours = hoursFromValue(values.labor_hours);
+    const warranty = mappedNonBlank(values, "warranty_months");
+    if (warranty !== undefined) payload.warrantyMonths = warranty;
+  } else if (extra === "service") {
+    if (mappedNonBlank(values, "labor_hours") !== undefined) payload.laborHours = hoursFromValue(values.labor_hours);
+    const membership = mappedNonBlank(values, "is_membership");
+    if (membership !== undefined) payload.isMembership = boolFromValue(membership);
+  } else {
+    const brand = mappedNonBlank(values, "brand");
+    if (brand !== undefined) payload.brand = brand;
+    const category = mappedNonBlank(values, "category");
+    if (category !== undefined) payload.category = category;
+    if (mappedNonBlank(values, "install_hours") !== undefined) payload.installHours = hoursFromValue(values.install_hours);
+    const warrantyText = mappedNonBlank(values, "warranty_text");
+    if (warrantyText !== undefined) payload.warrantyText = warrantyText;
+  }
+  return payload;
 }
 
 async function commitPricebookRow(
@@ -757,7 +912,11 @@ async function commitPricebookRow(
 ): Promise<"insert" | "update"> {
   if (entity === "pricebook_parts") {
     const existing = await lookups.partBySku(values.sku);
-    const payload = {
+    if (existing) {
+      await updatePart(tenantId, existing.id, pricebookUpdatePayload(values, "part"));
+      return "update";
+    }
+    await createPart(tenantId, {
       sku: values.sku,
       name: values.name,
       category: values.category,
@@ -767,17 +926,16 @@ async function commitPricebookRow(
       laborHours: hoursFromValue(values.labor_hours),
       warrantyMonths: values.warranty_months,
       externalRef: values.external_ref || null,
-    };
-    if (existing) {
-      await updatePart(tenantId, existing.id, payload);
-      return "update";
-    }
-    await createPart(tenantId, payload);
+    });
     return "insert";
   }
   if (entity === "pricebook_services") {
     const existing = await lookups.serviceBySku(values.sku);
-    const payload = {
+    if (existing) {
+      await updateServiceItem(tenantId, existing.id, pricebookUpdatePayload(values, "service"));
+      return "update";
+    }
+    await createServiceItem(tenantId, {
       sku: values.sku,
       name: values.name,
       cost: moneyFromValue(values.cost),
@@ -785,16 +943,15 @@ async function commitPricebookRow(
       laborHours: hoursFromValue(values.labor_hours),
       isMembership: boolFromValue(values.is_membership),
       externalRef: values.external_ref || null,
-    };
-    if (existing) {
-      await updateServiceItem(tenantId, existing.id, payload);
-      return "update";
-    }
-    await createServiceItem(tenantId, payload);
+    });
     return "insert";
   }
   const existing = await lookups.modelBySku(values.sku);
-  const payload = {
+  if (existing) {
+    await updateModel(tenantId, existing.id, pricebookUpdatePayload(values, "model"));
+    return "update";
+  }
+  await createModel(tenantId, {
     sku: values.sku,
     brand: values.brand,
     name: values.name,
@@ -804,12 +961,7 @@ async function commitPricebookRow(
     installHours: hoursFromValue(values.install_hours),
     warrantyText: values.warranty_text,
     externalRef: values.external_ref || null,
-  };
-  if (existing) {
-    await updateModel(tenantId, existing.id, payload);
-    return "update";
-  }
-  await createModel(tenantId, payload);
+  });
   return "insert";
 }
 
@@ -854,68 +1006,112 @@ export async function commitImport(opts: {
   headers: string[];
   rows: string[][];
   mapping: ImportMapping;
+  actorUserId?: string | null;
+  request?: Request;
 }): Promise<ImportCommitResult> {
   validateMapping(opts.entity, opts.mapping);
   if (opts.rows.length > IMPORT_MAX_ROWS) throw serviceClientError(400, "Too many rows");
   const lookups = liveLookups(opts.tenantId);
   const errors: ImportRowError[] = [];
   const counts = { inserted: 0, updated: 0, skipped: 0 };
-  const batchId = await recordImportBatch({
-    tenantId: opts.tenantId,
-    entity: opts.entity,
-    filename: opts.filename,
-    rowCount: opts.rows.length,
-    inserted: 0,
-    updated: 0,
-    skipped: 0,
-    errors: [],
-    status: "preview",
-    createdBy: opts.createdBy,
-  });
-  for (let i = 0; i < opts.rows.length; i++) {
-    const rowNum = i + 2;
-    const values = mappedValues(opts.headers, opts.rows[i], opts.mapping);
-    const classified = await classifyRow(opts.entity, values, lookups);
-    if (classified.action === "skip") {
-      counts.skipped += 1;
-      continue;
-    }
-    if (classified.action === "error") {
-      counts.skipped += 1;
-      errors.push({ row: rowNum, message: classified.message || "Bad row (" + rowNum + ")" });
-      continue;
-    }
-    try {
-      if (opts.entity === "customers") {
-        const result = await commitCustomerRow(opts.tenantId, opts.createdBy, values, lookups);
-        countAction(result.customer, counts);
-        countAction(result.location, counts);
-      } else if (opts.entity === "locations") {
-        countAction(await commitLocationRow(opts.tenantId, values, lookups), counts);
-      } else if (opts.entity === "equipment") {
-        countAction(await commitEquipmentRow(opts.tenantId, values, lookups), counts);
-      } else {
-        countAction(await commitPricebookRow(opts.tenantId, opts.entity, values, lookups), counts);
+  let batchId = "";
+  let status: "preview" | "committed" | "failed" = "failed";
+  const started = importNow();
+  try {
+    batchId = await recordImportBatch({
+      tenantId: opts.tenantId,
+      entity: opts.entity,
+      filename: opts.filename,
+      rowCount: opts.rows.length,
+      inserted: 0,
+      updated: 0,
+      skipped: 0,
+      errors: [],
+      status: "preview",
+      createdBy: opts.createdBy,
+    });
+    for (let i = 0; i < opts.rows.length; i++) {
+      const rowNum = i + 2;
+      if (importNow() - started >= IMPORT_COMMIT_BUDGET_MS) {
+        errors.push({ row: rowNum, message: "Import stopped because it ran too long" });
+        counts.skipped += opts.rows.length - i;
+        break;
       }
-    } catch (e) {
-      counts.skipped += 1;
-      errors.push({ row: rowNum, message: importRowMessage(e, rowNum) });
+      if (rowHasExtraCells(opts.headers, opts.rows[i])) {
+        counts.skipped += 1;
+        errors.push({ row: rowNum, message: IMPORT_EXTRA_CELLS_MESSAGE });
+        continue;
+      }
+      const values = mappedValues(opts.headers, opts.rows[i], opts.mapping);
+      const classified = await classifyRow(opts.entity, values, lookups);
+      if (classified.action === "skip") {
+        counts.skipped += 1;
+        continue;
+      }
+      if (classified.action === "error") {
+        counts.skipped += 1;
+        errors.push({ row: rowNum, message: classified.message || "Bad row (" + rowNum + ")" });
+        continue;
+      }
+      try {
+        if (opts.entity === "customers") {
+          const result = await commitCustomerRow(opts.tenantId, opts.createdBy, values, lookups);
+          countAction(result.customer, counts);
+          countAction(result.location, counts);
+        } else if (opts.entity === "locations") {
+          countAction(await commitLocationRow(opts.tenantId, values, lookups), counts);
+        } else if (opts.entity === "equipment") {
+          countAction(await commitEquipmentRow(opts.tenantId, values, lookups), counts);
+        } else {
+          countAction(await commitPricebookRow(opts.tenantId, opts.entity, values, lookups), counts);
+        }
+      } catch (e) {
+        counts.skipped += 1;
+        errors.push({ row: rowNum, message: importRowMessage(e, rowNum) });
+      }
+    }
+    status = errors.length && counts.inserted + counts.updated === 0 ? "failed" : "committed";
+  } catch (e) {
+    status = "failed";
+    if (!errors.length) errors.push({ row: 0, message: importRowMessage(e, 0) });
+  } finally {
+    if (batchId) {
+      try {
+        await wrapServiceDb(async function () {
+          const q = updateImportBatchQuery({
+            tenantId: opts.tenantId,
+            id: batchId,
+            inserted: counts.inserted,
+            updated: counts.updated,
+            skipped: counts.skipped,
+            errors: errors,
+            status: status,
+            rowCount: opts.rows.length,
+          });
+          await runServiceSql(q.text, q.values);
+        });
+      } catch {
+        /* keep going so the audit row still lands */
+      }
+      await importAudit({
+        request: opts.request,
+        tenantId: opts.tenantId,
+        actorUserId: opts.actorUserId,
+        actorUsername: opts.createdBy,
+        action: AUDIT_ACTIONS.SERVICE_IMPORT_COMMIT,
+        entityType: "service_import_batch",
+        entityId: batchId,
+        summary: "Imported " + opts.entity + " from " + opts.filename,
+        after: {
+          inserted: counts.inserted,
+          updated: counts.updated,
+          skipped: counts.skipped,
+          rowCount: opts.rows.length,
+          status: status,
+        },
+      });
     }
   }
-  const status = errors.length && counts.inserted + counts.updated === 0 ? "failed" : "committed";
-  await wrapServiceDb(async function () {
-    const q = updateImportBatchQuery({
-      tenantId: opts.tenantId,
-      id: batchId,
-      inserted: counts.inserted,
-      updated: counts.updated,
-      skipped: counts.skipped,
-      errors: errors,
-      status: status,
-      rowCount: opts.rows.length,
-    });
-    await runServiceSql(q.text, q.values);
-  });
   return {
     entity: opts.entity,
     filename: opts.filename,
@@ -956,6 +1152,8 @@ export async function commitFromCsv(opts: {
   filename: string;
   csvText: string;
   mapping: ImportMapping;
+  actorUserId?: string | null;
+  request?: Request;
 }): Promise<ImportCommitResult> {
   const parsed = parseImportFile(opts.csvText, opts.entity);
   return commitImport({
@@ -966,6 +1164,8 @@ export async function commitFromCsv(opts: {
     headers: parsed.headers,
     rows: parsed.rows,
     mapping: opts.mapping,
+    actorUserId: opts.actorUserId,
+    request: opts.request,
   });
 }
 
