@@ -316,12 +316,14 @@ test("commitImport stops at the 240s budget with a final status and an audit row
   await withPglite(async function (db) {
     let nowCalls = 0;
     let audits = 0;
+    let auditAfter: Record<string, unknown> | undefined;
     setImportNowForTests(function () {
       nowCalls += 1;
       return nowCalls <= 2 ? 0 : IMPORT_COMMIT_BUDGET_MS;
     });
-    setImportAuditForTests(async function () {
+    setImportAuditForTests(async function (evt) {
       audits += 1;
+      auditAfter = evt.after as Record<string, unknown> | undefined;
     });
     const result = await commitFromCsv({
       tenantId: TENANT,
@@ -333,14 +335,36 @@ test("commitImport stops at the 240s budget with a final status and an audit row
     });
     assert.equal(result.inserted, 1);
     assert.equal(result.skipped, 1);
+    assert.equal(result.status, "partial");
     assert.ok(result.errors.some(function (row) {
       return /too long/.test(row.message);
     }));
     assert.equal(audits, 1);
+    assert.equal(auditAfter && auditAfter.status, "partial");
     const batch = await db.query("SELECT status, inserted, skipped FROM public.service_import_batches WHERE tenant_id = $1::uuid", [TENANT]);
-    assert.equal(String((batch.rows[0] as { status?: string }).status), "committed");
+    assert.equal(String((batch.rows[0] as { status?: string }).status), "failed");
     assert.equal(Number((batch.rows[0] as { inserted?: number }).inserted), 1);
     const parts = await db.query("SELECT COUNT(*)::int AS n FROM public.service_parts WHERE tenant_id = $1::uuid AND deleted_at IS NULL", [TENANT]);
     assert.equal(Number((parts.rows[0] as { n?: number }).n || 0), 1);
+  });
+});
+
+test("no-ref import matching on name only does not collapse different phone and email", async function () {
+  await withPglite(async function (db) {
+    const result = await commitFromCsv({
+      tenantId: TENANT,
+      createdBy: "mike",
+      entity: "customers",
+      filename: "same-name.csv",
+      csvText: "Customer Name,Phone,E-mail\nAcme Corp,(555) 111-0001,a@x.com\nAcme Corp,(555) 222-0002,b@x.com\n",
+      mapping: { name: "Customer Name", phone: "Phone", email: "E-mail" },
+    });
+    assert.equal(result.inserted, 2);
+    assert.equal(result.updated, 0);
+    const n = await db.query("SELECT COUNT(*)::int AS n FROM public.service_customers WHERE tenant_id = $1::uuid AND deleted_at IS NULL AND lower(name) = lower($2::text)", [
+      TENANT,
+      "Acme Corp",
+    ]);
+    assert.equal(Number((n.rows[0] as { n?: number }).n || 0), 2);
   });
 });

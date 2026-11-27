@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./b/storeSql";
-import { commitFromCsv, classifyRow, insertImportBatchQuery, mappedValues, parseCsv, parseImportFile, rowHasExtraCells, suggestMapping, validateMapping, IMPORT_MAX_ROWS, bytesToCsvText } from "./importServiceTitan";
+import { commitFromCsv, classifyRow, customerByNameQuery, insertImportBatchQuery, listImportBatchesQuery, locationByCustomerExternalRefQuery, mappedValues, parseCsv, parseImportFile, rowHasExtraCells, suggestMapping, validateMapping, IMPORT_COMMIT_BUDGET_MS, IMPORT_MAX_DURATION_S, IMPORT_MAX_ROWS, bytesToCsvText } from "./importServiceTitan";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 function lookups(over: Record<string, unknown> = {}): any {
   return Object.assign(
@@ -219,6 +222,66 @@ test("raw database errors never reach import results", async function () {
   } finally {
     setServiceQueryForTests(null);
   }
+});
+
+test("classifyRow catch returns generic copy, not the raw throw", async function () {
+  const classified = await classifyRow(
+    "customers",
+    { name: "Rosa Alvarez", phone: "(555) 201-4410" },
+    lookups({
+      customerByNameContact: async function () {
+        throw new Error("password=hunter2");
+      },
+    })
+  );
+  assert.equal(classified.action, "error");
+  assert.equal(classified.message, "Bad row");
+  assert.equal(JSON.stringify(classified).indexOf("password"), -1);
+  assert.equal(JSON.stringify(classified).indexOf("hunter2"), -1);
+});
+
+test("no-ref same name with a different phone and email classifies as insert", async function () {
+  const classified = await classifyRow(
+    "customers",
+    { name: "Acme Corp", phone: "(555) 222-0002", email: "b@x.com" },
+    lookups({
+      customerByNameContact: async function (name: string, phone: string, email: string) {
+        assert.equal(name, "Acme Corp");
+        assert.equal(phone, "(555) 222-0002");
+        assert.equal(email, "b@x.com");
+        return null;
+      },
+    })
+  );
+  assert.equal(classified.action, "insert");
+});
+
+test("import commit budget is below the route maxDuration", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const root = join(here, "../../..");
+  const commitSrc = readFileSync(join(root, "app/api/service/import/commit/route.ts"), "utf8");
+  const previewSrc = readFileSync(join(root, "app/api/service/import/preview/route.ts"), "utf8");
+  assert.match(commitSrc, /export const maxDuration = 300/);
+  assert.match(previewSrc, /export const maxDuration = 300/);
+  assert.equal(IMPORT_MAX_DURATION_S, 300);
+  assert.equal(IMPORT_COMMIT_BUDGET_MS, IMPORT_MAX_DURATION_S * 1000 - 45000);
+  assert.ok(IMPORT_COMMIT_BUDGET_MS < IMPORT_MAX_DURATION_S * 1000);
+});
+
+test("listImportBatches SQL is tenant-scoped and committed-only", function () {
+  const q = listImportBatchesQuery("11111111-1111-1111-1111-111111111111", 50);
+  assertServiceSqlBinds(q.text, q.values);
+  assert.match(q.text, /tenant_id = \$1::uuid/);
+  assert.match(q.text, /status = 'committed'/);
+});
+
+test("import customer-by-name and location-by-customer-ref SQL are tenant-scoped (T28/T29)", function () {
+  const nameQ = customerByNameQuery("11111111-1111-1111-1111-111111111111", "Harbor View Dental");
+  assertServiceSqlBinds(nameQ.text, nameQ.values);
+  assert.match(nameQ.text, /tenant_id = \$1::uuid/);
+  const locQ = locationByCustomerExternalRefQuery("11111111-1111-1111-1111-111111111111", "ST-T29");
+  assertServiceSqlBinds(locQ.text, locQ.values);
+  assert.match(locQ.text, /loc\.tenant_id = \$1::uuid/);
 });
 
 test("import batch insert SQL is fully typed", function () {

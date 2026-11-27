@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ServiceClientError } from "../db";
-import { likeEscape, parseHours, parseMoney, parseYearOrNull } from "./parse";
+import { bodyField, likeEscape, parseHours, parseMoney, parseYearOrNull } from "./parse";
 
 test("parseMoney accepts currency formatting and rejects junk", function () {
   assert.equal(parseMoney("$1,095.00"), 1095);
@@ -13,6 +13,17 @@ test("parseMoney accepts currency formatting and rejects junk", function () {
   assert.throws(function () { parseMoney("abc"); }, ServiceClientError);
   assert.throws(function () { parseMoney("-1"); }, ServiceClientError);
   assert.throws(function () { parseMoney("999999999999"); }, ServiceClientError);
+  assert.throws(function () { parseMoney("1e3"); }, ServiceClientError);
+  assert.throws(function () { parseMoney("0x10"); }, ServiceClientError);
+  assert.throws(function () { parseMoney("1_000"); }, ServiceClientError);
+});
+
+test("bodyField uses hasOwn so a PATCH with price 0 is 0, not skipped", function () {
+  assert.equal(bodyField({ price: 0 }, "price"), 0);
+  assert.equal(bodyField({ price: false }, "price"), false);
+  assert.equal(bodyField({ price: "" }, "price"), "");
+  assert.equal(bodyField({}, "price"), undefined);
+  assert.equal(bodyField({ sale_price: 0 }, "price", "sale_price"), 0);
 });
 
 test("parseHours and parseYearOrNull reject out of range", function () {
