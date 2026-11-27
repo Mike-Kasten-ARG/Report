@@ -40,6 +40,9 @@ export async function pgliteServiceDb() {
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
   await db.exec("CREATE ROLE authenticator; CREATE TABLE public.tenants (id uuid PRIMARY KEY, name text);");
+  await db.exec(
+    "CREATE TABLE public.memberships (user_id uuid NOT NULL, tenant_id uuid NOT NULL REFERENCES public.tenants(id), PRIMARY KEY (user_id, tenant_id));"
+  );
   await db.query("INSERT INTO public.tenants (id, name) VALUES ($1, 'One'), ($2, 'Two')", [T1, T2]);
   await db.exec(SQL);
   const sql: ServiceSql = async function (q, p) {

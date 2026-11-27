@@ -1,7 +1,9 @@
 /**
  * AskMike Service product gate (pure; safe in middleware, pages and routes).
  *
- * Hidden launch (CPO): Masters only. No tenant, Demo login or forced-demo session sees it.
+ * Hidden launch (CPO): Masters only. Tenants, Demo login, and forced-demo non-Masters
+ * do not see it. A Master with force_demo still sees it (same as other loginMasterOnly
+ * products); API JSON still goes through demoJson.
  * The PRODUCTS row is `loginMasterOnly`, so middleware already refuses non-Masters for
  * /service and /api/service. Pages add requireServicePage(); routes add requireServiceTenant().
  *

@@ -106,7 +106,7 @@ export default function ReportsView() {
         <Kpi title="Avg ticket" value={data ? money(data.revenue.avgTicket) : loading ? "…" : money(0)} subtitle="Non-void invoices" />
         <Kpi
           title="Close rate"
-          value={data ? formatPct(data.closeRate.rate, { digits: 0 }) : loading ? "…" : "0%"}
+          value={data ? formatPct(data.closeRate.rate, { alreadyPercent: true, digits: 1 }) : loading ? "…" : "0%"}
           subtitle={
             data
               ? data.closeRate.sold + " sold · " + data.closeRate.declined + " declined · " + data.closeRate.presented + " presented"

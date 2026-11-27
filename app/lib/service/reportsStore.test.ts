@@ -18,7 +18,7 @@ function settingsRow() {
   };
 }
 
-test("reports fake: repair vs replace, revenue, close rate, by-tech; tenant is $1", async function () {
+test("reports fake: repair vs replace ignores drafts, close rate is a 1-decimal percent, tenant is $1", async function () {
   const sql = fakeSql([
     { test: function (q) { return /FROM public.service_settings/.test(q); }, rows: [settingsRow()] },
     {
@@ -28,6 +28,7 @@ test("reports fake: repair vs replace, revenue, close rate, by-tech; tenant is $
         { mode: "repair", status: "presented", sold_option_id: null, option_id: "o2", snap_price: 1300 },
         { mode: "full", status: "sold", sold_option_id: "o3", option_id: "o3", snap_price: 6852.35 },
         { mode: "repair", status: "sold", sold_option_id: "o4", option_id: "o9", snap_price: 500 },
+        { mode: "full", status: "draft", sold_option_id: null, option_id: "o-draft", snap_price: 99999 },
       ],
     },
     {
@@ -60,8 +61,12 @@ test("reports fake: repair vs replace, revenue, close rate, by-tech; tenant is $
   assert.equal(reports.revenue.invoiced, 2600);
   assert.equal(reports.revenue.avgTicket, 1300);
   assert.equal(reports.closeRate.sold, 1);
-  assert.equal(reports.closeRate.rate, 0.33);
+  assert.equal(reports.closeRate.rate, 33.3);
   assert.equal(reports.revenueByTech[1].name, "Unassigned");
+  const lineQuery = sql.queries.filter(function (c) {
+    return /service_estimate_lines/.test(c.q);
+  })[0];
+  assert.match(lineQuery.q, /e\.status IN \('presented', 'sold', 'declined'\)/);
   for (let i = 0; i < sql.queries.length; i++) {
     assert.equal(sql.queries[i].p && sql.queries[i].p[0], T1);
   }
@@ -108,6 +113,20 @@ test("PGlite: reports apply owner-setup.sql and isolate tenants", async function
     "INSERT INTO public.service_estimate_lines (tenant_id, option_id, kind, mode, qty, snap_price) " +
       "VALUES ($1, $2, 'assembly', 'full', 1, 6852.35)",
     [T1, opt[0].id]
+  );
+  const draftEst = await sql(
+    "INSERT INTO public.service_estimates (tenant_id, number, job_id, name, status) " +
+      "VALUES ($1, 3999, $2, 'Draft replace', 'draft') RETURNING id",
+    [T1, job[0].id]
+  );
+  const draftOpt = await sql(
+    "INSERT INTO public.service_estimate_options (tenant_id, estimate_id, name) VALUES ($1, $2, 'Draft') RETURNING id",
+    [T1, draftEst[0].id]
+  );
+  await sql(
+    "INSERT INTO public.service_estimate_lines (tenant_id, option_id, kind, mode, qty, snap_price) " +
+      "VALUES ($1, $2, 'assembly', 'full', 1, 99999)",
+    [T1, draftOpt[0].id]
   );
   await sql(
     "INSERT INTO public.service_invoices (tenant_id, number, customer_id, job_id, status, invoice_date, total, paid_total, tax_rate) " +

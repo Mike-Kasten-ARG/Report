@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SERVICE_PRODUCT_NAME } from "../../lib/brand";
 import { SERVICE_NAV, serviceNavActive } from "../../lib/service/routes";
 import ProductSwitcher from "../ProductSwitcher";
 import SidebarAuth from "../SidebarAuth";
 import Icon from "../icons/Icon";
-import { ServiceNewJobButton } from "./ServiceTopBar";
 
 /**
  * AskMike Service chrome (A owns this file). Cloned from CollectionsShell: logo product
@@ -64,7 +64,6 @@ export default function ServiceShell() {
             hideMark
             className="flex min-w-0 flex-1"
           />
-          <ServiceNewJobButton compact />
         </div>
       </header>
       {mobileOpen ? (
@@ -137,7 +136,7 @@ export default function ServiceShell() {
             );
           })}
         </nav>
-        <SidebarAuth collapsed={!showLabels} />
+        <SidebarAuth collapsed={!showLabels} productName={SERVICE_PRODUCT_NAME} />
       </aside>
     </>
   );

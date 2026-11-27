@@ -2,19 +2,28 @@ import { ESTIMATE_STATUS_LABELS, JOB_STATUS_LABELS, type EstimateStatus, type Jo
 
 const JOB_TONE: Record<JobStatus, string> = {
   unassigned: "bg-m-card text-m-text-muted border-m-border",
-  scheduled: "bg-sky-500/15 text-sky-200 border-sky-500/30",
-  dispatched: "bg-indigo-500/15 text-indigo-200 border-indigo-500/30",
-  working: "bg-amber-500/15 text-amber-200 border-amber-500/30",
-  done: "bg-emerald-500/15 text-emerald-200 border-emerald-500/30",
-  invoiced: "bg-emerald-500/20 text-emerald-100 border-emerald-500/40",
-  canceled: "bg-rose-500/15 text-rose-200 border-rose-500/30",
+  scheduled:
+    "border-sky-800 bg-sky-50 text-sky-950 dark:border-sky-400/50 dark:bg-sky-500/20 dark:text-sky-100",
+  dispatched:
+    "border-indigo-800 bg-indigo-50 text-indigo-950 dark:border-indigo-400/50 dark:bg-indigo-500/20 dark:text-indigo-100",
+  working:
+    "border-amber-800 bg-amber-50 text-amber-950 dark:border-amber-400/50 dark:bg-amber-500/20 dark:text-amber-100",
+  done:
+    "border-emerald-800 bg-emerald-50 text-emerald-950 dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-100",
+  invoiced:
+    "border-emerald-800 bg-emerald-50 text-emerald-950 dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-100",
+  canceled:
+    "border-rose-800 bg-rose-50 text-rose-950 dark:border-rose-400/50 dark:bg-rose-500/20 dark:text-rose-100",
 };
 
 const EST_TONE: Record<EstimateStatus, string> = {
   draft: "bg-m-card text-m-text-muted border-m-border",
-  presented: "bg-sky-500/15 text-sky-200 border-sky-500/30",
-  sold: "bg-emerald-500/15 text-emerald-200 border-emerald-500/30",
-  declined: "bg-rose-500/15 text-rose-200 border-rose-500/30",
+  presented:
+    "border-sky-800 bg-sky-50 text-sky-950 dark:border-sky-400/50 dark:bg-sky-500/20 dark:text-sky-100",
+  sold:
+    "border-emerald-800 bg-emerald-50 text-emerald-950 dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-100",
+  declined:
+    "border-rose-800 bg-rose-50 text-rose-950 dark:border-rose-400/50 dark:bg-rose-500/20 dark:text-rose-100",
 };
 
 export function JobStatusChip({ status }: { status: JobStatus }) {

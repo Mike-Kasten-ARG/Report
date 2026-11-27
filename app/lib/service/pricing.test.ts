@@ -17,6 +17,7 @@ import {
   repairPartsAmounts,
   repairVsReplaceAdvice,
   roundMoney,
+  roundPercent1,
   snappedLinesFromStored,
   snapshotOption,
   type EstimateLineInput,
@@ -254,6 +255,12 @@ test("roundMoney avoids float drift and rounds half away from zero", function ()
   assert.equal(roundMoney(-1.005), -1.01);
   assert.equal(roundMoney(0.1 + 0.2), 0.3);
   assert.equal(roundMoney(NaN), 0);
+});
+
+test("roundPercent1 rounds a 0–100 percent to 1 decimal", function () {
+  assert.equal(roundPercent1((1 / 3) * 100), 33.3);
+  assert.equal(roundPercent1(33.35), 33.4);
+  assert.equal(roundPercent1(0), 0);
 });
 
 test("pricing.ts stays pure: no DB, React, env, Date.now or hard-coded year", async function () {

@@ -1,3 +1,5 @@
+import { AUDIT_ACTIONS } from "../../../lib/audit/actions";
+import { auditActorFromTenant, writeAuditEvent } from "../../../lib/audit/write";
 import { serviceApi } from "../../../lib/service/routeHandler";
 import { createServiceTechnician, listServiceTechnicians } from "../../../lib/service/settingsStore";
 import type { ServiceTechnicianInput } from "../../../lib/service/types";
@@ -24,6 +26,22 @@ export async function POST(request: Request) {
         auth.tenantId,
         (body && typeof body === "object" ? body : {}) as ServiceTechnicianInput
       );
+      const actor = auditActorFromTenant({
+        userId: auth.userId,
+        username: auth.username,
+        tenantId: auth.tenantId,
+      });
+      await writeAuditEvent({
+        request: request,
+        tenantId: actor.tenantId,
+        actorUserId: actor.actorUserId,
+        actorUsername: actor.actorUsername,
+        action: AUDIT_ACTIONS.SERVICE_TECHNICIAN_CREATE,
+        entityType: "service_technician",
+        entityId: technician.id,
+        summary: "Created technician " + technician.name,
+        after: technician,
+      });
       return { technician: technician };
     },
     { manage: "technicians" }
