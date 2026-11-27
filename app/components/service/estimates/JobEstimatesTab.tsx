@@ -47,6 +47,7 @@ export default function JobEstimatesTab({
 
   const load = useCallback(async function () {
     try {
+      setError("");
       const res = await fetch("/api/service/estimates?jobId=" + encodeURIComponent(jobId));
       const body = await res.json().catch(function () {
         return {};
@@ -66,10 +67,18 @@ export default function JobEstimatesTab({
       }
       const id = estimateId || rows[0].id;
       const detail = await fetch("/api/service/estimates/" + encodeURIComponent(id));
-      const packed = await detail.json();
+      const packed = await detail.json().catch(function () {
+        return {};
+      });
+      if (!detail.ok) {
+        setError(packed.error || "Could not load estimates");
+        return;
+      }
       if (packed.estimate) setEstimate(packed.estimate);
       if (packed.catalog) setCatalog(packed.catalog);
       if (packed.settings) setSettings(packed.settings);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load estimates");
     } finally {
       setLoaded(true);
     }
@@ -94,7 +103,23 @@ export default function JobEstimatesTab({
   }
 
   if (pickOne) return <PickOneTenantNotice title="Estimates" />;
-  if (error) return <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>;
+  if (error) {
+    return (
+      <div>
+        <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>
+        <button
+          type="button"
+          className="mt-2 text-sm text-m-text underline"
+          onClick={function () {
+            setLoaded(false);
+            load();
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
   if (!loaded) {
     return <JobTabSkeleton label="Loading estimates" />;
   }

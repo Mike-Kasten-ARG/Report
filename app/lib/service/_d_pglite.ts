@@ -34,15 +34,43 @@ export async function openServicePglite(): Promise<{ db: PgLiteLike; sql: Servic
 }
 
 let shared: { db: PgLiteLike; sql: ServiceSql } | null = null;
+let resetChain: Promise<ServiceSql> = Promise.resolve(null as unknown as ServiceSql);
 
-/** Reuse one PGlite and wipe service_* rows. Speeds dGuards / mutant loops. */
+function sleep(ms: number): Promise<void> {
+  return new Promise(function (resolve) {
+    setTimeout(resolve, ms);
+  });
+}
+
+/** Reuse one PGlite and wipe service_* rows. Speeds dGuards / mutant loops. Serial + retry under load. */
 export async function resetServicePglite(): Promise<ServiceSql> {
-  if (!shared) shared = await openServicePglite();
-  await shared.db.exec(
-    "TRUNCATE TABLE\n public.service_payments,\n public.service_invoice_lines,\n public.service_invoices,\n public.service_estimate_line_parts,\n public.service_estimate_lines,\n public.service_estimate_options,\n public.service_estimates,\n public.service_job_events,\n public.service_job_attachments,\n public.service_jobs,\n public.service_installed_equipment,\n public.service_model_bom,\n public.service_parts,\n public.service_services,\n public.service_equipment_models,\n public.service_locations,\n public.service_contacts,\n public.service_customers,\n public.service_technicians,\n public.service_memberships,\n public.service_membership_plans,\n public.service_import_batches,\n public.service_notifications,\n public.service_settings,\n public.service_sequences,\n public.service_tenant_access\n RESTART IDENTITY CASCADE"
+  const run = resetChain.then(async function () {
+    let last: unknown = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        if (!shared) shared = await openServicePglite();
+        await shared.db.exec(
+          "TRUNCATE TABLE\n public.service_payments,\n public.service_invoice_lines,\n public.service_invoices,\n public.service_estimate_line_parts,\n public.service_estimate_lines,\n public.service_estimate_options,\n public.service_estimates,\n public.service_job_events,\n public.service_job_attachments,\n public.service_jobs,\n public.service_installed_equipment,\n public.service_model_bom,\n public.service_parts,\n public.service_services,\n public.service_equipment_models,\n public.service_locations,\n public.service_contacts,\n public.service_customers,\n public.service_technicians,\n public.service_memberships,\n public.service_membership_plans,\n public.service_import_batches,\n public.service_notifications,\n public.service_settings,\n public.service_sequences,\n public.service_tenant_access\n RESTART IDENTITY CASCADE"
+        );
+        await shared.sql("DELETE FROM public.tenants WHERE id = ANY($1::uuid[])", [[D_IDS.tenant, D_IDS.otherTenant]]);
+        return shared.sql;
+      } catch (err) {
+        last = err;
+        shared = null;
+        await sleep(150 * (attempt + 1));
+      }
+    }
+    throw last instanceof Error ? last : new Error("PGlite reset failed");
+  });
+  resetChain = run.then(
+    function (sql) {
+      return sql;
+    },
+    function () {
+      return null as unknown as ServiceSql;
+    }
   );
-  await shared.sql("DELETE FROM public.tenants WHERE id = ANY($1::uuid[])", [[D_IDS.tenant, D_IDS.otherTenant]]);
-  return shared.sql;
+  return run;
 }
 
 export const D_IDS = {

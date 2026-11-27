@@ -24,6 +24,7 @@ export default function JobInvoiceTab({
 
   const load = useCallback(async function () {
     try {
+      setError("");
       const invRes = await fetch("/api/service/invoices?jobId=" + encodeURIComponent(jobId));
       const invBody = await invRes.json().catch(function () {
         return {};
@@ -39,7 +40,13 @@ export default function JobInvoiceTab({
       const rows = invBody.invoices || [];
       if (rows[0]) {
         const detail = await fetch("/api/service/invoices/" + encodeURIComponent(rows[0].id));
-        const packed = await detail.json();
+        const packed = await detail.json().catch(function () {
+          return {};
+        });
+        if (!detail.ok) {
+          setError(packed.error || "Could not load invoice");
+          return;
+        }
         setInvoice(packed.invoice || null);
         return;
       }
@@ -48,16 +55,28 @@ export default function JobInvoiceTab({
       const estBody = await estRes.json().catch(function () {
         return {};
       });
+      if (!estRes.ok) {
+        setError(estBody.error || "Could not load invoice");
+        return;
+      }
       const soldRow = (estBody.estimates || []).find(function (row: { status: string }) {
         return row.status === "sold";
       });
       if (soldRow) {
         const detail = await fetch("/api/service/estimates/" + encodeURIComponent(soldRow.id));
-        const packed = await detail.json();
+        const packed = await detail.json().catch(function () {
+          return {};
+        });
+        if (!detail.ok) {
+          setError(packed.error || "Could not load invoice");
+          return;
+        }
         setSold(packed.estimate || null);
       } else {
         setSold(null);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load invoice");
     } finally {
       setLoaded(true);
     }
@@ -68,7 +87,23 @@ export default function JobInvoiceTab({
   }, [load]);
 
   if (pickOne) return <PickOneTenantNotice title="Invoice" />;
-  if (error) return <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>;
+  if (error) {
+    return (
+      <div>
+        <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>
+        <button
+          type="button"
+          className="mt-2 text-sm text-m-text underline"
+          onClick={function () {
+            setLoaded(false);
+            load();
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
   if (!loaded) {
     return <JobTabSkeleton label="Loading invoice" />;
   }

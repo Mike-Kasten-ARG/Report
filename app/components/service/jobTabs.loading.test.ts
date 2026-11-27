@@ -50,6 +50,21 @@ test("JobTabSkeleton is a busy status, not an action", function () {
   assert.doesNotMatch(text, /Create invoice/);
 });
 
+test("N8: failed job-tab fetch shows error + Retry, not empty+New", function () {
+  const estimates = src("estimates/JobEstimatesTab.tsx");
+  const invoice = src("invoices/JobInvoiceTab.tsx");
+  assert.match(estimates, /Retry/);
+  assert.match(invoice, /Retry/);
+  const estError = estimates.indexOf("if (error)");
+  const estEmpty = estimates.indexOf("No estimates on this job yet.");
+  const invError = invoice.indexOf("if (error)");
+  const invEmpty = invoice.indexOf("No sold estimate on this job yet.");
+  assert.ok(estError >= 0 && estEmpty > estError);
+  assert.ok(invError >= 0 && invEmpty > invError);
+  assert.match(estimates, /if \(!detail\.ok\)/);
+  assert.match(invoice, /if \(!detail\.ok\)/);
+});
+
 test("Revise refetches the tab only — mutate(..., false) skips onChanged", function () {
   const text = src("estimates/JobEstimatesTab.tsx");
   assert.match(text, /notifyParent = true/);
