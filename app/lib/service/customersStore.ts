@@ -719,7 +719,7 @@ export async function createCustomer(
       const id = String(rows[0] && rows[0].id);
       return getCustomer(tenantId, id);
     } catch (e) {
-      if (isServiceUniqueViolation(e) && uniqueConstraintName(e).indexOf("service_customers_ext_uq") >= 0) {
+      if (isServiceUniqueViolation(e) && uniqueConstraintName(e) === "service_customers_ext_uq") {
         const dead = payload.externalRef ? await findDeletedCustomerByExternalRef(tenantId, payload.externalRef) : null;
         if (dead) return restoreSameTenantCustomer(tenantId, createdBy, dead.id, payload);
         throw serviceClientError(409, "That record already exists");
@@ -980,7 +980,13 @@ export async function updateLocation(tenantId: string, id: string, input: Locati
 
 export function deleteLocationQuery(tenantId: string, id: string): { text: string; values: unknown[] } {
   return {
-    text: "UPDATE public.service_locations SET deleted_at = now(), updated_at = now() WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL RETURNING id",
+    text:
+      "WITH ts AS (SELECT now() AS t), " +
+      "dead AS (UPDATE public.service_locations loc SET deleted_at = ts.t, updated_at = ts.t FROM ts " +
+      "WHERE loc.tenant_id = $1::uuid AND loc.id = $2::uuid AND loc.deleted_at IS NULL RETURNING loc.id, loc.deleted_at), " +
+      "eq AS (UPDATE public.service_installed_equipment e SET deleted_at = dead.deleted_at, updated_at = dead.deleted_at FROM dead " +
+      "WHERE e.tenant_id = $1::uuid AND e.location_id = dead.id AND e.deleted_at IS NULL) " +
+      "SELECT id FROM dead",
     values: [tenantId, id],
   };
 }
@@ -991,10 +997,6 @@ export async function deleteLocation(tenantId: string, id: string): Promise<{ id
     const q = deleteLocationQuery(tenantId, locationId);
     const rows = await runServiceSql(q.text, q.values);
     if (!rows.length) throw serviceClientError(404, "Location not found");
-    await runServiceSql(
-      "UPDATE public.service_installed_equipment SET deleted_at = now(), updated_at = now() WHERE tenant_id = $1::uuid AND location_id = $2::uuid AND deleted_at IS NULL",
-      [tenantId, locationId]
-    );
     return { id: String(rows[0].id) };
   });
 }
@@ -1063,12 +1065,8 @@ export async function createEquipment(tenantId: string, input: EquipmentWriteInp
       externalRef: textOrNull(input.externalRef, 80),
     });
     const rows = await runServiceSql(q.text, q.values);
-    const list = await listEquipment(tenantId, { locationId: locationId, withHistory: true });
-    const found = list.find(function (row) {
-      return row.id === String(rows[0].id);
-    });
-    if (!found) throw serviceClientError(404, "Equipment not found");
-    return found;
+    if (!rows[0]) throw serviceClientError(404, "Equipment not found");
+    return getEquipment(tenantId, String(rows[0].id));
   });
 }
 

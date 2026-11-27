@@ -245,7 +245,7 @@ export default function PricebookPicker(props: PricebookPickerProps) {
                       {row.name}
                       <span className="ml-2 text-xs text-m-text-muted">{row.sku}</span>
                     </span>
-                    <span className="text-sm text-m-accent">+ {formatMoney(row.installedPrice || row.price)}</span>
+                    <span className="text-sm text-m-text">+ {formatMoney(row.installedPrice || row.price)}</span>
                   </button>
                 );
               })}
@@ -271,7 +271,7 @@ export default function PricebookPicker(props: PricebookPickerProps) {
                       {row.name}
                       <span className="ml-2 text-xs text-m-text-muted">{row.sku}</span>
                     </span>
-                    <span className="text-sm text-m-accent">{formatMoney(row.price)}</span>
+                    <span className="text-sm text-m-text">{formatMoney(row.price)}</span>
                   </button>
                 );
               })}

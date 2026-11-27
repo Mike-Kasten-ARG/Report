@@ -8,6 +8,8 @@ test("parseMoney accepts currency formatting and rejects junk", function () {
   assert.equal(parseMoney(" 1 095.50 "), 1095.5);
   assert.equal(parseMoney(14), 14);
   assert.equal(parseMoney(""), 0);
+  assert.equal(parseMoney(1.005), 1.01);
+  assert.equal(parseMoney("1.005"), 1.01);
   assert.throws(function () { parseMoney("abc"); }, ServiceClientError);
   assert.throws(function () { parseMoney("-1"); }, ServiceClientError);
   assert.throws(function () { parseMoney("999999999999"); }, ServiceClientError);

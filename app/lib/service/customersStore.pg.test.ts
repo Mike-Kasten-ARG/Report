@@ -17,7 +17,7 @@ import {
   updateEquipment,
 } from "./customersStore";
 import { addBomLine, createModel, createPart, listModels } from "./pricebookStore";
-import { commitFromCsv, previewAndRecord } from "./importServiceTitan";
+import { commitFromCsv, previewAndRecord, setImportAuditForTests } from "./importServiceTitan";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OWNER_SETUP_SQL = readFileSync(join(here, "owner-setup.sql"), "utf8");
@@ -44,8 +44,10 @@ async function withPglite(run: (db: { query: (text: string, values?: unknown[]) 
       const result = await db.query(text, values);
       return result.rows as Record<string, unknown>[];
     });
+    setImportAuditForTests(async function () {});
     await run(db);
   } finally {
+    setImportAuditForTests(null);
     setServiceQueryForTests(null);
     await db.close();
   }
@@ -69,6 +71,7 @@ test("customer, location, equipment, pricebook, and import write paths run on PG
       const result = await db.query(text, values);
       return result.rows as Record<string, unknown>[];
     });
+    setImportAuditForTests(async function () {});
 
     const customer = await createCustomer(TENANT, "mike", {
       name: "Rosa Alvarez",
@@ -315,6 +318,7 @@ test("customer, location, equipment, pricebook, and import write paths run on PG
     const n = Number((otherTenant.rows[0] as { n?: number }).n || 0);
     assert.equal(n, 0);
   } finally {
+    setImportAuditForTests(null);
     setServiceQueryForTests(null);
     await db.close();
   }

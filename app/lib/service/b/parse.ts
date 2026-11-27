@@ -21,18 +21,23 @@ export function likeEscape(value: string): string {
     .replace(/_/g, "\\_");
 }
 
+function moneyFromNumber(n: number): number {
+  const cents = Math.round(Number((n * 100).toFixed(8)));
+  return cents / 100;
+}
+
 export function parseMoney(value: unknown): number {
   if (value == null || value === "") return 0;
   if (typeof value === "number") {
     if (!Number.isFinite(value) || value < 0 || value > MONEY_MAX) throw serviceClientError(400, "Invalid amount");
-    return Math.round(value * 100) / 100;
+    return moneyFromNumber(value);
   }
   const s = String(value).trim().replace(/[$,\s]/g, "");
   if (!s) return 0;
   if (!/^\d+(\.\d+)?$/.test(s)) throw serviceClientError(400, "Invalid amount");
   const n = Number(s);
   if (!Number.isFinite(n) || n < 0 || n > MONEY_MAX) throw serviceClientError(400, "Invalid amount");
-  return Math.round(n * 100) / 100;
+  return moneyFromNumber(n);
 }
 
 export function parseHours(value: unknown): number {

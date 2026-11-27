@@ -301,7 +301,7 @@ export default function EquipmentTable({ locationId, jobId, onQuote }: Equipment
                                   {(row.jobs || []).map(function (job) {
                                     return (
                                       <li key={job.id}>
-                                        <a className="text-m-accent" href={serviceJobHref(job.id)}>
+                                        <a className="text-m-text underline underline-offset-2" href={serviceJobHref(job.id)}>
                                           Job #{job.number}
                                         </a>{" "}
                                         {job.jobType} · {job.status}
@@ -324,7 +324,7 @@ export default function EquipmentTable({ locationId, jobId, onQuote }: Equipment
                                     {(row.locationJobs || []).map(function (job) {
                                       return (
                                         <li key={job.id}>
-                                          <a className="text-m-accent" href={serviceJobHref(job.id)}>
+                                          <a className="text-m-text underline underline-offset-2" href={serviceJobHref(job.id)}>
                                             Job #{job.number}
                                           </a>{" "}
                                           {job.jobType} · {job.status}

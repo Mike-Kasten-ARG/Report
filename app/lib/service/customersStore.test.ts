@@ -117,7 +117,10 @@ test("customer/location/equipment SQL references every typed $n and scopes tenan
       externalRef: "L1",
     })
   );
-  check(deleteLocationQuery(TENANT, LOC));
+  const deleteLocationSql = deleteLocationQuery(TENANT, LOC);
+  check(deleteLocationSql);
+  assert.match(deleteLocationSql.text, /^WITH /);
+  assert.match(deleteLocationSql.text, /service_installed_equipment/);
   check(
     createEquipmentQuery(TENANT, {
       locationId: LOC,

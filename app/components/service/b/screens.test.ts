@@ -33,6 +33,12 @@ test("BOM editor matches prototype screen 12 columns, part price, labor, and qty
   assert.match(src, /aria-label="Increase qty"/);
 });
 
+test("import preview shows mapped fields instead of raw JSON", function () {
+  const src = read("app/components/service/import/ImportWizard.tsx");
+  assert.match(src, /previewSummary/);
+  assert.doesNotMatch(src, /JSON\.stringify\(row\.values\)/);
+});
+
 test("equipment serials expose the full value at 390 via title", function () {
   const src = read("app/components/service/customers/EquipmentTable.tsx");
   assert.match(src, /title=\{row\.serial/);

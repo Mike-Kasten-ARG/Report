@@ -11,6 +11,23 @@ type Entity = "customers" | "locations" | "equipment" | "pricebook_parts" | "pri
 type FieldDef = { key: string; label: string; required?: boolean };
 type PreviewRow = { row: number; action: string; values: Record<string, string>; message?: string };
 
+function previewSummary(values: Record<string, string>) {
+  const preferred = ["name", "sku", "serial", "address", "phone", "email", "description"];
+  const parts: string[] = [];
+  for (let i = 0; i < preferred.length; i++) {
+    const v = String(values[preferred[i]] || "").trim();
+    if (v) parts.push(v);
+  }
+  if (!parts.length) {
+    const keys = Object.keys(values);
+    for (let i = 0; i < keys.length && parts.length < 3; i++) {
+      const v = String(values[keys[i]] || "").trim();
+      if (v) parts.push(v);
+    }
+  }
+  return parts.join(" · ");
+}
+
 const ENTITY_LABELS: Record<Entity, string> = {
   customers: "Customers",
   locations: "Locations",
@@ -197,7 +214,7 @@ export default function ImportWizard() {
                       <tr key={row.row} className="border-t border-m-border">
                         <td className={tdClass}>{row.row}</td>
                         <td className={tdClass}>{row.action}{row.message ? " · " + row.message : ""}</td>
-                        <td className={tdClass}>{JSON.stringify(row.values)}</td>
+                        <td className={tdClass}>{previewSummary(row.values)}</td>
                       </tr>
                     );
                   })}

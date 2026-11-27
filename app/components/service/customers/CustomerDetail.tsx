@@ -152,7 +152,7 @@ export default function CustomerDetail({ customerId }: { customerId: string }) {
           </>
         }
       />
-      {data.member ? <p className="mb-4 text-sm text-m-accent">Membership active</p> : null}
+      {data.member ? <p className="mb-4 text-sm text-m-text">Membership active</p> : null}
       {editing ? (
         <div className="mb-6 grid gap-2 rounded-lg border border-m-border bg-m-card p-4 sm:grid-cols-2">
           <input className={inputClass} value={form.name} onChange={function (e) { setForm({ ...form, name: e.target.value }); }} />
@@ -176,7 +176,7 @@ export default function CustomerDetail({ customerId }: { customerId: string }) {
               <div key={loc.id} className="rounded-lg border border-m-border bg-m-card p-4">
                 <div className="mb-3 flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-lg font-medium text-white">{loc.label}{loc.isPrimary ? <span className="ml-2 text-xs text-m-accent">Primary</span> : null}</p>
+                    <p className="text-lg font-medium text-white">{loc.label}{loc.isPrimary ? <span className="ml-2 text-xs text-m-text">Primary</span> : null}</p>
                     <p className="text-sm text-m-text-muted">{[loc.address, loc.city, loc.state, loc.zip].filter(Boolean).join(", ")}</p>
                   </div>
                   <button type="button" className={btnGhost} onClick={function () { setLocForm({ id: loc.id, label: loc.label, address: loc.address, city: loc.city || "", state: loc.state || "", zip: loc.zip || "" }); }}>Edit location</button>
@@ -201,7 +201,7 @@ export default function CustomerDetail({ customerId }: { customerId: string }) {
                 {data.jobs.map(function (job) {
                   return (
                     <li key={job.id}>
-                      <Link className="text-m-accent" href={serviceJobHref(job.id)}>Job #{job.number}</Link>
+                      <Link className="text-m-text underline underline-offset-2" href={serviceJobHref(job.id)}>Job #{job.number}</Link>
                       <span className="text-white/80"> {job.jobType} · {job.summary} · {job.status}</span>
                     </li>
                   );
@@ -233,7 +233,7 @@ export default function CustomerDetail({ customerId }: { customerId: string }) {
               {data.invoices.map(function (inv) {
                 return (
                   <tr key={inv.id} className="border-t border-m-border">
-                    <td className={tdClass}><Link className="text-m-accent" href={serviceInvoiceHref(inv.id)}>INV-{inv.number}</Link></td>
+                    <td className={tdClass}><Link className="text-m-text underline underline-offset-2" href={serviceInvoiceHref(inv.id)}>INV-{inv.number}</Link></td>
                     <td className={tdClass}>{inv.invoiceDate || "—"}</td>
                     <td className={tdClass}>{formatMoney(inv.total)}</td>
                     <td className={tdClass}>{inv.status}</td>

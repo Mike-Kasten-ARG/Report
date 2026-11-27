@@ -141,10 +141,10 @@ export default function CustomersList() {
                 return (
                   <tr key={row.id} className="border-t border-m-border hover:bg-white/5">
                     <td className={tdClass}>
-                      <Link className="font-medium text-white hover:text-m-accent" href={serviceCustomerHref(row.id)}>
+                      <Link className="font-medium text-white hover:underline" href={serviceCustomerHref(row.id)}>
                         {row.name}
                       </Link>
-                      {row.member ? <span className="ml-2 rounded-full bg-m-accent/20 px-2 py-0.5 text-xs text-m-accent">Member</span> : null}
+                      {row.member ? <span className="ml-2 rounded-full bg-m-accent/20 px-2 py-0.5 text-xs text-m-text">Member</span> : null}
                     </td>
                     <td className={tdClass}>{row.customerType}</td>
                     <td className={tdClass}>{row.phone || "—"}</td>

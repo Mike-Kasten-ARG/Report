@@ -20,7 +20,7 @@ export function ServiceHeading({
   return (
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        {eyebrow ? <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">{eyebrow}</p> : null}
+        {eyebrow ? <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-text">{eyebrow}</p> : null}
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">{title}</h1>
         {sub ? <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">{sub}</p> : null}
       </div>
