@@ -17,6 +17,10 @@
   box-shadow: none !important;
 }
 
+.service-print-only {
+  display: none !important;
+}
+
 @media print {
   aside,
   nav,
@@ -24,9 +28,14 @@
   #service-sidebar,
   .service-no-print,
   .no-print,
+  .service-pending-sync,
   [data-testid="service-top-bar"],
   [data-testid="service-new-job"] {
     display: none !important;
+  }
+
+  .service-print-only {
+    display: inline-flex !important;
   }
 
   html,

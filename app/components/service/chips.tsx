@@ -23,21 +23,30 @@ export function EstimateStatusChip({ status }: { status: EstimateStatus }) {
 export function InvoiceStatusChip({
   status,
   pendingSync,
+  print,
 }: {
   status: InvoiceStatus;
   pendingSync?: boolean;
+  print?: boolean;
 }) {
-  if (pendingSync) {
+  if (pendingSync && !print) {
     return (
       <span className="inline-flex flex-wrap items-center justify-end gap-1">
-        <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+        <span
+          data-testid="invoice-pending-sync"
+          className="service-pending-sync service-no-print inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-200"
+        >
           Pending sync
         </span>
         {status !== "unpaid" && status !== "draft" ? (
           <span className="inline-flex rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-500/20 dark:text-sky-200">
             {INVOICE_STATUS_LABEL[status]}
           </span>
-        ) : null}
+        ) : (
+          <span className="service-print-only inline-flex rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
+            {INVOICE_STATUS_LABEL[status]}
+          </span>
+        )}
       </span>
     );
   }

@@ -46,7 +46,7 @@ export default function InvoiceDoc({
           ) : null}
           {invoice.customerName ? <p>{invoice.customerName}</p> : null}
           <div className="mt-2 flex justify-end">
-            <InvoiceStatusChip status={invoice.status} pendingSync={invoice.pendingSync} />
+            <InvoiceStatusChip status={invoice.status} pendingSync={invoice.pendingSync} print={print} />
           </div>
         </div>
       </header>
