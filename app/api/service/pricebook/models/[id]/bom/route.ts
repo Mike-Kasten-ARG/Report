@@ -1,4 +1,4 @@
-import { withServiceWrite, readJsonBody } from "../../../../../../lib/service/b/api";
+import { withServiceWrite, readJsonBody, SERVICE_B_MANAGE } from "../../../../../../lib/service/b/api";
 import { addBomLine, removeBomLine, swapBomPart, updateBomLine } from "../../../../../../lib/service/pricebookStore";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function POST(request: Request, context: { params: { id: string } }
       Number(body.qty != null ? body.qty : 1)
     );
     return { model: model };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
@@ -36,7 +36,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       Number(body.qty)
     );
     return { model: model };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function DELETE(request: Request, context: { params: { id: string } }) {
@@ -45,5 +45,5 @@ export async function DELETE(request: Request, context: { params: { id: string }
     const partId = searchParams.get("partId") || searchParams.get("part") || "";
     const model = await removeBomLine(auth.tenantId, context.params.id, partId);
     return { model: model };
-  });
+  }, SERVICE_B_MANAGE);
 }

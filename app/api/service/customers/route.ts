@@ -1,4 +1,4 @@
-import { withServiceRead, withServiceWrite, readJsonBody } from "../../../lib/service/b/api";
+import { withServiceRead, withServiceWrite, readJsonBody, SERVICE_B_MANAGE } from "../../../lib/service/b/api";
 import { createCustomer, listCustomers } from "../../../lib/service/customersStore";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 200,
     });
     return { customers: customers };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function POST(request: Request) {

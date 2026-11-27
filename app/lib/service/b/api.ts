@@ -1,5 +1,6 @@
+import { NextResponse } from "next/server";
 import { demoJson } from "../../demo/session";
-import { requireServiceTenant } from "../auth";
+import { requireServiceTenant, serviceRoleCanManage, type ServiceTenantOk } from "../auth";
 import { serviceClientError, serviceHttpResponse } from "../db";
 
 export const dynamic = "force-dynamic";
@@ -7,14 +8,31 @@ export const runtime = "nodejs";
 
 export { bodyField } from "./parse";
 
+export type ServiceBAuth = ServiceTenantOk;
+export type ServiceBManageOpts = { manage?: boolean };
+
+export const SERVICE_B_MANAGE: ServiceBManageOpts = { manage: true };
+
+function manageDenied() {
+  return NextResponse.json({ error: "You cannot manage this." }, { status: 403 });
+}
+
+function rejectIfCannotManage(auth: ServiceTenantOk, opts?: ServiceBManageOpts) {
+  if (opts && opts.manage && !serviceRoleCanManage(auth.serviceRole)) return manageDenied();
+  return null;
+}
+
 export async function withServiceRead(
   request: Request,
   logLabel: string,
-  fn: (auth: { tenantId: string; username: string; userId: string }) => Promise<unknown>
+  fn: (auth: ServiceTenantOk) => Promise<unknown>,
+  opts?: ServiceBManageOpts
 ) {
   try {
     const scoped = await requireServiceTenant(request);
     if (!scoped.ok) return scoped.response;
+    const denied = rejectIfCannotManage(scoped, opts);
+    if (denied) return denied;
     return demoJson(await fn(scoped));
   } catch (e: unknown) {
     return serviceHttpResponse(e, logLabel);
@@ -24,11 +42,14 @@ export async function withServiceRead(
 export async function withServiceWrite(
   request: Request,
   logLabel: string,
-  fn: (auth: { tenantId: string; username: string; userId: string; request: Request }) => Promise<unknown>
+  fn: (auth: ServiceTenantOk & { request: Request }) => Promise<unknown>,
+  opts?: ServiceBManageOpts
 ) {
   try {
     const scoped = await requireServiceTenant(request);
     if (!scoped.ok) return scoped.response;
+    const denied = rejectIfCannotManage(scoped, opts);
+    if (denied) return denied;
     return demoJson(await fn({ ...scoped, request: request }));
   } catch (e: unknown) {
     return serviceHttpResponse(e, logLabel);

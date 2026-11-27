@@ -1,5 +1,5 @@
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
-import { bodyField, withServiceRead, withServiceWrite, readJsonBody } from "../../../../lib/service/b/api";
+import { bodyField, withServiceRead, withServiceWrite, readJsonBody, SERVICE_B_MANAGE } from "../../../../lib/service/b/api";
 import { deleteEquipment, getEquipment, updateEquipment } from "../../../../lib/service/customersStore";
 
 export const dynamic = "force-dynamic";
@@ -44,5 +44,5 @@ export async function DELETE(request: Request, context: { params: { id: string }
       before: deleted,
     });
     return { ok: true, id: deleted.id };
-  });
+  }, SERVICE_B_MANAGE);
 }

@@ -1,6 +1,6 @@
 import { IMPORT_MAX_BYTES, bytesToCsvText, previewAndRecord, requireEntity } from "../../../../lib/service/importServiceTitan";
 import { serviceClientError } from "../../../../lib/service/db";
-import { assertContentLength, withServiceWrite, readJsonBody } from "../../../../lib/service/b/api";
+import { assertContentLength, withServiceWrite, readJsonBody, SERVICE_B_MANAGE } from "../../../../lib/service/b/api";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -61,5 +61,5 @@ export async function POST(request: Request) {
       mapping: payload.mapping,
     });
     return preview;
-  });
+  }, SERVICE_B_MANAGE);
 }

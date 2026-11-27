@@ -1,5 +1,4 @@
-import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
-import { assertContentLength, withServiceWrite, readJsonBody } from "../../../../lib/service/b/api";
+import { assertContentLength, withServiceWrite, readJsonBody, SERVICE_B_MANAGE } from "../../../../lib/service/b/api";
 import { IMPORT_MAX_BYTES, bytesToCsvText, commitFromCsv, requireEntity } from "../../../../lib/service/importServiceTitan";
 import { serviceClientError } from "../../../../lib/service/db";
 
@@ -54,30 +53,15 @@ async function readImportPayload(request: Request): Promise<{
 export async function POST(request: Request) {
   return withServiceWrite(request, "service/import/commit", async function (auth) {
     const payload = await readImportPayload(request);
-    const result = await commitFromCsv({
+    return commitFromCsv({
       tenantId: auth.tenantId,
       createdBy: auth.username,
       entity: requireEntity(payload.entity),
       filename: payload.filename,
       csvText: payload.csvText,
       mapping: payload.mapping,
-    });
-    await writeAuditEvent({
-      request: request,
-      tenantId: auth.tenantId,
       actorUserId: auth.userId,
-      actorUsername: auth.username,
-      action: AUDIT_ACTIONS.SERVICE_IMPORT_COMMIT,
-      entityType: "service_import_batch",
-      entityId: result.batchId,
-      summary: "Imported " + result.entity + " from " + result.filename,
-      after: {
-        inserted: result.inserted,
-        updated: result.updated,
-        skipped: result.skipped,
-        rowCount: result.rowCount,
-      },
+      request: request,
     });
-    return result;
-  });
+  }, SERVICE_B_MANAGE);
 }

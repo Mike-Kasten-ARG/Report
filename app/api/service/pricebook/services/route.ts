@@ -1,4 +1,4 @@
-import { withServiceRead, withServiceWrite, readJsonBody } from "../../../../lib/service/b/api";
+import { withServiceRead, withServiceWrite, readJsonBody, SERVICE_B_MANAGE } from "../../../../lib/service/b/api";
 import { createServiceItem, listServices } from "../../../../lib/service/pricebookStore";
 
 export const dynamic = "force-dynamic";
@@ -17,5 +17,5 @@ export async function POST(request: Request) {
     const body = await readJsonBody(request);
     const service = await createServiceItem(auth.tenantId, body);
     return { service: service };
-  });
+  }, SERVICE_B_MANAGE);
 }
