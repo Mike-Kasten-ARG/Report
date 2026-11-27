@@ -357,6 +357,10 @@ export type BoardLayoutJob = {
  * Wall-clock slice of a job on `dateYmd` in `tz`. Clips to local midnight–midnight.
  * Cross-midnight work returns the on-this-day piece (22:00–24:00 / 00:00–02:00).
  * Does not clamp into the tenant working-hours window.
+ *
+ * The day-2 00:00 tail is helper-only until loadBoard returns spill-in jobs
+ * (jobs that started the previous day). The board currently matches main:
+ * only jobs that start on the displayed day are painted.
  */
 export function visibleJobSlice(
   scheduledStart: string | Date | null | undefined,

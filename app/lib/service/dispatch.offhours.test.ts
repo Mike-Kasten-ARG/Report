@@ -12,6 +12,7 @@ import {
   layoutJobOnBoard,
   visibleJobSlice,
   withDayDefaults,
+  workingHoursBand,
   zonedHourToInstant,
 } from "./dispatch";
 
@@ -107,7 +108,7 @@ test("6 PM–9 PM partial overlap is not shrunk to the 7 PM edge", function () {
   assert.notEqual(layout.width, shrunkToWindow);
 });
 
-test("cross-midnight 22:00 + 4h clips to 22:00–24:00 and 00:00–02:00", function () {
+test("layout helper: day-1 clip of 22:00+4h is 22:00–24:00 continuesAfter", function () {
   const start = zonedHourToInstant(DAY, 22, TZ);
   const day1 = visibleJobSlice(start, 4, DAY, TZ);
   assert.ok(day1);
@@ -119,7 +120,13 @@ test("cross-midnight 22:00 + 4h clips to 22:00–24:00 and 00:00–02:00", funct
   assert.equal(grid1.gridEnd, 24);
   const box1 = jobBlockLayout(day1, grid1.gridStart, PX);
   assert.equal(box1.width, 2 * PX - 4);
+});
 
+// Helper-only: loadBoard still returns jobs that start on the displayed day, so
+// the board does not paint this 00:00 tail. Day 2 matches main until Coder 1
+// returns spill-in rows.
+test("layout helper only (board does not paint the tail): day-2 clip of 22:00+4h is 00:00–02:00 continuesBefore", function () {
+  const start = zonedHourToInstant(DAY, 22, TZ);
   const next = "2026-11-28";
   const day2 = visibleJobSlice(start, 4, next, TZ);
   assert.ok(day2);
@@ -134,7 +141,7 @@ test("cross-midnight 22:00 + 4h clips to 22:00–24:00 and 00:00–02:00", funct
   assert.equal(box2.width, 2 * PX - 4);
 });
 
-test("in-hours 8 AM 2h job matches the previous 7-based placement", function () {
+test("in-hours 8 AM 2h job geometry matches the previous 7-based formula", function () {
   const job = jobAt(DAY, 8, 2);
   const slice = visibleJobSlice(job.scheduledStart, job.durationHours, DAY, TZ);
   assert.ok(slice);
@@ -181,4 +188,79 @@ test("BoardGrid and DispatchBoardClient use boardGridRange", function () {
   assert.match(clientSrc, /grid\.gridStart/);
   assert.match(blockSrc, /formatHour\(displayStartHour\)/);
   assert.doesNotMatch(blockSrc, /formatHour\(job\.startHour\)/);
+});
+
+test("layoutJobOnBoard origin is gridStart, not dayStart", function () {
+  const job = jobAt(DAY, 1, 2);
+  const grid = boardGridRange([job], DAY, TZ, 7, 19);
+  const fromGrid = layoutJobOnBoard(job, DAY, TZ, grid.gridStart, PX);
+  const fromDayStart = layoutJobOnBoard(job, DAY, TZ, 7, PX);
+  assert.ok(fromGrid);
+  assert.ok(fromDayStart);
+  assert.equal(grid.gridStart, 1);
+  assert.equal(fromGrid.left, 2);
+  assert.notEqual(fromGrid.left, fromDayStart.left);
+  assert.equal(fromDayStart.left, (1 - 7) * PX + 2);
+});
+
+test("workingHoursBand origin is gridStart and width is the working-hours span", function () {
+  const widened = workingHoursBand(7, 19, 1, PX);
+  assert.equal(widened.left, (7 - 1) * PX);
+  assert.equal(widened.width, (19 - 7) * PX);
+  const unexpanded = workingHoursBand(7, 19, 7, PX);
+  assert.equal(unexpanded.left, 0);
+  assert.equal(unexpanded.width, 12 * PX);
+  assert.notEqual(widened.left, 0);
+  assert.notEqual(widened.width, (19 - 1) * PX);
+});
+
+test("06:30 and 21:30 widen the grid to whole hours and place at the right px", function () {
+  const early = jobAt(DAY, 6.5, 1);
+  const late = jobAt(DAY, 21.5, 1);
+  const grid = boardGridRange([early, late], DAY, TZ, 7, 19);
+  assert.equal(grid.gridStart, 6);
+  assert.equal(grid.gridEnd, 23);
+  const earlyBox = layoutJobOnBoard(early, DAY, TZ, grid.gridStart, PX);
+  assert.ok(earlyBox);
+  assert.equal(earlyBox.slice.startHour, 6.5);
+  assert.equal(earlyBox.slice.endHour, 7.5);
+  assert.equal(earlyBox.left, (6.5 - 6) * PX + 2);
+  assert.equal(earlyBox.width, 1 * PX - 4);
+  const lateBox = layoutJobOnBoard(late, DAY, TZ, grid.gridStart, PX);
+  assert.ok(lateBox);
+  assert.equal(lateBox.slice.startHour, 21.5);
+  assert.equal(lateBox.slice.endHour, 22.5);
+  assert.equal(lateBox.left, (21.5 - 6) * PX + 2);
+  assert.equal(lateBox.width, 1 * PX - 4);
+});
+
+test("exact-midnight start and end produce no continues markers", function () {
+  const fromMidnight = jobAt(DAY, 0, 2);
+  const startSlice = visibleJobSlice(fromMidnight.scheduledStart, 2, DAY, TZ);
+  assert.ok(startSlice);
+  assert.equal(startSlice.startHour, 0);
+  assert.equal(startSlice.endHour, 2);
+  assert.equal(startSlice.continuesBefore, false);
+  assert.equal(startSlice.continuesAfter, false);
+
+  const endsMidnight = jobAt(DAY, 22, 2);
+  const endSlice = visibleJobSlice(endsMidnight.scheduledStart, 2, DAY, TZ);
+  assert.ok(endSlice);
+  assert.equal(endSlice.startHour, 22);
+  assert.equal(endSlice.endHour, 24);
+  assert.equal(endSlice.continuesBefore, false);
+  assert.equal(endSlice.continuesAfter, false);
+});
+
+test("TechRow and BoardGrid pass gridStart into layoutJobOnBoard and workingHoursBand", function () {
+  const techSrc = readFileSync(join(repoRoot, "app/components/service/dispatch/TechRow.tsx"), "utf8");
+  const gridSrc = readFileSync(join(repoRoot, "app/components/service/dispatch/BoardGrid.tsx"), "utf8");
+  assert.match(techSrc, /layoutJobOnBoard\(\s*job,\s*dateYmd,\s*timezone,\s*gridStart\s*,/);
+  assert.match(techSrc, /workingHoursBand\(\s*dayStart,\s*dayEnd,\s*gridStart\s*,/);
+  assert.match(gridSrc, /workingHoursBand\(\s*board\.dayStartHour,\s*board\.dayEndHour,\s*grid\.gridStart\s*,/);
+  assert.match(gridSrc, /gridStart=\{grid\.gridStart\}/);
+  assert.doesNotMatch(techSrc, /layoutJobOnBoard\(\s*job,\s*dateYmd,\s*timezone,\s*dayStart\s*,/);
+  assert.doesNotMatch(techSrc, /workingHoursBand\(\s*dayStart,\s*dayEnd,\s*dayStart\s*,/);
+  assert.doesNotMatch(gridSrc, /gridStart=\{board\.dayStartHour\}/);
+  assert.doesNotMatch(gridSrc, /workingHoursBand\(\s*board\.dayStartHour,\s*board\.dayEndHour,\s*board\.dayStartHour\s*,/);
 });
