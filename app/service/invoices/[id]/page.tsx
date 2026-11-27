@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import InvoiceDoc from "../../../components/service/invoices/InvoiceDoc";
 import RecordPayment from "../../../components/service/invoices/RecordPayment";
 import ServiceDChrome from "../../../components/service/ServiceDChrome";
-import { serviceInvoicePrintHref } from "../../../lib/service/routes";
+import { serviceInvoicePrintHref, serviceJobHref } from "../../../lib/service/routes";
 import type { InvoiceDetailDto } from "../../../lib/service/dView";
 
 export default function InvoiceDetailPage() {
@@ -38,7 +38,7 @@ export default function InvoiceDetailPage() {
           Print
         </a>
       </div>
-      <InvoiceDoc invoice={invoice} jobHref={invoice.jobId ? "/service/jobs/" + invoice.jobId : undefined} />
+      <InvoiceDoc invoice={invoice} jobHref={invoice.jobId ? serviceJobHref(invoice.jobId) : undefined} />
       <RecordPayment
         invoice={invoice}
         onRecord={async function (input) {

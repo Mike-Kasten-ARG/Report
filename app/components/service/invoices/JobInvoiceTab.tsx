@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import PickOneTenantNotice from "../../PickOneTenantNotice";
 import { formatMoney, type EstimateDetailDto, type InvoiceDetailDto } from "../../../lib/service/dView";
 import { isPickOneTenantError } from "../../../lib/tenantScopeConstants";
+import { serviceJobHref } from "../../../lib/service/routes";
 import InvoiceDoc from "./InvoiceDoc";
 import RecordPayment from "./RecordPayment";
 
@@ -62,7 +63,7 @@ export default function JobInvoiceTab({
   if (invoice) {
     return (
       <div>
-        <InvoiceDoc invoice={invoice} jobHref={"/service/jobs/" + jobId} />
+        <InvoiceDoc invoice={invoice} jobHref={serviceJobHref(jobId)} />
         <RecordPayment
           invoice={invoice}
           onRecord={async function (input) {
