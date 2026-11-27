@@ -84,6 +84,16 @@ export const AUDIT_ACTIONS = {
   CRM_ACTIVITY_NOTE_CREATE: "crm.activity.note.create",
   CRM_USER_SALESMAN_CHANGE: "crm.user_salesman.change",
   CRM_USER_ACCESS_CHANGE: "crm.user_access.change",
+  /** AskMike Service (part A) — settings and technician writes. */
+  SERVICE_SETTINGS_SAVE: "service.settings.save",
+  SERVICE_TECHNICIAN_CREATE: "service.technician.create",
+  SERVICE_TECHNICIAN_UPDATE: "service.technician.update",
+  SERVICE_TECHNICIAN_DELETE: "service.technician.delete",
+  /** AskMike Service (part D) — estimate present/sign/decline and payment record. */
+  SERVICE_ESTIMATE_PRESENT: "service.estimate.present",
+  SERVICE_ESTIMATE_SIGN: "service.estimate.sign",
+  SERVICE_ESTIMATE_DECLINE: "service.estimate.decline",
+  SERVICE_PAYMENT_RECORD: "service.payment.record",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -167,6 +177,14 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "crm.activity.note.create": "CRM activity note",
   "crm.user_salesman.change": "CRM salesman mapping",
   "crm.user_access.change": "CRM user access",
+  [AUDIT_ACTIONS.SERVICE_SETTINGS_SAVE]: "AskMike Service settings saved",
+  [AUDIT_ACTIONS.SERVICE_TECHNICIAN_CREATE]: "Service technician created",
+  [AUDIT_ACTIONS.SERVICE_TECHNICIAN_UPDATE]: "Service technician updated",
+  [AUDIT_ACTIONS.SERVICE_TECHNICIAN_DELETE]: "Service technician deactivated",
+  [AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT]: "Service estimate presented",
+  [AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN]: "Service estimate signed",
+  [AUDIT_ACTIONS.SERVICE_ESTIMATE_DECLINE]: "Service estimate declined",
+  [AUDIT_ACTIONS.SERVICE_PAYMENT_RECORD]: "Service payment recorded",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -248,6 +266,14 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.CRM_ACTIVITY_NOTE_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_ACTIVITY_NOTE_CREATE] },
   { value: AUDIT_ACTIONS.CRM_USER_SALESMAN_CHANGE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_USER_SALESMAN_CHANGE] },
   { value: AUDIT_ACTIONS.CRM_USER_ACCESS_CHANGE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_USER_ACCESS_CHANGE] },
+  { value: AUDIT_ACTIONS.SERVICE_SETTINGS_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_SETTINGS_SAVE] },
+  { value: AUDIT_ACTIONS.SERVICE_TECHNICIAN_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_TECHNICIAN_CREATE] },
+  { value: AUDIT_ACTIONS.SERVICE_TECHNICIAN_UPDATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_TECHNICIAN_UPDATE] },
+  { value: AUDIT_ACTIONS.SERVICE_TECHNICIAN_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_TECHNICIAN_DELETE] },
+  { value: AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT] },
+  { value: AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN] },
+  { value: AUDIT_ACTIONS.SERVICE_ESTIMATE_DECLINE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_ESTIMATE_DECLINE] },
+  { value: AUDIT_ACTIONS.SERVICE_PAYMENT_RECORD, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_PAYMENT_RECORD] },
 ];
 
 export function auditActionLabel(action: string) {

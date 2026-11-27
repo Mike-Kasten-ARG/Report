@@ -18,6 +18,8 @@ export const CRM_PRODUCT_NAME = "Ask Mike CRM";
 export const COLLECTIONS_PRODUCT_NAME = "Ask Mike Collections";
 export const CYCLE_COUNT_PRODUCT_NAME = "Ask Mike Cycle Count";
 export const TRUCK_ROUTING_PRODUCT_NAME = "Ask Mike Truck Routing";
+/** Field-service product. Spelled exactly as Mike wrote it (CPO decision), no space. */
+export const SERVICE_PRODUCT_NAME = "AskMike Service";
 export const AUTH_SUITE_NAME = "AskMike.AI";
 export const AUTH_COMPANY_LINE = "an MCubed company";
 
