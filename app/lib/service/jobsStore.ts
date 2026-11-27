@@ -28,7 +28,6 @@ import {
   DEFAULT_DAY_END_HOUR,
   DEFAULT_DAY_START_HOUR,
   DEFAULT_TIMEZONE,
-  OVERLAP_LOOKBACK_HOURS,
 } from "./dispatch";
 import {
   applyAssign,
@@ -100,12 +99,23 @@ function mapListRow(row: Record<string, unknown>): JobListRow {
   };
 }
 
-function overlapLookbackIso(boundsStart: Date): string {
-  return new Date(boundsStart.getTime() - OVERLAP_LOOKBACK_HOURS * 3600 * 1000).toISOString();
-}
-
-function overlapLookaheadIso(boundsEnd: Date): string {
-  return new Date(boundsEnd.getTime() + OVERLAP_LOOKBACK_HOURS * 3600 * 1000).toISOString();
+/** True overlap: start < other_end AND other_start < end, from start + duration. No fixed window. */
+function overlapRangeSql(alias: string, startParam: string, endParam: string): string {
+  return (
+    " AND " +
+    alias +
+    ".scheduled_start IS NOT NULL AND " +
+    alias +
+    ".scheduled_start < " +
+    endParam +
+    "::timestamptz AND " +
+    alias +
+    ".scheduled_start + (" +
+    alias +
+    ".duration_hours * interval '1 hour') > " +
+    startParam +
+    "::timestamptz"
+  );
 }
 
 async function loadSettings(tenantId: string, sql: ServiceSql) {
@@ -367,18 +377,18 @@ async function overlapsForJob(
   technicianId: string | null,
   scheduledStart: string | null,
   durationHours: number,
-  jobId: string,
-  timezone: string
+  jobId: string
 ): Promise<JobOverlapHit[]> {
   if (!technicianId || !scheduledStart) return [];
-  const date = localDateInTz(scheduledStart, timezone);
-  const bounds = dayBoundsUtc(date, timezone);
+  const startMs = new Date(scheduledStart).getTime();
+  if (!Number.isFinite(startMs)) return [];
+  const jobEnd = new Date(startMs + durationHours * 3600 * 1000).toISOString();
   const rows = await sql(
     "SELECT id, number, technician_id, scheduled_start, duration_hours, status FROM public.service_jobs j WHERE " +
       serviceTenantSql("j", "$1") +
-      " AND j.deleted_at IS NULL AND j.status <> 'canceled' AND j.technician_id = $2::uuid " +
-      "AND j.scheduled_start >= $3::timestamptz AND j.scheduled_start < $4::timestamptz",
-    [tenantId, technicianId, overlapLookbackIso(bounds.start), overlapLookaheadIso(bounds.end)]
+      " AND j.deleted_at IS NULL AND j.status <> 'canceled' AND j.technician_id = $2::uuid" +
+      overlapRangeSql("j", "$3", "$4"),
+    [tenantId, technicianId, scheduledStart, jobEnd]
   );
   const jobs = rows.map(function (r) {
     return {
@@ -482,8 +492,7 @@ export async function createJob(
     detail.job.technicianId,
     detail.job.scheduledStart,
     detail.job.durationHours,
-    jobId,
-    settings.timezone
+    jobId
   );
   return { job: detail, overlaps: overlaps };
 }
@@ -697,7 +706,7 @@ export async function assignJob(
       "SELECT u.tenant_id, u.id, 'assign', $9, $3::text, NULL, $10 FROM u RETURNING id" +
       "), e2 AS (" +
       "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
-      "SELECT u.tenant_id, u.id, 'reschedule', $8, $4, NULL, $10 FROM u WHERE $11::boolean RETURNING id" +
+      "SELECT u.tenant_id, u.id, 'reschedule', $14, $15, NULL, $10 FROM u WHERE $11::boolean RETURNING id" +
       "), e3 AS (" +
       "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
       "SELECT u.tenant_id, u.id, $12, $6, $5, NULL, $10 FROM u WHERE $13::boolean RETURNING id" +
@@ -716,6 +725,8 @@ export async function assignJob(
       startChanged,
       "status:" + next.status,
       statusChanged,
+      fromStart,
+      next.scheduledStart,
     ]
   );
   if (!written[0]) {
@@ -733,8 +744,7 @@ export async function assignJob(
     detail.job.technicianId,
     detail.job.scheduledStart,
     detail.job.durationHours,
-    jobId,
-    settings.timezone
+    jobId
   );
   return { job: detail, overlaps: overlaps };
 }
@@ -752,7 +762,9 @@ export async function listJobEvents(
   const rows = await sql(
     "SELECT event, from_value, to_value, note, actor, created_at FROM public.service_job_events e WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.job_id = $2::uuid ORDER BY e.created_at DESC",
+      " AND e.job_id = $2::uuid ORDER BY e.created_at DESC, CASE" +
+      " WHEN e.event LIKE 'status:%' THEN 1 WHEN e.event = 'reschedule' THEN 2 WHEN e.event = 'assign' THEN 3" +
+      " WHEN e.event = 'edit' THEN 4 WHEN e.event = 'create' THEN 5 ELSE 6 END, e.id DESC",
     [tenantId, jobId]
   );
   return {
@@ -888,9 +900,16 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
         serviceTenantSql("c", "$1") +
         " AND c.deleted_at IS NULL WHERE " +
         serviceTenantSql("j", "$1") +
-        " AND j.deleted_at IS NULL AND j.status <> 'canceled' AND j.technician_id IS NOT NULL " +
-        "AND j.scheduled_start >= $2::timestamptz AND j.scheduled_start < $3::timestamptz",
-      [tenantId, overlapLookbackIso(bounds.start), overlapLookaheadIso(bounds.end)]
+        " AND j.deleted_at IS NULL AND j.status <> 'canceled' AND j.technician_id IS NOT NULL AND (" +
+        "j.scheduled_start < $3::timestamptz AND j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz" +
+        " OR EXISTS (SELECT 1 FROM public.service_jobs d WHERE " +
+        serviceTenantSql("d", "$1") +
+        " AND d.deleted_at IS NULL AND d.status <> 'canceled'" +
+        " AND d.technician_id IS NOT DISTINCT FROM j.technician_id" +
+        " AND d.scheduled_start >= $2::timestamptz AND d.scheduled_start < $3::timestamptz" +
+        " AND j.scheduled_start < d.scheduled_start + (d.duration_hours * interval '1 hour')" +
+        " AND d.scheduled_start < j.scheduled_start + (j.duration_hours * interval '1 hour')))",
+      [tenantId, bounds.start.toISOString(), bounds.end.toISOString()]
     ),
     sql(
       "SELECT j.id, j.number, j.summary, j.priority, j.duration_hours, j.scheduled_start, c.name AS customer_name, l.address, l.city " +
@@ -937,6 +956,11 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
       status: j.status,
     };
   });
+  const onBoard: Record<string, boolean> = {};
+  for (let i = 0; i < jobs.length; i++) onBoard[jobs[i].id] = true;
+  const overlapPairs = findOverlaps(overlapJobs).filter(function (pair) {
+    return onBoard[pair.jobId] || onBoard[pair.withJobId];
+  });
   return {
     date: date,
     timezone: settings.timezone,
@@ -968,7 +992,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
         scheduledStart: isoOrNull(r.scheduled_start),
       };
     }),
-    overlaps: findOverlaps(overlapJobs),
+    overlaps: overlapPairs,
   };
 }
 

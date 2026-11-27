@@ -159,7 +159,9 @@ export function canReassign(status: JobStatus): boolean {
 }
 
 export function reassignLockedMessage(status: JobStatus): string {
-  return "Can't reassign a " + status + " job.";
+  const first = (status[0] || "").toLowerCase();
+  const article = first === "a" || first === "e" || first === "i" || first === "o" || first === "u" ? "an" : "a";
+  return "Can't reassign " + article + " " + status + " job.";
 }
 
 /**

@@ -104,6 +104,13 @@ test("applyAssign refuses done, invoiced, and canceled", function () {
   }
 });
 
+test("reassignLockedMessage uses an before a vowel", function () {
+  assert.equal(reassignLockedMessage("invoiced"), "Can't reassign an invoiced job.");
+  assert.equal(reassignLockedMessage("unassigned"), "Can't reassign an unassigned job.");
+  assert.equal(reassignLockedMessage("done"), "Can't reassign a done job.");
+  assert.equal(reassignLockedMessage("canceled"), "Can't reassign a canceled job.");
+});
+
 test("parseStartHour snaps to 30 minutes and rejects out of range", function () {
   assert.equal(parseStartHour(9), 9);
   assert.equal(parseStartHour(9.25), 9.5);

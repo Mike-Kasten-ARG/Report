@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import type { ServiceSql } from "./db";
 import { zonedHourToInstant } from "./dispatch";
-import type { JobActor } from "./jobsModel";
+import { reassignLockedMessage, type JobActor } from "./jobsModel";
 import {
   assignJob,
   createJob,
@@ -274,6 +274,39 @@ async function expectStatus(promise: Promise<unknown>, status: number) {
     assert.fail("expected status " + status);
   } catch (e) {
     assert.equal(clientStatus(e), status);
+  }
+}
+
+type HookBox = { fn: ((q: string) => Promise<void>) | null };
+
+function hookedSql(
+  db: { query: (q: string, p?: unknown[]) => Promise<{ rows: unknown[] }> },
+  hook: HookBox
+): ServiceSql {
+  return async function (q, p) {
+    if (hook.fn) await hook.fn(q);
+    const res = await db.query(q, p || []);
+    return res.rows as Record<string, unknown>[];
+  };
+}
+
+async function eventCount(db: { query: (q: string, p?: unknown[]) => Promise<{ rows: unknown[] }> }, jobId: string) {
+  const res = await db.query("SELECT count(*)::int AS n FROM public.service_job_events WHERE job_id = $1", [jobId]);
+  return Number((res.rows[0] as { n: number }).n);
+}
+
+async function expectReject(
+  promise: Promise<unknown>,
+  status: number,
+  message?: string
+): Promise<unknown> {
+  try {
+    await promise;
+    assert.fail("expected status " + status);
+  } catch (e) {
+    assert.equal(clientStatus(e), status);
+    if (message) assert.equal((e as { message: string }).message, message);
+    return e;
   }
 }
 
@@ -622,5 +655,274 @@ test("PGlite: unassigned board list is lowest job number first", async function 
     }),
     [1001, 1002]
   );
+  await db.close();
+});
+
+test("PGlite D-MF1 N2: tech status CTE 404s if technician_id changed under us", async function () {
+  const { db } = await setup();
+  const hook: HookBox = { fn: null };
+  const sql = hookedSql(db, hook);
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A", techUser: U1 });
+  const other = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, active) VALUES ($1::uuid, 'Tech B', true) RETURNING id",
+    [T1]
+  );
+  const otherId = String(other[0].id);
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 9 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  const techActor: JobActor = {
+    username: "tech",
+    userId: U1,
+    techId: a.techId,
+    serviceRole: "technician",
+    isMaster: false,
+  };
+  const before = await eventCount(db, jobId);
+  hook.fn = async function (q) {
+    if (q.indexOf("WITH u AS (UPDATE public.service_jobs j SET status") === 0) {
+      hook.fn = null;
+      await db.query("UPDATE public.service_jobs SET technician_id = $2 WHERE id = $1", [jobId, otherId]);
+    }
+  };
+  await expectReject(setJobStatus(T1, jobId, "dispatched", techActor, {}, sql), 404);
+  const row = await getJobDetail(T1, jobId, {}, sql);
+  assert.equal(row && row.job.status, "scheduled");
+  assert.equal(row && row.job.technicianId, otherId);
+  assert.equal(await eventCount(db, jobId), before);
+  await db.close();
+});
+
+test("PGlite D-MF1 N3: assign CTE 409s if status changed under us", async function () {
+  const { db } = await setup();
+  const hook: HookBox = { fn: null };
+  const sql = hookedSql(db, hook);
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const other = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, active) VALUES ($1::uuid, 'Tech B', true) RETURNING id",
+    [T1]
+  );
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 9 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  const before = await eventCount(db, jobId);
+  hook.fn = async function (q) {
+    if (q.indexOf("WITH u AS (UPDATE public.service_jobs j SET technician_id") === 0) {
+      hook.fn = null;
+      await db.query("UPDATE public.service_jobs SET status = 'working' WHERE id = $1", [jobId]);
+    }
+  };
+  await expectReject(
+    assignJob(T1, jobId, { technicianId: String(other[0].id) }, office, sql),
+    409,
+    "Couldn't update the job."
+  );
+  const row = await getJobDetail(T1, jobId, {}, sql);
+  assert.equal(row && row.job.status, "working");
+  assert.equal(row && row.job.technicianId, a.techId);
+  assert.equal(await eventCount(db, jobId), before);
+  await db.close();
+});
+
+test("PGlite D-MF1 N4: assign CTE 409s if technician_id changed under us", async function () {
+  const { db } = await setup();
+  const hook: HookBox = { fn: null };
+  const sql = hookedSql(db, hook);
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const other = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, active) VALUES ($1::uuid, 'Tech B', true) RETURNING id",
+    [T1]
+  );
+  const otherId = String(other[0].id);
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 9 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  const before = await eventCount(db, jobId);
+  hook.fn = async function (q) {
+    if (q.indexOf("WITH u AS (UPDATE public.service_jobs j SET technician_id") === 0) {
+      hook.fn = null;
+      await db.query("UPDATE public.service_jobs SET technician_id = $2 WHERE id = $1", [jobId, otherId]);
+    }
+  };
+  await expectReject(assignJob(T1, jobId, { technicianId: otherId, startHour: 10 }, office, sql), 409);
+  const row = await getJobDetail(T1, jobId, {}, sql);
+  assert.equal(row && row.job.technicianId, otherId);
+  assert.equal(await eventCount(db, jobId), before);
+  await db.close();
+});
+
+test("PGlite D-MF1 N5: assign CTE 409s if scheduled_start changed under us", async function () {
+  const { db } = await setup();
+  const hook: HookBox = { fn: null };
+  const sql = hookedSql(db, hook);
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const other = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, active) VALUES ($1::uuid, 'Tech B', true) RETURNING id",
+    [T1]
+  );
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 9 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  const beforeStart = created.job.job.scheduledStart;
+  const before = await eventCount(db, jobId);
+  hook.fn = async function (q) {
+    if (q.indexOf("WITH u AS (UPDATE public.service_jobs j SET technician_id") === 0) {
+      hook.fn = null;
+      await db.query("UPDATE public.service_jobs SET scheduled_start = scheduled_start + interval '1 hour' WHERE id = $1", [jobId]);
+    }
+  };
+  await expectReject(assignJob(T1, jobId, { technicianId: String(other[0].id) }, office, sql), 409);
+  const row = await getJobDetail(T1, jobId, {}, sql);
+  assert.equal(row && row.job.technicianId, a.techId);
+  assert.ok(row && row.job.scheduledStart && beforeStart && row.job.scheduledStart !== beforeStart);
+  assert.equal(await eventCount(db, jobId), before);
+  await db.close();
+});
+
+test("PGlite D-MF1 N6b: store canReassign 409s before the assign CTE", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 9 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  await db.query("UPDATE public.service_jobs SET status = 'done' WHERE id = $1", [jobId]);
+  const before = await eventCount(db, jobId);
+  await expectReject(assignJob(T1, jobId, { technicianId: null }, office, sql), 409, reassignLockedMessage("done"));
+  const row = await getJobDetail(T1, jobId, {}, sql);
+  assert.equal(row && row.job.status, "done");
+  assert.equal(row && row.job.technicianId, a.techId);
+  assert.equal(await eventCount(db, jobId), before);
+  await db.close();
+});
+
+test("PGlite D-MF1 N6b: store canReassign 409s when status is done under the CTE", async function () {
+  const { db } = await setup();
+  const hook: HookBox = { fn: null };
+  const sql = hookedSql(db, hook);
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 9 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  const before = await eventCount(db, jobId);
+  hook.fn = async function (q) {
+    if (q.indexOf("WITH u AS (UPDATE public.service_jobs j SET technician_id") === 0) {
+      hook.fn = null;
+      await db.query("UPDATE public.service_jobs SET status = 'done' WHERE id = $1", [jobId]);
+    }
+  };
+  await expectReject(assignJob(T1, jobId, { technicianId: null }, office, sql), 409, reassignLockedMessage("done"));
+  const row = await getJobDetail(T1, jobId, {}, sql);
+  assert.equal(row && row.job.status, "done");
+  assert.equal(await eventCount(db, jobId), before);
+  await db.close();
+});
+
+test("PGlite D-N1: reschedule from/to values are ISO strings", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-12-04", startHour: 9 },
+    office,
+    sql
+  );
+  const fromIso = created.job.job.scheduledStart;
+  const assigned = await assignJob(T1, created.job.job.id, { technicianId: a.techId, startHour: 10 }, office, sql);
+  const events = await listJobEvents(T1, created.job.job.id, {}, sql);
+  const reschedule = events.events.filter(function (e) {
+    return e.event === "reschedule";
+  })[0];
+  assert.ok(reschedule);
+  assert.equal(reschedule.fromValue, fromIso);
+  assert.equal(reschedule.toValue, assigned.job.job.scheduledStart);
+  assert.match(String(reschedule.fromValue), /T/);
+  assert.match(String(reschedule.toValue), /Z$/);
+  await db.close();
+});
+
+test("PGlite D-N2: same-statement events list newest first with a stable tiebreak", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 9 },
+    office,
+    sql
+  );
+  const events = await listJobEvents(T1, created.job.job.id, {}, sql);
+  assert.deepEqual(
+    events.events.map(function (e) {
+      return e.event;
+    }),
+    ["status:scheduled", "assign", "create"]
+  );
+  await db.close();
+});
+
+test("PGlite D-N3: overlap uses actual start+duration, not a fixed ±8h window", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const long = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-12-09", startHour: 15.5, durationHours: 8 },
+    office,
+    sql
+  );
+  await db.query("UPDATE public.service_jobs SET duration_hours = 12 WHERE id = $1", [long.job.job.id]);
+  const next = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-12-10", startHour: 2, durationHours: 1 },
+    office,
+    sql
+  );
+  assert.ok(next.overlaps.length >= 1);
+  assert.equal(next.overlaps[0].number, long.job.job.number);
+  const board = await loadBoard(T1, "2026-12-10", sql);
+  assert.equal(board.jobs.length, 1);
+  assert.equal(board.jobs[0].id, next.job.job.id);
+  assert.ok(board.overlaps.length >= 1);
+  await db.close();
+});
+
+test("PGlite D-N4: board overlaps require at least one job on the displayed day", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const first = zonedHourToInstant("2026-12-09", 20, "America/New_York");
+  const second = zonedHourToInstant("2026-12-09", 22, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 8)",
+    [T1, a.customerId, a.locationId, a.techId, first.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1002, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 6)",
+    [T1, a.customerId, a.locationId, a.techId, second.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-12-10", sql);
+  assert.equal(board.jobs.length, 0);
+  assert.equal(board.overlaps.length, 0);
   await db.close();
 });
