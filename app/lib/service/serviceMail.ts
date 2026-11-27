@@ -57,8 +57,7 @@ export async function sendServiceMail(opts: ServiceMailSend): Promise<ServiceMai
   try {
     await mailer.send(opts);
     return { sent: true, configured: true };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Email send failed";
-    return { sent: false, configured: true, error: msg || "Email send failed" };
+  } catch {
+    return { sent: false, configured: true, error: "Email send failed" };
   }
 }
