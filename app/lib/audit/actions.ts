@@ -89,10 +89,11 @@ export const AUDIT_ACTIONS = {
   SERVICE_TECHNICIAN_CREATE: "service.technician.create",
   SERVICE_TECHNICIAN_UPDATE: "service.technician.update",
   SERVICE_TECHNICIAN_DELETE: "service.technician.delete",
-  /** AskMike Service (part D) — estimate present/sign/decline and payment record. */
+  /** AskMike Service (part D) — estimate present/sign/decline/revise and payment record. */
   SERVICE_ESTIMATE_PRESENT: "service.estimate.present",
   SERVICE_ESTIMATE_SIGN: "service.estimate.sign",
   SERVICE_ESTIMATE_DECLINE: "service.estimate.decline",
+  SERVICE_ESTIMATE_REVISE: "service.estimate.revise",
   SERVICE_PAYMENT_RECORD: "service.payment.record",
 } as const;
 
