@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import PresentView from "../../../../components/service/estimates/PresentView";
+import { loadEstimateForCustomer } from "../../../../lib/service/dPresent";
 import { type CompanySettings, type EstimateDetailDto } from "../../../../lib/service/dView";
 
 export default function PresentEstimatePage() {
@@ -10,19 +11,40 @@ export default function PresentEstimatePage() {
   const router = useRouter();
   const [estimate, setEstimate] = useState<EstimateDetailDto | null>(null);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(function () {
-    fetch("/api/service/estimates/" + encodeURIComponent(params.id))
-      .then(function (res) {
-        return res.json();
+    let cancelled = false;
+    loadEstimateForCustomer(params.id)
+      .then(function (loaded) {
+        if (cancelled) return;
+        setEstimate(loaded.estimate);
+        setSettings(loaded.settings);
       })
-      .then(function (body) {
-        if (body.estimate) setEstimate(body.estimate);
-        if (body.settings) setSettings(body.settings);
+      .catch(function (err) {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Could not lock prices");
       });
+    return function () {
+      cancelled = true;
+    };
   }, [params.id]);
 
-  if (!estimate || !settings) return <p className="p-6 text-m-text-muted">Loading estimate…</p>;
+  if (error) {
+    return (
+      <div className="service-present-overlay fixed inset-0 z-[60] overflow-auto bg-m-dark p-6 text-m-text">
+        <p className="text-rose-300">{error}</p>
+      </div>
+    );
+  }
+
+  if (!estimate || !settings) {
+    return (
+      <div className="service-present-overlay fixed inset-0 z-[60] overflow-auto bg-m-dark p-6 text-m-text">
+        <p className="text-m-text-muted">Preparing estimate… locking prices.</p>
+      </div>
+    );
+  }
 
   return (
     <PresentView

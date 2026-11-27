@@ -2,24 +2,31 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import "../../../../components/service/print.css";
 import PresentView from "../../../../components/service/estimates/PresentView";
+import { loadEstimateForCustomer } from "../../../../lib/service/dPresent";
 import { type CompanySettings, type EstimateDetailDto } from "../../../../lib/service/dView";
 
 export default function PrintEstimatePage() {
   const params = useParams<{ id: string }>();
   const [estimate, setEstimate] = useState<EstimateDetailDto | null>(null);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(function () {
-    fetch("/api/service/estimates/" + encodeURIComponent(params.id))
-      .then(function (res) {
-        return res.json();
+    let cancelled = false;
+    loadEstimateForCustomer(params.id)
+      .then(function (loaded) {
+        if (cancelled) return;
+        setEstimate(loaded.estimate);
+        setSettings(loaded.settings);
       })
-      .then(function (body) {
-        if (body.estimate) setEstimate(body.estimate);
-        if (body.settings) setSettings(body.settings);
+      .catch(function (err) {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Could not lock prices");
       });
+    return function () {
+      cancelled = true;
+    };
   }, [params.id]);
 
   useEffect(function () {
@@ -32,11 +39,7 @@ export default function PrintEstimatePage() {
     };
   }, [estimate]);
 
-  if (!estimate || !settings) return <p className="p-6">Loading…</p>;
-  return (
-    <>
-      <style>{`@media print { header, aside, nav, .no-print { display: none !important; } main, .app-main { margin: 0 !important; padding: 0 !important; } body { background: #fff !important; } }`}</style>
-      <PresentView estimate={estimate} settings={settings} print />
-    </>
-  );
+  if (error) return <p className="p-6 text-rose-300">{error}</p>;
+  if (!estimate || !settings) return <p className="p-6">Preparing estimate… locking prices.</p>;
+  return <PresentView estimate={estimate} settings={settings} print />;
 }
