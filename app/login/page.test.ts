@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
   AA_DARK_PRIMARY_FILL,
+  blendHexOver,
   contrastOnHover,
   contrastRatio,
   primaryButtonPaint,
@@ -28,7 +29,8 @@ test("login Sign in uses the primary-button token, not global bg-m-accent", func
   assert.match(page, /bg-m-btn-primary/);
   assert.match(page, /text-m-btn-primary-fg/);
   assert.match(page, /hover:opacity-90/);
-  assert.match(page, /focus-visible:ring-m-btn-primary\/70/);
+  assert.match(page, /focus-visible:ring-m-accent\/70/);
+  assert.doesNotMatch(page, /ring-m-btn-primary/);
   assert.doesNotMatch(page, /authButtonClass/);
   assert.doesNotMatch(page, /bg-m-accent/);
   assert.match(auth, /export const authButtonClass/);
@@ -77,4 +79,21 @@ test("login Sign in text-on-fill is AA for every scheme in Light and Dark, at re
   const before = contrastRatio("#ffffff", LOGIN_GATE_TOKENS.accent);
   assert.ok(before < 4.5, "legacy white on #1E90FF must fail AA (got " + before.toFixed(2) + ")");
   assert.ok(contrastRatio("#ffffff", "#1E90FF") < 4.5);
+
+  const ringAlpha = 0.7;
+  const ring = LOGIN_GATE_TOKENS.accent;
+  const ringOnCard = contrastRatio(blendHexOver(ring, LOGIN_GATE_TOKENS.card, ringAlpha), LOGIN_GATE_TOKENS.card);
+  const ringOnPage = contrastRatio(blendHexOver(ring, LOGIN_GATE_TOKENS.dark, ringAlpha), LOGIN_GATE_TOKENS.dark);
+  assert.ok(ringOnCard >= 3, "focus ring on card " + ringOnCard.toFixed(2));
+  assert.ok(ringOnPage >= 3, "focus ring on page " + ringOnPage.toFixed(2));
+  const badRingOnCard = contrastRatio(
+    blendHexOver(AA_DARK_PRIMARY_FILL, LOGIN_GATE_TOKENS.card, ringAlpha),
+    LOGIN_GATE_TOKENS.card
+  );
+  const badRingOnPage = contrastRatio(
+    blendHexOver(AA_DARK_PRIMARY_FILL, LOGIN_GATE_TOKENS.dark, ringAlpha),
+    LOGIN_GATE_TOKENS.dark
+  );
+  assert.ok(badRingOnCard < 3, "ring-m-btn-primary/70 on card must fail 1.4.11 (got " + badRingOnCard.toFixed(2) + ")");
+  assert.ok(badRingOnPage < 3, "ring-m-btn-primary/70 on page must fail 1.4.11 (got " + badRingOnPage.toFixed(2) + ")");
 });

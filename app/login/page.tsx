@@ -9,7 +9,7 @@ const LOGIN_SUBTITLE = "Use your username and password to open the command cente
 
 /** Login-gate Sign in. Uses --m-btn-primary-* (#1565c0 / white) so text-on-fill is AA. */
 const LOGIN_SIGN_IN_BUTTON_CLASS =
-  "w-full min-h-11 rounded-xl bg-m-btn-primary px-3 text-sm font-semibold text-m-btn-primary-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-btn-primary/70 focus-visible:ring-offset-2 focus-visible:ring-offset-m-card";
+  "w-full min-h-11 rounded-xl bg-m-btn-primary px-3 text-sm font-semibold text-m-btn-primary-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-m-card";
 
 function LoginForm() {
   const [username, setUsername] = useState("");
