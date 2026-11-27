@@ -1,6 +1,17 @@
-import ServicePlaceholder from "../../components/service/ServicePlaceholder";
+import type { Metadata } from "next";
+import PricebookScreen from "../../components/service/pricebook/PricebookScreen";
 
-/** PLACEHOLDER (owner: B / Coder 2) — replace this file in PR 2. */
+export const metadata: Metadata = {
+  title: "Pricebook · AskMike Service",
+  description: "Parts, services, and equipment models.",
+};
+
+export const dynamic = "force-dynamic";
+
 export default function ServicePricebookPage() {
-  return <ServicePlaceholder title="Pricebook" owner="pricebook" />;
+  return (
+    <div className="p-6">
+      <PricebookScreen />
+    </div>
+  );
 }

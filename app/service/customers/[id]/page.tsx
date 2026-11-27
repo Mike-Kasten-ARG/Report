@@ -1,6 +1,16 @@
-import ServicePlaceholder from "../../../components/service/ServicePlaceholder";
+import type { Metadata } from "next";
+import CustomerDetail from "../../../components/service/customers/CustomerDetail";
 
-/** PLACEHOLDER (owner: B / Coder 2) — replace this file in PR 2. */
-export default function ServiceCustomerDetailPage() {
-  return <ServicePlaceholder title="Customer" owner="customers and locations" />;
+export const metadata: Metadata = {
+  title: "Customer · AskMike Service",
+};
+
+export const dynamic = "force-dynamic";
+
+export default function ServiceCustomerDetailPage({ params }: { params: { id: string } }) {
+  return (
+    <div className="p-6">
+      <CustomerDetail customerId={params.id} />
+    </div>
+  );
 }
