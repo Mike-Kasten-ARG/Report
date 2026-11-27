@@ -436,6 +436,10 @@ test("MF7 P12: invoicing writes status:invoiced event; canceled is not updated",
   assert.equal(events[0].event, "status:invoiced");
   assert.equal(events[0].from_value, "scheduled");
   assert.equal(events[0].to_value, "invoiced");
+  const extra = (
+    await sql("SELECT status FROM public.service_jobs WHERE id=$1::uuid", ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee1"])
+  )[0];
+  assert.equal(extra.status, "scheduled");
 
   const sql2 = await fresh();
   await sql2("UPDATE public.service_jobs SET status='canceled' WHERE id=$1::uuid", [D_IDS.job]);

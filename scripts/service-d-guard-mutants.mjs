@@ -373,7 +373,12 @@ const mutants = [
     id: "S28",
     name: "ctid, concurrency",
     apply: function () {
-      patch("invoices", "AND prev.ctid = j.ctid\\n AND prev.status IN", "AND prev.status IN", "S28");
+      patch(
+        "invoices",
+        "RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value",
+        "RETURNING j.id, j.tenant_id, j.status AS from_value, j.status AS to_value",
+        "S28"
+      );
     },
   },
   {
