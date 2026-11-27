@@ -33,7 +33,7 @@ export default function PresentEstimatePage() {
   if (error) {
     return (
       <div className="service-present-overlay fixed inset-0 z-[60] overflow-auto bg-m-dark p-6 text-m-text">
-        <p className="text-rose-300">{error}</p>
+        <p className="text-rose-800 dark:text-rose-300">{error}</p>
       </div>
     );
   }

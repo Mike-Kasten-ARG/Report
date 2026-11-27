@@ -16,14 +16,14 @@ function EstimateLinks({ row }: { row: EstimateListRow }) {
   return (
     <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
       {row.jobId ? (
-        <a href={serviceJobHref(row.jobId)} className="text-m-accent hover:underline">
+        <a href={serviceJobHref(row.jobId)} className="text-m-text underline">
           Job{row.jobNumber != null ? " #" + row.jobNumber : ""}
         </a>
       ) : null}
-      <a href={serviceEstimatePresentHref(row.id)} className="text-m-accent hover:underline">
+      <a href={serviceEstimatePresentHref(row.id)} className="text-m-text underline">
         Present
       </a>
-      <a href={serviceEstimatePrintHref(row.id)} className="text-m-accent hover:underline">
+      <a href={serviceEstimatePrintHref(row.id)} className="text-m-text underline">
         Print
       </a>
     </p>

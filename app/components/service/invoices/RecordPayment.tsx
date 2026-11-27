@@ -108,7 +108,7 @@ export default function RecordPayment({
           />
         </label>
       </div>
-      {error ? <p className="mt-2 text-sm text-rose-300">{error}</p> : null}
+      {error ? <p className="mt-2 text-sm text-rose-800 dark:text-rose-300">{error}</p> : null}
       <button
         type="submit"
         disabled={busy}

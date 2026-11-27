@@ -39,7 +39,7 @@ export default function PrintEstimatePage() {
     };
   }, [estimate]);
 
-  if (error) return <p className="p-6 text-rose-300">{error}</p>;
+  if (error) return <p className="p-6 text-rose-800 dark:text-rose-300">{error}</p>;
   if (!estimate || !settings) return <p className="p-6">Preparing estimate… locking prices.</p>;
   return <PresentView estimate={estimate} settings={settings} print />;
 }

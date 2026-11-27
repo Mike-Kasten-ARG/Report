@@ -34,7 +34,7 @@ export default function InvoiceDetailPage() {
     <ServiceDChrome active="invoices" title={"INV-" + invoice.number}>
       <p className="mb-3 text-sm text-m-text-muted">{invoice.customerName}</p>
       <div className="mb-3">
-        <a href={serviceInvoicePrintHref(invoice.id)} className="text-sm text-m-accent hover:underline">
+        <a href={serviceInvoicePrintHref(invoice.id)} className="text-sm text-m-text underline">
           Print
         </a>
       </div>

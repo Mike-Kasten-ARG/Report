@@ -63,7 +63,7 @@ export default function InvoicesPage() {
               <p className="text-xs text-m-text-muted">{formatServiceLongDate(row.invoiceDate, timezone)}</p>
               <p className="text-sm tabular-nums">{formatMoney(row.total)}</p>
               {row.jobId ? (
-                <a href={serviceJobHref(row.jobId)} className="mt-1 inline-block text-xs text-m-accent hover:underline">
+                <a href={serviceJobHref(row.jobId)} className="mt-1 inline-block text-xs text-m-text underline">
                   Job{row.jobNumber != null ? " #" + row.jobNumber : ""}
                 </a>
               ) : null}

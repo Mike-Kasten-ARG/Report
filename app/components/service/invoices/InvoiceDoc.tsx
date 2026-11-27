@@ -31,7 +31,7 @@ export default function InvoiceDoc({
           <p className="text-m-text-muted">{formatServiceLongDate(invoice.invoiceDate, tz)}</p>
           {invoice.jobNumber != null ? (
             jobHref && !print ? (
-              <a href={jobHref} className="text-m-accent">
+              <a href={jobHref} className="text-m-text underline">
                 Job #{invoice.jobNumber}
               </a>
             ) : (

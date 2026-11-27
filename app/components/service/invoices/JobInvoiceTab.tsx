@@ -58,7 +58,7 @@ export default function JobInvoiceTab({
   }, [load]);
 
   if (pickOne) return <PickOneTenantNotice title="Invoice" />;
-  if (error) return <p className="text-sm text-rose-300">{error}</p>;
+  if (error) return <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>;
   if (invoice) {
     return (
       <div>
