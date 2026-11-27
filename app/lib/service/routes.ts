@@ -14,7 +14,8 @@ export const SERVICE_HREF = "/service";
 export const SERVICE_API = "/api/service";
 
 // Pages
-export const SERVICE_DASHBOARD_HREF = SERVICE_HREF;
+export const SERVICE_DASHBOARD_HREF = "/service/dashboard";
+export const SERVICE_DASHBOARD_PAGE_HREF = SERVICE_DASHBOARD_HREF;
 export const SERVICE_DISPATCH_HREF = "/service/dispatch";
 export const SERVICE_CUSTOMERS_HREF = "/service/customers";
 export const SERVICE_JOBS_HREF = "/service/jobs";
@@ -109,10 +110,17 @@ export const SERVICE_NAV: ServiceNavItem[] = [
   { id: "settings", name: "Settings", path: SERVICE_SETTINGS_HREF, icon: "settings" },
 ];
 
-/** Dashboard is exact-match; every other item matches its subtree. */
+/** Dashboard is /service (redirect) and /service/dashboard; every other item matches its subtree. */
 export function serviceNavActive(pathname: string, itemPath: string): boolean {
   const path = pathname || "";
-  if (itemPath === SERVICE_HREF) return path === SERVICE_HREF || path === SERVICE_HREF + "/";
+  if (itemPath === SERVICE_DASHBOARD_HREF) {
+    return (
+      path === SERVICE_HREF ||
+      path === SERVICE_HREF + "/" ||
+      path === SERVICE_DASHBOARD_HREF ||
+      path.startsWith(SERVICE_DASHBOARD_HREF + "/")
+    );
+  }
   return path === itemPath || path.startsWith(itemPath + "/");
 }
 

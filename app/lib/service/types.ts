@@ -566,7 +566,10 @@ export type ServiceDashboard = {
     jobsOnBoard: { count: number; done: number; unassigned: number };
     soldToday: { total: number; count: number };
     openEstimates: { total: number; count: number };
+    /** Balance due: SUM(total − paid) for unpaid/partial invoices. avgTicket is MTD. */
     unpaidInvoices: { total: number; count: number; avgTicket: number };
+    /** Invoice totals with invoice_date in the calendar month through `date` (not void). */
+    revenueMtd: { invoiced: number; collected: number };
   };
   schedule: ServiceDashboardScheduleItem[];
   waitingEstimates: ServiceDashboardEstimateItem[];
@@ -585,7 +588,7 @@ export type ServiceReports = {
     repairsSold: ServiceRepairReplaceBucket;
   };
   revenue: { invoiced: number; collected: number; invoiceCount: number; avgTicket: number };
-  closeRate: { presented: number; sold: number; declined: number; rate: number };
+  closeRate: { presented: number; sold: number; declined: number; /** 0–100 percent, 1 decimal (e.g. 33.3). */ rate: number };
   revenueByTech: { technicianId: Uuid | null; name: string; invoiced: number; jobs: number }[];
 };
 

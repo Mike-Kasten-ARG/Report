@@ -24,12 +24,12 @@ export function ServiceNewJobButton({ compact = false }: { compact?: boolean }) 
 }
 
 /**
- * Top bar above every /service page (desktop). Global search lands with B/C (ServiceSearch);
- * the mobile header carries its own compact New job button.
+ * Top bar above every ready /service page. Layout omits this on Pick-one-company
+ * and Setup-needed so +New job cannot loop those states. Visible at every breakpoint.
  */
 export default function ServiceTopBar({ tenantName }: { tenantName?: string }) {
   return (
-    <div className="mb-5 hidden items-center gap-3 lg:flex" data-testid="service-top-bar">
+    <div className="mb-5 flex items-center gap-3" data-testid="service-top-bar">
       <p className="min-w-0 flex-1 truncate text-sm text-m-text-muted">
         {tenantName ? <span className="font-medium text-m-text">{tenantName}</span> : null}
       </p>

@@ -1,6 +1,16 @@
-import ServicePlaceholder from "../components/service/ServicePlaceholder";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { SERVICE_PRODUCT_NAME } from "../lib/brand";
+import { SERVICE_DASHBOARD_HREF } from "../lib/service/routes";
 
-/** A (Coder 1): Dashboard port lands in the follow-up commit (GET /api/service/dashboard). */
-export default function ServiceDashboardPage() {
-  return <ServicePlaceholder title="Dashboard" owner="dashboard" />;
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Dashboard · " + SERVICE_PRODUCT_NAME,
+  description: "Today's jobs, sold estimates, open estimates, unpaid invoices, and revenue MTD.",
+};
+
+/** `/service` lands on the dashboard page. */
+export default function ServiceHomePage() {
+  redirect(SERVICE_DASHBOARD_HREF);
 }
