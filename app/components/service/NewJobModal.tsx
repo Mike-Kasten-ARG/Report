@@ -11,7 +11,6 @@ import {
   JOB_PRIORITIES,
   JOB_TYPES,
   defaultSummaryForType,
-  formatJobNumber,
   type FormOptionsDto,
   type JobType,
 } from "../../lib/service/jobsModel";
@@ -20,7 +19,7 @@ import { SERVICE_CUSTOMERS_HREF, serviceJobHref } from "../../lib/service/routes
 export type NewJobModalProps = {
   open: boolean;
   onClose: () => void;
-  onCreated?: (href: string, message: string) => void;
+  onCreated?: (href: string) => void;
 };
 
 const emptyForm = {
@@ -129,19 +128,7 @@ export default function NewJobModal({ open, onClose, onCreated }: NewJobModalPro
       if (form.startHour !== "") body.startHour = Number(form.startHour);
       if (form.arrivalWindowMinutes) body.arrivalWindowMinutes = Number(form.arrivalWindowMinutes);
       const data = await createJob(body);
-      const job = data.job.job;
-      const tech = data.job.technician;
-      let message = "Job " + formatJobNumber(job.number) + " created. Assign it on the dispatch board.";
-      if (tech && job.scheduledStart) {
-        const first = tech.name.split(" ")[0];
-        const time = new Intl.DateTimeFormat("en-US", {
-          timeZone: options ? options.settings.timezone : "America/New_York",
-          hour: "numeric",
-          minute: "2-digit",
-        }).format(new Date(job.scheduledStart));
-        message = "Job " + formatJobNumber(job.number) + " scheduled for " + first + ", " + time + ".";
-      }
-      if (onCreated) onCreated(serviceJobHref(job.id), message);
+      if (onCreated) onCreated(serviceJobHref(data.job.job.id));
       else onClose();
     } catch (err: unknown) {
       const message = err instanceof JobsRequestError ? err.message : "Couldn't create the job.";

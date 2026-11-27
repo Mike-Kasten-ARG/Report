@@ -99,7 +99,12 @@ function mapListRow(row: Record<string, unknown>): JobListRow {
   };
 }
 
-/** True overlap: start < other_end AND other_start < end, from start + duration. No fixed window. */
+/**
+ * True overlap: start < other_end AND other_start < end, from start + duration.
+ * No lower bound on scheduled_start: create/update cap duration_hours at
+ * MAX_DURATION_HOURS, but there is no CHECK, so a lookback of that constant
+ * would miss a longer row (see D-N3). Index-friendly lookback needs DDL.
+ */
 function overlapRangeSql(alias: string, startParam: string, endParam: string): string {
   return (
     " AND " +
@@ -114,6 +119,17 @@ function overlapRangeSql(alias: string, startParam: string, endParam: string): s
     alias +
     ".duration_hours * interval '1 hour') > " +
     startParam +
+    "::timestamptz"
+  );
+}
+
+/** Index-friendly day window on (tenant_id, scheduled_start): start in [dayStart, dayEnd). */
+function boardDayRangeSql(startParam: string, endParam: string): string {
+  return (
+    "j.scheduled_start >= " +
+    startParam +
+    "::timestamptz AND j.scheduled_start < " +
+    endParam +
     "::timestamptz"
   );
 }
@@ -887,30 +903,31 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
     const h = instantToZonedHour(new Date(), settings.timezone);
     if (h >= settings.dayStartHour && h <= settings.dayEndHour) nowHour = h;
   }
-  const [techs, boardRows, unassignedRows] = await Promise.all([
+  const boardJobSelect =
+    "SELECT j.id, j.number, j.summary, j.job_type, j.status, j.priority, j.technician_id, j.scheduled_start, j.duration_hours, c.name AS customer_name " +
+    "FROM public.service_jobs j INNER JOIN public.service_customers c ON c.id = j.customer_id AND " +
+    serviceTenantSql("c", "$1") +
+    " AND c.deleted_at IS NULL WHERE " +
+    serviceTenantSql("j", "$1") +
+    " AND j.deleted_at IS NULL AND j.status <> 'canceled' AND j.technician_id IS NOT NULL AND ";
+  const boardBounds = [tenantId, bounds.start.toISOString(), bounds.end.toISOString()];
+  const overlapCompanionSql =
+    "EXISTS (SELECT 1 FROM public.service_jobs d WHERE " +
+    serviceTenantSql("d", "$1") +
+    " AND d.deleted_at IS NULL AND d.status <> 'canceled'" +
+    " AND d.technician_id IS NOT DISTINCT FROM j.technician_id" +
+    " AND d.scheduled_start >= $2::timestamptz AND d.scheduled_start < $3::timestamptz" +
+    " AND j.scheduled_start < d.scheduled_start + (d.duration_hours * interval '1 hour')" +
+    " AND d.scheduled_start < j.scheduled_start + (j.duration_hours * interval '1 hour'))";
+  const [techs, boardRows, companionRows, unassignedRows] = await Promise.all([
     sql(
       "SELECT id, name, initials, trade, color_hue FROM public.service_technicians t WHERE " +
         serviceTenantSql("t", "$1") +
         " AND t.deleted_at IS NULL AND t.active ORDER BY t.sort_order, t.name",
       [tenantId]
     ),
-    sql(
-      "SELECT j.id, j.number, j.summary, j.job_type, j.status, j.priority, j.technician_id, j.scheduled_start, j.duration_hours, c.name AS customer_name " +
-        "FROM public.service_jobs j INNER JOIN public.service_customers c ON c.id = j.customer_id AND " +
-        serviceTenantSql("c", "$1") +
-        " AND c.deleted_at IS NULL WHERE " +
-        serviceTenantSql("j", "$1") +
-        " AND j.deleted_at IS NULL AND j.status <> 'canceled' AND j.technician_id IS NOT NULL AND (" +
-        "j.scheduled_start < $3::timestamptz AND j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz" +
-        " OR EXISTS (SELECT 1 FROM public.service_jobs d WHERE " +
-        serviceTenantSql("d", "$1") +
-        " AND d.deleted_at IS NULL AND d.status <> 'canceled'" +
-        " AND d.technician_id IS NOT DISTINCT FROM j.technician_id" +
-        " AND d.scheduled_start >= $2::timestamptz AND d.scheduled_start < $3::timestamptz" +
-        " AND j.scheduled_start < d.scheduled_start + (d.duration_hours * interval '1 hour')" +
-        " AND d.scheduled_start < j.scheduled_start + (j.duration_hours * interval '1 hour')))",
-      [tenantId, bounds.start.toISOString(), bounds.end.toISOString()]
-    ),
+    sql(boardJobSelect + boardDayRangeSql("$2", "$3"), boardBounds),
+    sql(boardJobSelect + "NOT (" + boardDayRangeSql("$2", "$3") + ") AND " + overlapCompanionSql, boardBounds),
     sql(
       "SELECT j.id, j.number, j.summary, j.priority, j.duration_hours, j.scheduled_start, c.name AS customer_name, l.address, l.city " +
         "FROM public.service_jobs j INNER JOIN public.service_customers c ON c.id = j.customer_id AND " +
@@ -919,11 +936,11 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
         serviceTenantSql("l", "$1") +
         " AND l.deleted_at IS NULL WHERE " +
         serviceTenantSql("j", "$1") +
-        " AND j.deleted_at IS NULL AND j.technician_id IS NULL AND j.status = 'unassigned' ORDER BY j.number ASC",
+        " AND j.deleted_at IS NULL AND j.technician_id IS NULL AND j.status = 'unassigned' ORDER BY j.number DESC",
       [tenantId]
     ),
   ]);
-  const mapped = boardRows.map(function (r) {
+  const mapped = boardRows.concat(companionRows).map(function (r) {
     const start = isoOrNull(r.scheduled_start) || "";
     return {
       id: String(r.id),
