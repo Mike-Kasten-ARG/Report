@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  applyAssign,
+  arrivalRange,
+  canTransition,
+  defaultSummaryForType,
+  illegalTransitionMessage,
+  mapsUrl,
+  nextStatus,
+  telHref,
+  validateNewJob,
+} from "./jobsModel";
+import { JOB_STATUSES, type JobStatus } from "./types";
+
+const ALL: JobStatus[] = JOB_STATUSES.slice();
+
+test("legal transitions: scheduled→dispatched→working→done; cancel; reopen", function () {
+  assert.equal(canTransition("scheduled", "dispatched"), true);
+  assert.equal(canTransition("dispatched", "working"), true);
+  assert.equal(canTransition("working", "done"), true);
+  assert.equal(canTransition("unassigned", "canceled"), true);
+  assert.equal(canTransition("scheduled", "canceled"), true);
+  assert.equal(canTransition("dispatched", "canceled"), true);
+  assert.equal(canTransition("working", "canceled"), true);
+  assert.equal(canTransition("canceled", "unassigned"), true);
+  assert.equal(nextStatus("scheduled"), "dispatched");
+  assert.equal(nextStatus("dispatched"), "working");
+  assert.equal(nextStatus("working"), "done");
+  assert.equal(nextStatus("unassigned"), null);
+  assert.equal(nextStatus("done"), null);
+});
+
+test("invoiced is refused from every status", function () {
+  for (let i = 0; i < ALL.length; i++) {
+    assert.equal(canTransition(ALL[i], "invoiced"), false, ALL[i]);
+  }
+  assert.match(illegalTransitionMessage("done", "invoiced"), /Can't move a done job to invoiced/);
+});
+
+test("illegal moves: done/invoiced locked, unassigned cannot skip to dispatched", function () {
+  assert.equal(canTransition("unassigned", "scheduled"), false);
+  assert.equal(canTransition("unassigned", "dispatched"), false);
+  assert.equal(canTransition("done", "working"), false);
+  assert.equal(canTransition("invoiced", "done"), false);
+  assert.equal(canTransition("canceled", "scheduled"), false);
+  assert.equal(canTransition("working", "scheduled"), false);
+});
+
+test("assign rules: unassigned→scheduled; clear→unassigned + start null; dispatched stays", function () {
+  const unassigned = applyAssign(
+    { status: "unassigned", technicianId: null, scheduledStart: null },
+    "tech-1",
+    "2026-11-27T13:00:00.000Z"
+  );
+  assert.equal(unassigned.status, "scheduled");
+  assert.equal(unassigned.technicianId, "tech-1");
+  assert.equal(unassigned.scheduledStart, "2026-11-27T13:00:00.000Z");
+  const cleared = applyAssign(
+    { status: "scheduled", technicianId: "tech-1", scheduledStart: "2026-11-27T13:00:00.000Z" },
+    null,
+    "2026-11-27T13:00:00.000Z"
+  );
+  assert.equal(cleared.status, "unassigned");
+  assert.equal(cleared.technicianId, null);
+  assert.equal(cleared.scheduledStart, null);
+  const dispatched = applyAssign(
+    { status: "dispatched", technicianId: "tech-1", scheduledStart: "2026-11-27T13:00:00.000Z" },
+    "tech-2",
+    "2026-11-27T14:00:00.000Z"
+  );
+  assert.equal(dispatched.status, "dispatched");
+  assert.equal(dispatched.technicianId, "tech-2");
+});
+
+test("validateNewJob: duration, type, missing location, default summary", function () {
+  const cid = "11111111-1111-4111-8111-111111111111";
+  const lid = "22222222-2222-4222-8222-222222222222";
+  const badDur = validateNewJob({ customerId: cid, locationId: lid, durationHours: 2.25 });
+  assert.equal(badDur.ok, false);
+  const badType = validateNewJob({ customerId: cid, locationId: lid, jobType: "Inspection" });
+  assert.equal(badType.ok, false);
+  const missingLoc = validateNewJob({ customerId: cid });
+  assert.equal(missingLoc.ok, false);
+  if (missingLoc.ok) throw new Error("expected fail");
+  assert.equal(missingLoc.field, "locationId");
+  const ok = validateNewJob({ customerId: cid, locationId: lid, jobType: "Repair" });
+  assert.equal(ok.ok, true);
+  if (!ok.ok) throw new Error("expected ok");
+  assert.equal(ok.value.summary, "Repair visit");
+  assert.equal(defaultSummaryForType("Maintenance"), "Maintenance visit");
+});
+
+test("arrivalRange uses window minutes when set, otherwise duration", function () {
+  const start = "2026-11-27T13:00:00.000Z";
+  const withWindow = arrivalRange({ scheduledStart: start, durationHours: 2, arrivalWindowMinutes: 60 });
+  assert.ok(withWindow);
+  assert.equal(withWindow && withWindow.end.getTime() - withWindow.start.getTime(), 60 * 60 * 1000);
+  const noWindow = arrivalRange({ scheduledStart: start, durationHours: 2, arrivalWindowMinutes: null });
+  assert.ok(noWindow);
+  assert.equal(noWindow && noWindow.end.getTime() - noWindow.start.getTime(), 2 * 60 * 60 * 1000);
+  assert.equal(arrivalRange({ scheduledStart: null, durationHours: 2, arrivalWindowMinutes: null }), null);
+});
+
+test("mapsUrl encodes address parts", function () {
+  const url = mapsUrl({ address: "1 Main St", city: "Town", state: "MN", zip: "55000" });
+  assert.equal(url.indexOf("https://www.google.com/maps/search/?api=1&query="), 0);
+  assert.ok(url.indexOf(encodeURIComponent("1 Main St")) >= 0);
+  assert.ok(url.indexOf("%20") >= 0 || url.indexOf("Town") >= 0);
+  assert.equal(telHref("(555) 010-0001"), "tel:5550100001");
+  assert.equal(telHref(null), null);
+});
