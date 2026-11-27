@@ -145,7 +145,12 @@ test("pricebook SQL references every typed $n", function () {
   check(deleteModelSql);
   assert.match(deleteModelSql.text, /^WITH /);
   assert.match(deleteModelSql.text, /service_model_bom/);
-  check(upsertBomQuery(TENANT, MODEL, PART, 1, 0));
+  const bomInsert = upsertBomQuery(TENANT, MODEL, PART, 1, 0);
+  check(bomInsert);
+  assert.match(bomInsert.text, /FROM public\.service_equipment_models m/);
+  assert.match(bomInsert.text, /JOIN public\.service_parts p/);
+  assert.match(bomInsert.text, /m\.tenant_id = \$1::uuid/);
+  assert.doesNotMatch(bomInsert.text, /\bVALUES\b/);
   check(deleteBomLineQuery(TENANT, MODEL, PART));
 });
 

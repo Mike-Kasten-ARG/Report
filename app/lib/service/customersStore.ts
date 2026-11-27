@@ -674,7 +674,7 @@ async function restoreSameTenantCustomer(
     action: AUDIT_ACTIONS.SERVICE_CUSTOMER_RESTORE,
     entityType: "service_customer",
     entityId: id,
-    summary: "Restored service customer " + payload.name,
+    summary: "Restored service customer " + id,
     after: { id: id, externalRef: payload.externalRef },
   });
   const detail = await getCustomer(tenantId, id);
@@ -846,7 +846,8 @@ export function createLocationQuery(
   return {
     text:
       "INSERT INTO public.service_locations (tenant_id, customer_id, label, address, city, state, zip, access_notes, is_primary, external_ref) " +
-      "VALUES ($1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text, $9::boolean, $10::text) RETURNING id",
+      "SELECT $1::uuid, c.id, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text, $9::boolean, $10::text " +
+      "FROM public.service_customers c WHERE c.tenant_id = $1::uuid AND c.id = $2::uuid AND c.deleted_at IS NULL RETURNING id",
     values: [
       tenantId,
       input.customerId,
@@ -895,6 +896,7 @@ export async function createLocation(tenantId: string, input: LocationWriteInput
     stmts.push(loc);
     const txn = await runServiceTxn(stmts);
     const rows = txn[txn.length - 1];
+    if (!rows.length) throw serviceClientError(404, "Customer not found");
     const list = await listLocations(tenantId, customerId);
     const found = list.find(function (row) {
       return row.id === String(rows[0].id);
@@ -965,14 +967,16 @@ export async function updateLocation(tenantId: string, id: string, input: Locati
     externalRef: input.externalRef !== undefined ? textOrNull(input.externalRef, 80) : existing.externalRef,
   };
   return wrapServiceDb(async function () {
+    const stmts: { text: string; values: unknown[] }[] = [];
     if (payload.isPrimary) {
-      await runServiceSql(
-        "UPDATE public.service_locations SET is_primary = FALSE, updated_at = now() WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND id <> $3::uuid AND deleted_at IS NULL",
-        [tenantId, existing.customerId, locationId]
-      );
+      stmts.push({
+        text: "UPDATE public.service_locations SET is_primary = FALSE, updated_at = now() WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND id <> $3::uuid AND deleted_at IS NULL",
+        values: [tenantId, existing.customerId, locationId],
+      });
     }
-    const q = updateLocationQuery(tenantId, locationId, payload);
-    const rows = await runServiceSql(q.text, q.values);
+    stmts.push(updateLocationQuery(tenantId, locationId, payload));
+    const txn = await runServiceTxn(stmts);
+    const rows = txn[txn.length - 1];
     if (!rows.length) throw serviceClientError(404, "Location not found");
     return getLocation(tenantId, locationId);
   });
@@ -1001,10 +1005,6 @@ export async function deleteLocation(tenantId: string, id: string): Promise<{ id
   });
 }
 
-async function requireLocationInTenant(tenantId: string, locationId: string): Promise<ServiceLocation> {
-  return getLocation(tenantId, locationId);
-}
-
 async function requireModelInTenant(tenantId: string, modelId: string | null): Promise<void> {
   if (!modelId) return;
   const rows = await runServiceSql(
@@ -1031,7 +1031,11 @@ export function createEquipmentQuery(
   return {
     text:
       "INSERT INTO public.service_installed_equipment (tenant_id, location_id, model_id, description, install_year, serial, where_installed, warranty_expires, notes, external_ref) " +
-      "VALUES ($1::uuid, $2::uuid, $3::uuid, $4::text, $5::int, $6::text, $7::text, $8::date, $9::text, $10::text) RETURNING id",
+      "SELECT $1::uuid, loc.id, m.id, $4::text, $5::int, $6::text, $7::text, $8::date, $9::text, $10::text " +
+      "FROM public.service_locations loc " +
+      "LEFT JOIN public.service_equipment_models m ON m.tenant_id = loc.tenant_id AND m.id = $3::uuid AND m.deleted_at IS NULL " +
+      "WHERE loc.tenant_id = $1::uuid AND loc.id = $2::uuid AND loc.deleted_at IS NULL " +
+      "AND ($3::uuid IS NULL OR m.id IS NOT NULL) RETURNING id",
     values: [
       tenantId,
       input.locationId,
@@ -1051,8 +1055,6 @@ export async function createEquipment(tenantId: string, input: EquipmentWriteInp
   const locationId = requireUuid(input.locationId, "Location is required");
   const modelId = input.modelId ? requireUuid(input.modelId, "Model not found") : null;
   return wrapServiceDb(async function () {
-    await requireLocationInTenant(tenantId, locationId);
-    await requireModelInTenant(tenantId, modelId);
     const q = createEquipmentQuery(tenantId, {
       locationId: locationId,
       modelId: modelId,
@@ -1065,7 +1067,15 @@ export async function createEquipment(tenantId: string, input: EquipmentWriteInp
       externalRef: textOrNull(input.externalRef, 80),
     });
     const rows = await runServiceSql(q.text, q.values);
-    if (!rows[0]) throw serviceClientError(404, "Equipment not found");
+    if (!rows[0]) {
+      const loc = await runServiceSql(
+        "SELECT id FROM public.service_locations WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL",
+        [tenantId, locationId]
+      );
+      if (!loc.length) throw serviceClientError(404, "Location not found");
+      if (modelId) throw serviceClientError(400, "Model not found");
+      throw serviceClientError(404, "Equipment not found");
+    }
     return getEquipment(tenantId, String(rows[0].id));
   });
 }
@@ -1205,20 +1215,32 @@ export async function findCustomerByNameContact(
   return rows[0] ? { id: String(rows[0].id) } : null;
 }
 
+export function findLocationByAddressQuery(
+  tenantId: string,
+  customerId: string,
+  address: string,
+  zip: string
+): { text: string; values: unknown[] } {
+  return {
+    text:
+      "SELECT id FROM public.service_locations WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND deleted_at IS NULL " +
+      "AND lower(trim(address)) = lower(trim($3::text)) " +
+      "AND ($4::text = '' OR coalesce(trim(zip), '') = $4::text) " +
+      "ORDER BY created_at ASC LIMIT $5::int",
+    values: [tenantId, customerId, address, zip, 1],
+  };
+}
+
 export async function findLocationByAddress(
   tenantId: string,
   customerId: string,
   address: string,
-  zip: string | null
+  zipInput: string | null
 ): Promise<{ id: string } | null> {
   const addr = text(address);
   if (!addr) return null;
-  const rows = await runServiceSql(
-    "SELECT id FROM public.service_locations WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND deleted_at IS NULL " +
-      "AND lower(trim(address)) = lower(trim($3::text)) AND coalesce(trim(zip), '') = coalesce(trim($4::text), '') " +
-      "ORDER BY created_at ASC LIMIT $5::int",
-    [tenantId, customerId, addr, zip || "", 1]
-  );
+  const q = findLocationByAddressQuery(tenantId, customerId, addr, text(zipInput));
+  const rows = await runServiceSql(q.text, q.values);
   return rows[0] ? { id: String(rows[0].id) } : null;
 }
 

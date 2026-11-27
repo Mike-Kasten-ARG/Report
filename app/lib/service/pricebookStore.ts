@@ -900,8 +900,13 @@ export async function deleteModel(tenantId: string, id: string): Promise<{ id: s
 export function upsertBomQuery(tenantId: string, modelId: string, partId: string, qty: number, sortOrder: number): { text: string; values: unknown[] } {
   return {
     text:
-      "INSERT INTO public.service_model_bom (tenant_id, model_id, part_id, qty, sort_order) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::numeric, $5::int) " +
-      "ON CONFLICT (model_id, part_id) DO UPDATE SET qty = EXCLUDED.qty, sort_order = EXCLUDED.sort_order",
+      "INSERT INTO public.service_model_bom (tenant_id, model_id, part_id, qty, sort_order) " +
+      "SELECT $1::uuid, m.id, p.id, $4::numeric, $5::int " +
+      "FROM public.service_equipment_models m " +
+      "JOIN public.service_parts p ON p.tenant_id = m.tenant_id AND p.id = $3::uuid AND p.deleted_at IS NULL " +
+      "WHERE m.tenant_id = $1::uuid AND m.id = $2::uuid AND m.deleted_at IS NULL " +
+      "ON CONFLICT (model_id, part_id) DO UPDATE SET qty = EXCLUDED.qty, sort_order = EXCLUDED.sort_order " +
+      "RETURNING model_id, part_id",
     values: [tenantId, modelId, partId, qty, sortOrder],
   };
 }
@@ -929,7 +934,8 @@ export async function addBomLine(tenantId: string, modelId: string, partId: stri
     await requirePartInTenant(tenantId, pid);
     const sort = model.bom.length;
     const uq = upsertBomQuery(tenantId, model.id, pid, q, sort);
-    await runServiceSql(uq.text, uq.values);
+    const rows = await runServiceSql(uq.text, uq.values);
+    if (!rows.length) throw serviceClientError(400, "Part is required");
     return getModel(tenantId, model.id);
   });
 }
@@ -944,7 +950,8 @@ export async function updateBomLine(tenantId: string, modelId: string, partId: s
   return wrapServiceDb(async function () {
     await requirePartInTenant(tenantId, pid);
     const uq = upsertBomQuery(tenantId, model.id, pid, q, existing ? existing.sortOrder : model.bom.length);
-    await runServiceSql(uq.text, uq.values);
+    const rows = await runServiceSql(uq.text, uq.values);
+    if (!rows.length) throw serviceClientError(400, "Part is required");
     return getModel(tenantId, model.id);
   });
 }
@@ -969,10 +976,11 @@ export async function swapBomPart(tenantId: string, modelId: string, fromPartId:
   if (!existing) throw serviceClientError(400, "Part is required");
   return wrapServiceDb(async function () {
     await requirePartInTenant(tenantId, toId);
-    await runServiceTxn([
+    const txn = await runServiceTxn([
       deleteBomLineQuery(tenantId, model.id, fromId),
       upsertBomQuery(tenantId, model.id, toId, existing.qty, existing.sortOrder),
     ]);
+    if (!txn[txn.length - 1].length) throw serviceClientError(400, "Part is required");
     return getModel(tenantId, model.id);
   });
 }

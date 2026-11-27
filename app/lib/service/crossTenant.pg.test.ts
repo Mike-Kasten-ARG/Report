@@ -49,6 +49,8 @@ import {
   getModel,
   getPart,
   getServiceItem,
+  listParts,
+  listPartsQuery,
   updateModel,
   updateModelQuery,
   updatePart,
@@ -56,7 +58,14 @@ import {
   updateServiceItem,
   updateServiceQuery,
 } from "./pricebookStore";
-import { commitFromCsv, setImportAuditForTests } from "./importServiceTitan";
+import {
+  commitFromCsv,
+  customerByNameQuery,
+  listImportBatches,
+  locationByCustomerExternalRefQuery,
+  recordImportBatch,
+  setImportAuditForTests,
+} from "./importServiceTitan";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OWNER_SETUP_SQL = readFileSync(join(here, "owner-setup.sql"), "utf8");
@@ -235,10 +244,22 @@ test("store tenant predicates and pre-checks reject the other tenant and change 
     assert.equal((await getModel(OTHER, model2.id)).price, 7000);
 
     await rejectStatus(function () { return createLocation(TENANT, { customerId: t2.id, address: "Leak St" }); }, 404);
+    assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_locations WHERE address = $1::text", ["Leak St"]), 0);
     await rejectStatus(function () { return createEquipment(TENANT, { locationId: loc2.id, serial: "LEAK" }); }, 404);
+    assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_installed_equipment WHERE serial = $1::text", ["LEAK"]), 0);
     await rejectStatus(function () { return createEquipment(TENANT, { locationId: loc1.id, modelId: model2.id, serial: "LEAK-MODEL" }); }, 400);
+    assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_installed_equipment WHERE serial = $1::text", ["LEAK-MODEL"]), 0);
     await rejectStatus(function () { return addBomLine(TENANT, model1.id, part2.id, 1); }, 400);
     assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_model_bom WHERE part_id = $1::uuid", [part2.id]), 0);
+    await rejectStatus(function () { return addBomLine(TENANT, model2.id, part1.id, 1); }, 404);
+    assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_model_bom WHERE model_id = $1::uuid", [model2.id]), 0);
+
+    const listedParts = await listParts(TENANT);
+    assert.equal(listedParts.length, 1);
+    assert.equal(listedParts[0].id, part1.id);
+    const partQ = listPartsQuery(TENANT);
+    const partRows = await runServiceSql(partQ.text, partQ.values);
+    assert.equal(partRows.filter(function (row) { return String(row.id) === part2.id; }).length, 0);
 
     const t1ByRef = await findCustomerByExternalRef(TENANT, "ST-C1");
     assert.equal(t1ByRef && t1ByRef.id, t1.id);
@@ -442,5 +463,95 @@ test("import tenant predicates do not update the other tenant (G12/G13/G14/G16)"
     assert.equal(skuSecond.inserted, 0);
     assert.equal(skuSecond.updated, 1);
     assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_parts WHERE tenant_id = $1::uuid AND deleted_at IS NULL AND sku = $2::text", [TENANT, "SKU-G16"]), 1);
+  });
+});
+
+test("import name, customer-ref location, and batch list predicates stay tenant-scoped (T28/T29/T30/G15)", async function () {
+  await withPglite(async function () {
+    const otherCust = await createCustomer(OTHER, "mike", {
+      name: "Harbor View Dental",
+      phone: "(555) 340-7720",
+      externalRef: "ST-T29",
+    });
+    const otherLoc = await createLocation(OTHER, {
+      customerId: otherCust.id,
+      label: "Office",
+      address: "90 Quay St",
+      zip: "10002",
+      isPrimary: true,
+    });
+
+    const nameQ = customerByNameQuery(TENANT, "Harbor View Dental");
+    assert.match(nameQ.text, /tenant_id = \$1::uuid/);
+    assert.equal((await runServiceSql(nameQ.text, nameQ.values)).length, 0);
+    const otherNameQ = customerByNameQuery(OTHER, "Harbor View Dental");
+    const otherName = await runServiceSql(otherNameQ.text, otherNameQ.values);
+    assert.equal(otherName.length, 1);
+    assert.equal(String(otherName[0].id), otherCust.id);
+
+    const locQ = locationByCustomerExternalRefQuery(TENANT, "ST-T29");
+    assert.match(locQ.text, /loc\.tenant_id = \$1::uuid/);
+    assert.equal((await runServiceSql(locQ.text, locQ.values)).length, 0);
+    const otherLocQ = locationByCustomerExternalRefQuery(OTHER, "ST-T29");
+    const otherLocRows = await runServiceSql(otherLocQ.text, otherLocQ.values);
+    assert.equal(otherLocRows.length, 1);
+    assert.equal(String(otherLocRows[0].id), otherLoc.id);
+
+    await recordImportBatch({
+      tenantId: OTHER,
+      entity: "customers",
+      filename: "other.csv",
+      rowCount: 1,
+      inserted: 1,
+      updated: 0,
+      skipped: 0,
+      errors: [],
+      status: "committed",
+      createdBy: "mike",
+    });
+    await recordImportBatch({
+      tenantId: TENANT,
+      entity: "customers",
+      filename: "preview.csv",
+      rowCount: 1,
+      inserted: 0,
+      updated: 0,
+      skipped: 0,
+      errors: [],
+      status: "preview",
+      createdBy: "mike",
+    });
+    await recordImportBatch({
+      tenantId: TENANT,
+      entity: "customers",
+      filename: "failed.csv",
+      rowCount: 1,
+      inserted: 0,
+      updated: 0,
+      skipped: 0,
+      errors: [],
+      status: "failed",
+      createdBy: "mike",
+    });
+    const committedId = await recordImportBatch({
+      tenantId: TENANT,
+      entity: "customers",
+      filename: "ok.csv",
+      rowCount: 1,
+      inserted: 1,
+      updated: 0,
+      skipped: 0,
+      errors: [],
+      status: "committed",
+      createdBy: "mike",
+    });
+
+    const listed = await listImportBatches(TENANT);
+    assert.equal(listed.length, 1);
+    assert.equal(String(listed[0].id), committedId);
+    assert.equal(String(listed[0].filename), "ok.csv");
+    const otherListed = await listImportBatches(OTHER);
+    assert.equal(otherListed.length, 1);
+    assert.equal(String(otherListed[0].filename), "other.csv");
   });
 });

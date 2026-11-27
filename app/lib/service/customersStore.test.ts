@@ -9,6 +9,7 @@ import {
   createCustomerQuery,
   createEquipmentQuery,
   createLocationQuery,
+  findLocationByAddressQuery,
   deleteCustomerQuery,
   deleteEquipmentQuery,
   deleteLocationQuery,
@@ -92,19 +93,21 @@ test("customer/location/equipment SQL references every typed $n and scopes tenan
   assert.match(deleteCustomerSql.text, /^WITH /);
   assert.match(deleteCustomerSql.text, /service_locations/);
   assert.match(deleteCustomerSql.text, /service_installed_equipment/);
-  check(
-    createLocationQuery(TENANT, {
-      customerId: CUST,
-      label: "Home",
-      address: "418 Birchwood Ln",
-      city: "Maple Grove",
-      state: "NY",
-      zip: "10001",
-      accessNotes: null,
-      isPrimary: true,
-      externalRef: "L1",
-    })
-  );
+  const locInsert = createLocationQuery(TENANT, {
+    customerId: CUST,
+    label: "Home",
+    address: "418 Birchwood Ln",
+    city: "Maple Grove",
+    state: "NY",
+    zip: "10001",
+    accessNotes: null,
+    isPrimary: true,
+    externalRef: "L1",
+  });
+  check(locInsert);
+  assert.match(locInsert.text, /FROM public\.service_customers c/);
+  assert.match(locInsert.text, /c\.tenant_id = \$1::uuid/);
+  assert.doesNotMatch(locInsert.text, /\bVALUES\b/);
   check(
     updateLocationQuery(TENANT, LOC, {
       label: "Home",
@@ -121,19 +124,25 @@ test("customer/location/equipment SQL references every typed $n and scopes tenan
   check(deleteLocationSql);
   assert.match(deleteLocationSql.text, /^WITH /);
   assert.match(deleteLocationSql.text, /service_installed_equipment/);
-  check(
-    createEquipmentQuery(TENANT, {
-      locationId: LOC,
-      modelId: null,
-      description: "Furnace",
-      installYear: 2014,
-      serial: "ABC",
-      whereInstalled: "Basement",
-      warrantyExpires: null,
-      notes: null,
-      externalRef: "E1",
-    })
-  );
+  const eqInsert = createEquipmentQuery(TENANT, {
+    locationId: LOC,
+    modelId: null,
+    description: "Furnace",
+    installYear: 2014,
+    serial: "ABC",
+    whereInstalled: "Basement",
+    warrantyExpires: null,
+    notes: null,
+    externalRef: "E1",
+  });
+  check(eqInsert);
+  assert.match(eqInsert.text, /FROM public\.service_locations loc/);
+  assert.match(eqInsert.text, /loc\.tenant_id = \$1::uuid/);
+  assert.match(eqInsert.text, /LEFT JOIN public\.service_equipment_models m/);
+  assert.doesNotMatch(eqInsert.text, /\bVALUES\b/);
+  const zipMatch = findLocationByAddressQuery(TENANT, CUST, "418 Birchwood Ln", "");
+  check(zipMatch);
+  assert.match(zipMatch.text, /\$4::text = '' OR coalesce\(trim\(zip\), ''\) = \$4::text/);
   check(
     updateEquipmentQuery(TENANT, EQ, {
       modelId: null,
