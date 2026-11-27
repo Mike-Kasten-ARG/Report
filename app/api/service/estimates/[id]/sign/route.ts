@@ -1,4 +1,5 @@
 import { auditService, readJson, withServiceWrite } from "../../../_d";
+import { AUDIT_ACTIONS } from "../../../../../lib/service/_d_contract_shims";
 import { signEstimate } from "../../../../../lib/service/estimatesStore";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       request,
       auth.tenantId,
       auth.username,
-      "service.estimate.sign",
+      AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN,
       "service_estimate",
       estimate.id,
       "Signed EST-" + estimate.number + " by " + estimate.signedBy,

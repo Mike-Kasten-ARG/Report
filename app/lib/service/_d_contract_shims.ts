@@ -15,24 +15,16 @@
  *
  * Assumed A signatures (also implemented in `_d_server.ts` until PR 1):
  *
- *   requireServiceTenant(request: Request) →
- *     { ok: true, tenantId, username, userId, techId?, serviceRole, tenant, scope }
- *     | { ok: false, response: NextResponse }
- *     requireProductSession("service") → requireApiTenantScope →
- *     requireExplicitTenantForWrite + requireSingleTenantScope
- *     Combined / All → 400 "Pick one tenant"
- *
- *   getServiceSql() → neon tagged-template client via app/lib/db.ts getSql()
- *   probeServiceSchema() → SELECT 1 FROM service_jobs / service_estimates LIMIT 0
- *   serviceHttpResponse(err, logLabel) → 4xx ClientError / 400 allowlist /
- *     503 curated setup / 500 internal. Never leak SQL.
- *   nextNumber(tenantId, kind: "job"|"estimate"|"invoice"|"customer") → bigint
+ *   requireServiceTenant(request) →
+ *     { ok: true, tenantId, username, techId, serviceRole, userId, isMaster, tenantName }
+ *     | { ok: false, response }
+ *   getSql() = ServiceSql = (query, params?) => Promise<rows[]>
+ *   nextNumber(sql, tenantId, kind) starts EST-3001 / INV-5001
+ *   serviceHttpResponse: ServiceClientError keeps status;
+ *     42P01/42501/42703/ServiceSetupError → 503 {error, code:"service_setup_needed"}
  */
 
-import { ClientError, clientError, isClientError } from "../http/clientError";
 import { PICK_ONE_TENANT } from "../tenantScopeConstants";
-
-export { ClientError, clientError, isClientError };
 
 /* -------------------------------------------------------------------------- */
 /* Route constants — assumed app/lib/service/routes.ts                        */
@@ -43,6 +35,7 @@ export const SERVICE_HREF = "/service";
 export const SERVICE_ESTIMATES_HREF = "/service/estimates";
 export const SERVICE_INVOICES_HREF = "/service/invoices";
 export const SERVICE_ESTIMATES_API = "/api/service/estimates";
+export const SERVICE_ESTIMATE_QUICK_ADD_API = "/api/service/estimates/quick-add";
 export const SERVICE_INVOICES_API = "/api/service/invoices";
 export const SERVICE_PAYMENTS_API = "/api/service/payments";
 
@@ -66,8 +59,19 @@ export function serviceInvoicePrintHref(id: string): string {
   return serviceInvoiceHref(id) + "/print";
 }
 
-export function serviceJobHref(id: string): string {
-  return "/service/jobs/" + encodeURIComponent(id);
+export function serviceJobHref(id: string, tab?: "estimates" | "invoice"): string {
+  const base = "/service/jobs/" + encodeURIComponent(id);
+  if (tab === "estimates") return base + "?tab=estimates";
+  if (tab === "invoice") return base + "?tab=invoice";
+  return base;
+}
+
+export function formatEstimateNumber(n: number): string {
+  return "EST-" + n;
+}
+
+export function formatInvoiceNumber(n: number): string {
+  return "INV-" + n;
 }
 
 export type ServiceNavItem = {
@@ -102,9 +106,12 @@ export type EstimateLineKind = "assembly" | "part" | "service";
 export type AssemblyMode = "full" | "repair";
 export type SequenceKind = "job" | "estimate" | "invoice" | "customer";
 
-/** DB check: cash | check | card | ach | financing | other. API also accepts card-external → card. */
-export type PaymentMethodDb = "cash" | "check" | "card" | "ach" | "financing" | "other";
-export type PaymentMethodInput = PaymentMethodDb | "card-external";
+export const ESTIMATE_STATUSES = ["draft", "presented", "sold", "declined"] as const;
+export const INVOICE_STATUSES = ["draft", "unpaid", "partial", "paid", "void"] as const;
+/** SQL CHECK — do not add card-external. UI label "Card (external)" maps to `card`. */
+export const PAYMENT_METHODS = ["cash", "check", "card", "ach", "financing", "other"] as const;
+export type PaymentMethodDb = (typeof PAYMENT_METHODS)[number];
+export type PaymentMethod = PaymentMethodDb;
 
 export type PricingSettings = {
   laborRate: number;
@@ -390,6 +397,42 @@ export type InvoiceDetailDto = {
   company: CompanySettings;
 };
 
+export type ServiceEstimateOptionRow = {
+  id: string;
+  tenant_id: string;
+  estimate_id: string;
+  name: string;
+  discount_pct: number;
+  sort_order: number;
+  snap_subtotal: number | null;
+  snap_discount: number | null;
+  snap_tax: number | null;
+  snap_total: number | null;
+  snap_cost: number | null;
+  snap_hours: number | null;
+  snapped_at: string | null;
+};
+
+export type ServiceEstimateLineRow = {
+  id: string;
+  tenant_id: string;
+  option_id: string;
+  kind: EstimateLineKind;
+  model_id: string | null;
+  installed_equipment_id: string | null;
+  mode: AssemblyMode | null;
+  part_id: string | null;
+  service_id: string | null;
+  qty: number;
+  sort_order: number;
+  snap_title: string | null;
+  snap_detail: unknown;
+  snap_price: number | null;
+  snap_cost: number | null;
+  snap_materials: number | null;
+  snap_hours: number | null;
+};
+
 export type InvoiceListRow = {
   id: string;
   number: number;
@@ -580,58 +623,147 @@ export function marginTone(margin: number, settings: PricingSettings): MarginTon
   return "bad";
 }
 
-/**
- * Prototype `Tt` — invoice lines from a sold option.
- * Prefer snapped line prices when present so a later pricebook edit cannot
- * change a presented/sold estimate.
- */
-export function invoiceLinesFromOption(
-  option: {
-    name: string;
-    discountPct?: number | null;
-    lines: Array<
-      PricedLine & {
-        snapPrice?: number | null;
-        snapMaterials?: number | null;
-        snapTitle?: string | null;
-        snapDetail?: string[] | null;
-      }
-    >;
-  },
-  catalog: PricingCatalog,
-  settings: PricingSettings,
-  useSnapshot: boolean
-): InvoiceLineDraft[] {
-  const lines: InvoiceLineDraft[] = [];
-  for (let i = 0; i < option.lines.length; i++) {
-    const line = option.lines[i];
-    const copy = useSnapshot && line.snapTitle ? { title: line.snapTitle, detail: line.snapDetail || [] } : lineDescription(line, catalog);
-    const priced = useSnapshot && line.snapPrice != null ? { price: Number(line.snapPrice), materials: Number(line.snapMaterials || 0) } : linePrice(line, catalog, settings);
-    const extra =
-      line.kind === "assembly" && line.mode !== "full" && copy.detail.length ? ": " + copy.detail.join(", ") : "";
-    lines.push({
-      description: copy.title + extra,
-      qty: 1,
-      amount: priced.price,
-      taxable: priced.materials,
+export type SnappedLine = {
+  title: string;
+  detail: string[];
+  price: number;
+  cost: number;
+  materials: number;
+  hrs: number;
+  kind?: EstimateLineKind;
+  mode?: AssemblyMode | null;
+};
+
+/** Price lock on present/sign: compute snap_* values to persist. */
+export function snapshotOption(
+  lines: PricedLine[],
+  pct: number,
+  pb: PricingCatalog,
+  settings: PricingSettings
+): { lines: SnappedLine[]; totals: OptionTotals } {
+  const snapped: SnappedLine[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const priced = linePrice(lines[i], pb, settings);
+    const copy = lineDescription(lines[i], pb);
+    snapped.push({
+      title: copy.title,
+      detail: copy.detail,
+      price: priced.price,
+      cost: priced.cost,
+      materials: priced.materials,
+      hrs: priced.hrs,
+      kind: lines[i].kind,
+      mode: lines[i].mode || null,
     });
   }
-  const discountPct = clampDiscount(option.discountPct);
+  return {
+    lines: snapped,
+    totals: optionTotals({ lines: lines, discountPct: pct }, pb, settings),
+  };
+}
+
+export function snappedLinesFromStored(
+  rows: Array<{
+    snap_title?: unknown;
+    snapTitle?: unknown;
+    snap_detail?: unknown;
+    snapDetail?: unknown;
+    snap_price?: unknown;
+    snapPrice?: unknown;
+    snap_cost?: unknown;
+    snapCost?: unknown;
+    snap_materials?: unknown;
+    snapMaterials?: unknown;
+    snap_hours?: unknown;
+    snapHours?: unknown;
+    kind?: unknown;
+    mode?: unknown;
+  }>
+): SnappedLine[] {
+  return rows.map(function (row) {
+    const detailRaw = row.snap_detail != null ? row.snap_detail : row.snapDetail;
+    let detail: string[] = [];
+    if (Array.isArray(detailRaw)) detail = detailRaw.map(String);
+    else if (typeof detailRaw === "string") {
+      try {
+        const parsed = JSON.parse(detailRaw);
+        detail = Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        detail = [];
+      }
+    }
+    const kind = row.kind === "assembly" || row.kind === "part" || row.kind === "service" ? row.kind : undefined;
+    const mode = row.mode === "full" || row.mode === "repair" ? row.mode : null;
+    return {
+      title: String(row.snap_title || row.snapTitle || ""),
+      detail: detail,
+      price: Number(row.snap_price != null ? row.snap_price : row.snapPrice) || 0,
+      cost: Number(row.snap_cost != null ? row.snap_cost : row.snapCost) || 0,
+      materials: Number(row.snap_materials != null ? row.snap_materials : row.snapMaterials) || 0,
+      hrs: Number(row.snap_hours != null ? row.snap_hours : row.snapHours) || 0,
+      kind: kind,
+      mode: mode,
+    };
+  });
+}
+
+function draftsFromSnapped(lines: SnappedLine[], pct: number): InvoiceLineDraft[] {
+  const drafts: InvoiceLineDraft[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const extra =
+      line.kind === "assembly" && line.mode !== "full" && line.detail.length ? ": " + line.detail.join(", ") : "";
+    drafts.push({
+      description: line.title + extra,
+      qty: 1,
+      amount: line.price,
+      taxable: line.materials,
+    });
+  }
+  const discountPct = clampDiscount(pct);
   if (discountPct > 0) {
     let sumAmount = 0;
     let sumTaxable = 0;
-    for (let j = 0; j < lines.length; j++) {
-      sumAmount += lines[j].amount;
-      sumTaxable += lines[j].taxable;
+    for (let j = 0; j < drafts.length; j++) {
+      sumAmount += drafts[j].amount;
+      sumTaxable += drafts[j].taxable;
     }
-    lines.push({
+    drafts.push({
       description: "Discount (" + discountPct + "%)",
       qty: 1,
       amount: -sumAmount * (discountPct / 100),
       taxable: -sumTaxable * (discountPct / 100),
     });
   }
-  return lines;
+  return drafts;
+}
+
+/** Invoice a locked (presented/sold) option from stored snap_* rows. */
+export function invoiceFromSnappedLines(lines: SnappedLine[], pct: number, _taxRate: number): InvoiceLineDraft[] {
+  return draftsFromSnapped(lines, pct);
+}
+
+/** Live catalog only — do not use for a presented/sold option. */
+export function invoiceFromOption(
+  option: { name?: string; discountPct?: number | null; lines: PricedLine[] },
+  catalog: PricingCatalog,
+  settings: PricingSettings
+): InvoiceLineDraft[] {
+  const snap = snapshotOption(option.lines, clampDiscount(option.discountPct), catalog, settings);
+  return draftsFromSnapped(snap.lines, option.discountPct || 0);
+}
+
+export function invoiceLinesFromOption(
+  option: {
+    name: string;
+    discountPct?: number | null;
+    lines: PricedLine[];
+  },
+  catalog: PricingCatalog,
+  settings: PricingSettings,
+  _useSnapshot?: boolean
+): InvoiceLineDraft[] {
+  return invoiceFromOption(option, catalog, settings);
 }
 
 export function invoiceDocTotals(
@@ -647,6 +779,9 @@ export function invoiceDocTotals(
   const tax = taxable * taxRate;
   return { subtotal: subtotal, taxable: taxable, tax: tax, total: subtotal + tax };
 }
+
+/** Manual invoices. */
+export const invoiceTotals = invoiceDocTotals;
 
 export function repairVsReplaceAdvice(
   line: PricedLine,
@@ -759,9 +894,11 @@ export function parsePaymentMethod(value: unknown): PaymentMethodDb | null {
     .trim()
     .toLowerCase()
     .replace(/_/g, "-");
-  if (raw === "card-external" || raw === "cardexternal" || raw === "card") return "card";
-  if (raw === "cash" || raw === "check" || raw === "ach" || raw === "financing" || raw === "other") {
-    return raw;
+  if (raw === "card-external" || raw === "cardexternal" || raw === "card (external)" || raw === "card") {
+    return "card";
+  }
+  for (let i = 0; i < PAYMENT_METHODS.length; i++) {
+    if (PAYMENT_METHODS[i] === raw) return PAYMENT_METHODS[i];
   }
   return null;
 }
@@ -770,8 +907,10 @@ export function estimateLocked(status: EstimateStatus): boolean {
   return status === "sold" || status === "declined";
 }
 
-export function pricesAreSnapped(status: EstimateStatus): boolean {
-  return status === "presented" || status === "sold" || status === "declined";
+/** Snapshot is written on present/sign only — declined-without-present stays live. */
+export function pricesAreSnapped(status: EstimateStatus, snappedAt?: string | null): boolean {
+  if (snappedAt) return true;
+  return status === "presented" || status === "sold";
 }
 
 /** Prototype letter aliases so a later merge onto A's names is mechanical. */
@@ -782,7 +921,18 @@ export const B = optionTotals;
 export const Mt = monthlyPayment;
 export const dt = lineDescription;
 export const it = marginTone;
-export const Tt = invoiceLinesFromOption;
+export const Tt = invoiceFromOption;
+
+/**
+ * A's AUDIT_ACTIONS keys for D events. D does not edit app/lib/audit/actions.ts;
+ * swap this import for `../../audit` when A lands.
+ */
+export const AUDIT_ACTIONS = {
+  SERVICE_ESTIMATE_PRESENT: "service.estimate.present",
+  SERVICE_ESTIMATE_SIGN: "service.estimate.sign",
+  SERVICE_ESTIMATE_DECLINE: "service.estimate.decline",
+  SERVICE_PAYMENT_RECORD: "service.payment.record",
+} as const;
 
 export const SERVICE_GENERIC_SETUP =
   "AskMike Service setup/permissions are incomplete. Ask the database owner to apply app/lib/service/owner-setup.sql and grant the app role.";
@@ -805,7 +955,7 @@ export const SERVICE_CLIENT_400 = new Set([
   "Invoice already exists for this job",
   "amount must be a non-zero number",
   "Payment exceeds remaining balance",
-  "method is required (cash, check, card-external, ACH, financing)",
+  "method is required (cash, check, card, ACH, financing, other)",
   "Unknown payment method",
   "Discount must be between 0 and 50",
   "qty must be greater than 0",
@@ -823,6 +973,22 @@ export const SERVICE_CLIENT_404 = new Set([
   "Installed equipment not found",
 ]);
 
-export function serviceClientError(status: number, message: string): ClientError {
-  return clientError(status, message);
+export class ServiceClientError extends Error {
+  readonly status: 400 | 403 | 404 | 409 | 422;
+  readonly name = "ServiceClientError";
+  constructor(status: 400 | 403 | 404 | 409 | 422, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function serviceClientError(status: 400 | 403 | 404 | 409 | 422, message: string): ServiceClientError {
+  return new ServiceClientError(status, message);
+}
+
+export function isServiceClientError(value: unknown): value is ServiceClientError {
+  if (value instanceof ServiceClientError) return true;
+  if (!value || typeof value !== "object") return false;
+  const row = value as { name?: unknown; status?: unknown };
+  return row.name === "ServiceClientError" && typeof row.status === "number";
 }

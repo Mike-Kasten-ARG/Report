@@ -1,9 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { formatMoney, PAYMENT_METHOD_LABEL, type InvoiceDetailDto, type PaymentMethodDb } from "../../../lib/service/_d_contract_shims";
+import {
+  formatMoney,
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_METHODS,
+  type InvoiceDetailDto,
+  type PaymentMethodDb,
+} from "../../../lib/service/_d_contract_shims";
 
-const METHODS: PaymentMethodDb[] = ["cash", "check", "card", "ach", "financing"];
+const METHODS: PaymentMethodDb[] = PAYMENT_METHODS.slice();
 
 export default function RecordPayment({
   invoice,
@@ -32,7 +38,7 @@ export default function RecordPayment({
           if (onRecord) {
             await onRecord({
               amount: Number(amount),
-              method: method === "card" ? "card-external" : method,
+              method: method,
               reference: reference,
               receivedOn: receivedOn,
             });

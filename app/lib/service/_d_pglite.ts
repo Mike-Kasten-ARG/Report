@@ -11,17 +11,8 @@ type PgLiteLike = {
 };
 
 export function neonSqlFromPglite(db: PgLiteLike): ServiceSql {
-  return async function sql(strings: TemplateStringsArray, ...values: unknown[]) {
-    let text = "";
-    const params: unknown[] = [];
-    for (let i = 0; i < strings.length; i++) {
-      text += strings[i];
-      if (i < values.length) {
-        params.push(values[i]);
-        text += "$" + params.length;
-      }
-    }
-    const result = await db.query(text, params);
+  return async function sql(query: string, params?: unknown[]) {
+    const result = await db.query(query, params || []);
     return result.rows || [];
   };
 }
@@ -64,34 +55,12 @@ export const D_IDS = {
 };
 
 export async function seedEst3101Catalog(sql: ServiceSql, tenantId = D_IDS.tenant): Promise<void> {
-  await sql`INSERT INTO public.tenants (id, name) VALUES (${tenantId}::uuid, ${"Maple Grove Comfort"}) ON CONFLICT (id) DO NOTHING`;
-  await sql`
-    INSERT INTO public.service_settings (
-      tenant_id, company_name, labor_rate, labor_cost, tax_rate, target_margin, finance_apr, finance_term_months
-    ) VALUES (
-      ${tenantId}::uuid, ${"Maple Grove Comfort"}, ${145}, ${52}, ${0.07}, ${0.5}, ${0.0999}, ${60}
-    ) ON CONFLICT (tenant_id) DO NOTHING
-  `;
-  await sql`
-    INSERT INTO public.service_sequences (tenant_id, kind, next_value)
-    VALUES (${tenantId}::uuid, ${"estimate"}, ${3102}), (${tenantId}::uuid, ${"invoice"}, ${5519})
-    ON CONFLICT DO NOTHING
-  `;
-  await sql`
-    INSERT INTO public.service_customers (id, tenant_id, number, name, phone, email)
-    VALUES (${D_IDS.customer}::uuid, ${tenantId}::uuid, ${1}, ${"Rosa Alvarez"}, ${"(555) 201-4410"}, ${"rosa.alvarez@example.com"})
-  `;
-  await sql`
-    INSERT INTO public.service_locations (id, tenant_id, customer_id, label, address, city, state, zip, is_primary)
-    VALUES (${D_IDS.location}::uuid, ${tenantId}::uuid, ${D_IDS.customer}::uuid, ${"Home"}, ${"418 Birchwood Ln"}, ${"Maple Grove"}, ${"NY"}, ${"14120"}, ${true})
-  `;
-  await sql`
-    INSERT INTO public.service_equipment_models (id, tenant_id, sku, brand, name, category, cost, price, install_hours, warranty_text)
-    VALUES (
-      ${D_IDS.modelAc}::uuid, ${tenantId}::uuid, ${"TC16-36"}, ${"ThermaCore"}, ${"3-ton 16 SEER2 condenser"},
-      ${"Air conditioning"}, ${2150}, ${5400}, ${8}, ${"10-yr parts, 2-yr labor"}
-    )
-  `;
+  await sql("INSERT INTO public.tenants (id, name) VALUES ($1::uuid, $2) ON CONFLICT (id) DO NOTHING", [tenantId, "Maple Grove Comfort"]);
+  await sql("INSERT INTO public.service_settings (\n tenant_id, company_name, labor_rate, labor_cost, tax_rate, target_margin, finance_apr, finance_term_months\n ) VALUES (\n $1::uuid, $2, $3, $4, $5, $6, $7, $8\n ) ON CONFLICT (tenant_id) DO NOTHING", [tenantId, "Maple Grove Comfort", 145, 52, 0.07, 0.5, 0.0999, 60]);
+  await sql("INSERT INTO public.service_sequences (tenant_id, kind, next_value)\n VALUES ($1::uuid, $2, $3), ($4::uuid, $5, $6)\n ON CONFLICT DO NOTHING", [tenantId, "estimate", 3102, tenantId, "invoice", 5519]);
+  await sql("INSERT INTO public.service_customers (id, tenant_id, number, name, phone, email)\n VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6)", [D_IDS.customer, tenantId, 1, "Rosa Alvarez", "(555) 201-4410", "rosa.alvarez@example.com"]);
+  await sql("INSERT INTO public.service_locations (id, tenant_id, customer_id, label, address, city, state, zip, is_primary)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9)", [D_IDS.location, tenantId, D_IDS.customer, "Home", "418 Birchwood Ln", "Maple Grove", "NY", "14120", true]);
+  await sql("INSERT INTO public.service_equipment_models (id, tenant_id, sku, brand, name, category, cost, price, install_hours, warranty_text)\n VALUES (\n $1::uuid, $2::uuid, $3, $4, $5,\n $6, $7, $8, $9, $10\n )", [D_IDS.modelAc, tenantId, "TC16-36", "ThermaCore", "3-ton 16 SEER2 condenser", "Air conditioning", 2150, 5400, 8, "10-yr parts, 2-yr labor"]);
   const parts: Array<[string, string, string, number, number, number, string | null]> = [
     [D_IDS.partCap, "CAP-455-440", "Dual run capacitor, 45/5 MFD 440V", 14, 165, 0.5, null],
     [D_IDS.partCon, "CON-2P-30", "Contactor, 2-pole 30A 24V coil", 18, 175, 0.5, null],
@@ -102,80 +71,22 @@ export async function seedEst3101Catalog(sql: ServiceSql, tenantId = D_IDS.tenan
   ];
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
-    await sql`
-      INSERT INTO public.service_parts (id, tenant_id, sku, name, cost, price, labor_hours, unit, category)
-      VALUES (${p[0]}::uuid, ${tenantId}::uuid, ${p[1]}, ${p[2]}, ${p[3]}, ${p[4]}, ${p[5]}, ${p[6]}, ${"Cooling"})
-    `;
+    await sql("INSERT INTO public.service_parts (id, tenant_id, sku, name, cost, price, labor_hours, unit, category)\n VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9)", [p[0], tenantId, p[1], p[2], p[3], p[4], p[5], p[6], "Cooling"]);
   }
-  await sql`
-    INSERT INTO public.service_services (id, tenant_id, sku, name, cost, price, labor_hours)
-    VALUES
-      (${D_IDS.svcDiag}::uuid, ${tenantId}::uuid, ${"SVC-DIAG"}, ${"Diagnostic service call"}, ${0}, ${89}, ${1}),
-      (${D_IDS.svcPermit}::uuid, ${tenantId}::uuid, ${"SVC-PRMT"}, ${"Permit and inspection"}, ${95}, ${150}, ${0}),
-      (${D_IDS.svcHaul}::uuid, ${tenantId}::uuid, ${"SVC-HAUL"}, ${"Remove and dispose of old equipment"}, ${30}, ${125}, ${0.5})
-  `;
-  await sql`
-    INSERT INTO public.service_installed_equipment (id, tenant_id, location_id, model_id, description, install_year, serial, where_installed)
-    VALUES (${D_IDS.equipE1}::uuid, ${tenantId}::uuid, ${D_IDS.location}::uuid, ${D_IDS.modelAc}::uuid, ${"ThermaCore 3-ton 16 SEER2 condenser"}, ${2014}, ${"TC3614A88213"}, ${"Side yard"})
-  `;
-  await sql`
-    INSERT INTO public.service_jobs (id, tenant_id, number, customer_id, location_id, job_type, summary, status)
-    VALUES (${D_IDS.job}::uuid, ${tenantId}::uuid, ${1042}, ${D_IDS.customer}::uuid, ${D_IDS.location}::uuid, ${"Repair"}, ${"AC not cooling, outdoor fan not spinning"}, ${"done"})
-  `;
+  await sql("INSERT INTO public.service_services (id, tenant_id, sku, name, cost, price, labor_hours)\n VALUES\n ($1::uuid, $2::uuid, $3, $4, $5, $6, $7),\n ($8::uuid, $9::uuid, $10, $11, $12, $13, $14),\n ($15::uuid, $16::uuid, $17, $18, $19, $20, $21)", [D_IDS.svcDiag, tenantId, "SVC-DIAG", "Diagnostic service call", 0, 89, 1, D_IDS.svcPermit, tenantId, "SVC-PRMT", "Permit and inspection", 95, 150, 0, D_IDS.svcHaul, tenantId, "SVC-HAUL", "Remove and dispose of old equipment", 30, 125, 0.5]);
+  await sql("INSERT INTO public.service_installed_equipment (id, tenant_id, location_id, model_id, description, install_year, serial, where_installed)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8)", [D_IDS.equipE1, tenantId, D_IDS.location, D_IDS.modelAc, "ThermaCore 3-ton 16 SEER2 condenser", 2014, "TC3614A88213", "Side yard"]);
+  await sql("INSERT INTO public.service_jobs (id, tenant_id, number, customer_id, location_id, job_type, summary, status)\n VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::uuid, $6, $7, $8)", [D_IDS.job, tenantId, 1042, D_IDS.customer, D_IDS.location, "Repair", "AC not cooling, outdoor fan not spinning", "done"]);
 }
 
 export async function seedEst3101Draft(sql: ServiceSql, tenantId = D_IDS.tenant): Promise<void> {
-  await sql`
-    INSERT INTO public.service_estimates (id, tenant_id, number, job_id, name, status, created_by)
-    VALUES (${D_IDS.estimate}::uuid, ${tenantId}::uuid, ${3101}, ${D_IDS.job}::uuid, ${"AC not cooling"}, ${"draft"}, ${"dana"})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_options (id, tenant_id, estimate_id, name, discount_pct, sort_order)
-    VALUES
-      (${D_IDS.optionRepair}::uuid, ${tenantId}::uuid, ${D_IDS.estimate}::uuid, ${"Repair"}, ${0}, ${0}),
-      (${D_IDS.optionMajor}::uuid, ${tenantId}::uuid, ${D_IDS.estimate}::uuid, ${"Major repair"}, ${0}, ${1}),
-      (${D_IDS.optionReplace}::uuid, ${tenantId}::uuid, ${D_IDS.estimate}::uuid, ${"Replace"}, ${5}, ${2})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, service_id, qty, sort_order)
-    VALUES (${D_IDS.lineDiag}::uuid, ${tenantId}::uuid, ${D_IDS.optionRepair}::uuid, ${"service"}, ${D_IDS.svcDiag}::uuid, ${1}, ${0})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, qty, sort_order)
-    VALUES (${D_IDS.lineRepairAsm}::uuid, ${tenantId}::uuid, ${D_IDS.optionRepair}::uuid, ${"assembly"}, ${D_IDS.modelAc}::uuid, ${D_IDS.equipE1}::uuid, ${"repair"}, ${1}, ${1})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty) VALUES
-      (${tenantId}::uuid, ${D_IDS.lineRepairAsm}::uuid, ${D_IDS.partCap}::uuid, ${1}),
-      (${tenantId}::uuid, ${D_IDS.lineRepairAsm}::uuid, ${D_IDS.partCon}::uuid, ${1}),
-      (${tenantId}::uuid, ${D_IDS.lineRepairAsm}::uuid, ${D_IDS.partCfm}::uuid, ${1}),
-      (${tenantId}::uuid, ${D_IDS.lineRepairAsm}::uuid, ${D_IDS.partR410}::uuid, ${2})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, service_id, qty, sort_order)
-    VALUES (${D_IDS.lineMajorDiag}::uuid, ${tenantId}::uuid, ${D_IDS.optionMajor}::uuid, ${"service"}, ${D_IDS.svcDiag}::uuid, ${1}, ${0})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, qty, sort_order)
-    VALUES (${D_IDS.lineMajorAsm}::uuid, ${tenantId}::uuid, ${D_IDS.optionMajor}::uuid, ${"assembly"}, ${D_IDS.modelAc}::uuid, ${D_IDS.equipE1}::uuid, ${"repair"}, ${1}, ${1})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty) VALUES
-      (${tenantId}::uuid, ${D_IDS.lineMajorAsm}::uuid, ${D_IDS.partCmp}::uuid, ${1}),
-      (${tenantId}::uuid, ${D_IDS.lineMajorAsm}::uuid, ${D_IDS.partCap}::uuid, ${1}),
-      (${tenantId}::uuid, ${D_IDS.lineMajorAsm}::uuid, ${D_IDS.partCon}::uuid, ${1}),
-      (${tenantId}::uuid, ${D_IDS.lineMajorAsm}::uuid, ${D_IDS.partCfm}::uuid, ${1}),
-      (${tenantId}::uuid, ${D_IDS.lineMajorAsm}::uuid, ${D_IDS.partFd}::uuid, ${1}),
-      (${tenantId}::uuid, ${D_IDS.lineMajorAsm}::uuid, ${D_IDS.partR410}::uuid, ${8})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, qty, sort_order)
-    VALUES (${D_IDS.lineReplaceAsm}::uuid, ${tenantId}::uuid, ${D_IDS.optionReplace}::uuid, ${"assembly"}, ${D_IDS.modelAc}::uuid, ${D_IDS.equipE1}::uuid, ${"full"}, ${1}, ${0})
-  `;
-  await sql`
-    INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, service_id, qty, sort_order)
-    VALUES
-      (${D_IDS.linePermit}::uuid, ${tenantId}::uuid, ${D_IDS.optionReplace}::uuid, ${"service"}, ${D_IDS.svcPermit}::uuid, ${1}, ${1}),
-      (${D_IDS.lineHaul}::uuid, ${tenantId}::uuid, ${D_IDS.optionReplace}::uuid, ${"service"}, ${D_IDS.svcHaul}::uuid, ${1}, ${2})
-  `;
+  await sql("INSERT INTO public.service_estimates (id, tenant_id, number, job_id, name, status, created_by)\n VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7)", [D_IDS.estimate, tenantId, 3101, D_IDS.job, "AC not cooling", "draft", "dana"]);
+  await sql("INSERT INTO public.service_estimate_options (id, tenant_id, estimate_id, name, discount_pct, sort_order)\n VALUES\n ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6),\n ($7::uuid, $8::uuid, $9::uuid, $10, $11, $12),\n ($13::uuid, $14::uuid, $15::uuid, $16, $17, $18)", [D_IDS.optionRepair, tenantId, D_IDS.estimate, "Repair", 0, 0, D_IDS.optionMajor, tenantId, D_IDS.estimate, "Major repair", 0, 1, D_IDS.optionReplace, tenantId, D_IDS.estimate, "Replace", 5, 2]);
+  await sql("INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, service_id, qty, sort_order)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7)", [D_IDS.lineDiag, tenantId, D_IDS.optionRepair, "service", D_IDS.svcDiag, 1, 0]);
+  await sql("INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, qty, sort_order)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::uuid, $7, $8, $9)", [D_IDS.lineRepairAsm, tenantId, D_IDS.optionRepair, "assembly", D_IDS.modelAc, D_IDS.equipE1, "repair", 1, 1]);
+  await sql("INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty) VALUES\n ($1::uuid, $2::uuid, $3::uuid, $4),\n ($5::uuid, $6::uuid, $7::uuid, $8),\n ($9::uuid, $10::uuid, $11::uuid, $12),\n ($13::uuid, $14::uuid, $15::uuid, $16)", [tenantId, D_IDS.lineRepairAsm, D_IDS.partCap, 1, tenantId, D_IDS.lineRepairAsm, D_IDS.partCon, 1, tenantId, D_IDS.lineRepairAsm, D_IDS.partCfm, 1, tenantId, D_IDS.lineRepairAsm, D_IDS.partR410, 2]);
+  await sql("INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, service_id, qty, sort_order)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7)", [D_IDS.lineMajorDiag, tenantId, D_IDS.optionMajor, "service", D_IDS.svcDiag, 1, 0]);
+  await sql("INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, qty, sort_order)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::uuid, $7, $8, $9)", [D_IDS.lineMajorAsm, tenantId, D_IDS.optionMajor, "assembly", D_IDS.modelAc, D_IDS.equipE1, "repair", 1, 1]);
+  await sql("INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty) VALUES\n ($1::uuid, $2::uuid, $3::uuid, $4),\n ($5::uuid, $6::uuid, $7::uuid, $8),\n ($9::uuid, $10::uuid, $11::uuid, $12),\n ($13::uuid, $14::uuid, $15::uuid, $16),\n ($17::uuid, $18::uuid, $19::uuid, $20),\n ($21::uuid, $22::uuid, $23::uuid, $24)", [tenantId, D_IDS.lineMajorAsm, D_IDS.partCmp, 1, tenantId, D_IDS.lineMajorAsm, D_IDS.partCap, 1, tenantId, D_IDS.lineMajorAsm, D_IDS.partCon, 1, tenantId, D_IDS.lineMajorAsm, D_IDS.partCfm, 1, tenantId, D_IDS.lineMajorAsm, D_IDS.partFd, 1, tenantId, D_IDS.lineMajorAsm, D_IDS.partR410, 8]);
+  await sql("INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, qty, sort_order)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::uuid, $7, $8, $9)", [D_IDS.lineReplaceAsm, tenantId, D_IDS.optionReplace, "assembly", D_IDS.modelAc, D_IDS.equipE1, "full", 1, 0]);
+  await sql("INSERT INTO public.service_estimate_lines (id, tenant_id, option_id, kind, service_id, qty, sort_order)\n VALUES\n ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7),\n ($8::uuid, $9::uuid, $10::uuid, $11, $12::uuid, $13, $14)", [D_IDS.linePermit, tenantId, D_IDS.optionReplace, "service", D_IDS.svcPermit, 1, 1, D_IDS.lineHaul, tenantId, D_IDS.optionReplace, "service", D_IDS.svcHaul, 1, 2]);
 }

@@ -25,7 +25,7 @@ test("invoice from sold option uses the server snapshot, not live catalog", asyn
     agreed: true,
     ip: "198.51.100.10",
   });
-  await sql`UPDATE public.service_parts SET price = price + 5000 WHERE tenant_id = ${D_IDS.tenant}::uuid`;
+  await sql("UPDATE public.service_parts SET price = price + 5000 WHERE tenant_id = $1::uuid", [D_IDS.tenant]);
   const invoice = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate, createdBy: "dana" });
   assert.equal(money(invoice.total), 1323.55);
   assert.ok(invoice.lines.length >= 2);
@@ -33,7 +33,7 @@ test("invoice from sold option uses the server snapshot, not live catalog", asyn
   assert.equal(invoice.optionName, "Repair");
 });
 
-test("partial payment updates running balance; methods include card-external", async function () {
+test("partial payment maps Card (external) UI to DB card", async function () {
   const { sql } = await openServicePglite();
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
@@ -48,7 +48,7 @@ test("partial payment updates running balance; methods include card-external", a
   const partial = await recordPayment(D_IDS.tenant, {
     invoiceId: created.id,
     amount: 500,
-    method: "card-external",
+    method: "card",
     reference: "terminal-17",
   });
   assert.equal(partial.status, "partial");

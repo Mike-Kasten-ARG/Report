@@ -8,7 +8,15 @@ import { fixtureEstimate, fixtureInvoice } from "../../../lib/service/_d_fixture
 import InvoiceDoc from "./InvoiceDoc";
 import RecordPayment from "./RecordPayment";
 
-export default function JobInvoiceTab({ jobId, fixture }: { jobId: string; fixture?: boolean }) {
+export default function JobInvoiceTab({
+  jobId,
+  onChanged,
+  fixture,
+}: {
+  jobId: string;
+  onChanged?: () => void;
+  fixture?: boolean;
+}) {
   const [invoice, setInvoice] = useState<InvoiceDetailDto | null>(fixture ? fixtureInvoice(true) : null);
   const [sold, setSold] = useState<EstimateDetailDto | null>(fixture ? fixtureEstimate("sold") : null);
   const [pickOne, setPickOne] = useState(false);
@@ -70,6 +78,7 @@ export default function JobInvoiceTab({ jobId, fixture }: { jobId: string; fixtu
             const packed = await res.json();
             if (!res.ok) throw new Error(packed.error || "Payment failed");
             setInvoice(packed.invoice);
+            if (onChanged) onChanged();
           }}
         />
       </div>
@@ -94,7 +103,10 @@ export default function JobInvoiceTab({ jobId, fixture }: { jobId: string; fixtu
               body: JSON.stringify({ estimateId: sold.id }),
             });
             const packed = await res.json();
-            if (packed.invoice) setInvoice(packed.invoice);
+            if (packed.invoice) {
+              setInvoice(packed.invoice);
+              if (onChanged) onChanged();
+            }
           }}
         >
           Create invoice

@@ -5,11 +5,12 @@
 
 import {
   invoiceDocTotals,
-  invoiceLinesFromOption,
+  invoiceFromSnappedLines,
   parsePaymentMethod,
   PAYMENT_METHOD_LABEL,
   roundMoney,
   serviceClientError,
+  snappedLinesFromStored,
   type InvoiceDetailDto,
   type InvoiceLineDto,
   type InvoiceListRow,
@@ -17,7 +18,7 @@ import {
   type PaymentDto,
 } from "./_d_contract_shims";
 import { getEstimate, loadSettings } from "./estimatesStore";
-import { getServiceSql, iso, newServiceId, nextNumber, num, text, ymd } from "./_d_server";
+import { getSql, iso, newServiceId, nextNumber, num, text, ymd } from "./_d_server";
 
 function asInvoiceStatus(value: unknown): InvoiceStatus {
   const raw = String(value || "");
@@ -49,26 +50,10 @@ function statusFromPaid(total: number, paidTotal: number, current: InvoiceStatus
 }
 
 export async function listInvoices(tenantId: string, jobId?: string | null): Promise<InvoiceListRow[]> {
-  const sql = getServiceSql();
+  const sql = getSql();
   const rows = jobId
-    ? await sql`
-        SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status,
-               j.number AS job_number, c.name AS customer_name
-        FROM public.service_invoices i
-        JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id
-        LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id
-        WHERE i.tenant_id = ${tenantId}::uuid AND i.job_id = ${jobId}::uuid AND i.voided_at IS NULL
-        ORDER BY i.number DESC
-      `
-    : await sql`
-        SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status,
-               j.number AS job_number, c.name AS customer_name
-        FROM public.service_invoices i
-        JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id
-        LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id
-        WHERE i.tenant_id = ${tenantId}::uuid AND i.voided_at IS NULL
-        ORDER BY i.number DESC
-      `;
+    ? await sql("SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status,\n j.number AS job_number, c.name AS customer_name\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n WHERE i.tenant_id = $1::uuid AND i.job_id = $2::uuid AND i.voided_at IS NULL\n ORDER BY i.number DESC", [tenantId, jobId])
+    : await sql("SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status,\n j.number AS job_number, c.name AS customer_name\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n WHERE i.tenant_id = $1::uuid AND i.voided_at IS NULL\n ORDER BY i.number DESC", [tenantId]);
   return rows.map(function (r) {
     const total = num(r.total);
     const paid = num(r.paid_total);
@@ -89,30 +74,12 @@ export async function listInvoices(tenantId: string, jobId?: string | null): Pro
 }
 
 export async function getInvoice(tenantId: string, invoiceId: string): Promise<InvoiceDetailDto> {
-  const sql = getServiceSql();
-  const rows = await sql`
-    SELECT i.*, j.number AS job_number, c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
-           loc.address, loc.city, e.number AS estimate_number, e.signed_by
-    FROM public.service_invoices i
-    JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id
-    LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id
-    LEFT JOIN public.service_locations loc ON loc.id = i.location_id AND loc.tenant_id = i.tenant_id
-    LEFT JOIN public.service_estimates e ON e.id = i.estimate_id AND e.tenant_id = i.tenant_id
-    WHERE i.tenant_id = ${tenantId}::uuid AND i.id = ${invoiceId}::uuid
-    LIMIT 1
-  `;
+  const sql = getSql();
+  const rows = await sql("SELECT i.*, j.number AS job_number, c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,\n loc.address, loc.city, e.number AS estimate_number, e.signed_by\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n LEFT JOIN public.service_locations loc ON loc.id = i.location_id AND loc.tenant_id = i.tenant_id\n LEFT JOIN public.service_estimates e ON e.id = i.estimate_id AND e.tenant_id = i.tenant_id\n WHERE i.tenant_id = $1::uuid AND i.id = $2::uuid\n LIMIT 1", [tenantId, invoiceId]);
   if (!rows[0]) throw serviceClientError(404, "Invoice not found");
   const i = rows[0];
-  const lineRows = await sql`
-    SELECT * FROM public.service_invoice_lines
-    WHERE tenant_id = ${tenantId}::uuid AND invoice_id = ${invoiceId}::uuid
-    ORDER BY sort_order, id
-  `;
-  const payRows = await sql`
-    SELECT * FROM public.service_payments
-    WHERE tenant_id = ${tenantId}::uuid AND invoice_id = ${invoiceId}::uuid AND voided_at IS NULL
-    ORDER BY received_on, created_at
-  `;
+  const lineRows = await sql("SELECT * FROM public.service_invoice_lines\n WHERE tenant_id = $1::uuid AND invoice_id = $2::uuid\n ORDER BY sort_order, id", [tenantId, invoiceId]);
+  const payRows = await sql("SELECT * FROM public.service_payments\n WHERE tenant_id = $1::uuid AND invoice_id = $2::uuid AND voided_at IS NULL\n ORDER BY received_on, created_at", [tenantId, invoiceId]);
   const lines: InvoiceLineDto[] = lineRows.map(function (r) {
     return {
       id: String(r.id),
@@ -170,75 +137,44 @@ export async function createInvoiceFromSoldEstimate(
   if (estimate.status !== "sold" || !estimate.soldOptionId) {
     throw serviceClientError(400, "Estimate is not sold");
   }
-  const sql = getServiceSql();
-  const existing = await sql`
-    SELECT id FROM public.service_invoices
-    WHERE tenant_id = ${tenantId}::uuid AND estimate_id = ${estimateId}::uuid AND voided_at IS NULL
-    LIMIT 1
-  `;
+  const sql = getSql();
+  const existing = await sql("SELECT id FROM public.service_invoices\n WHERE tenant_id = $1::uuid AND estimate_id = $2::uuid AND voided_at IS NULL\n LIMIT 1", [tenantId, estimateId]);
   if (existing[0]) return getInvoice(tenantId, String(existing[0].id));
   const sold = estimate.options.find(function (o) {
     return o.id === estimate.soldOptionId;
   });
   if (!sold) throw serviceClientError(400, "sold option is required");
   const settings = await loadSettings(tenantId);
-  const drafts = invoiceLinesFromOption(
-    {
-      name: sold.name,
-      discountPct: sold.discountPct,
-      lines: sold.lines.map(function (line) {
+  const drafts = invoiceFromSnappedLines(
+    snappedLinesFromStored(
+      sold.lines.map(function (line) {
         return {
-          kind: line.kind,
-          modelId: line.modelId,
-          partId: line.partId,
-          serviceId: line.serviceId,
-          mode: line.mode,
-          parts: line.parts,
-          qty: line.qty,
-          snapPrice: line.snapPrice,
-          snapMaterials: line.snapMaterials,
           snapTitle: line.snapTitle,
-          snapDetail: line.snapDetail || undefined,
+          snapDetail: line.snapDetail,
+          snapPrice: line.snapPrice,
+          snapCost: line.snapCost,
+          snapMaterials: line.snapMaterials,
+          snapHours: line.snapHours,
+          kind: line.kind,
+          mode: line.mode,
         };
-      }),
-    },
-    { parts: {}, models: {}, services: {}, bom: {} },
-    settings,
-    true
+      })
+    ),
+    sold.discountPct,
+    settings.taxRate
   );
   const totals = invoiceDocTotals(drafts, settings.taxRate);
   const id = newServiceId();
-  const number = await nextNumber(tenantId, "invoice");
+  const number = await nextNumber(sql, tenantId, "invoice");
   const invoiceDate = ymd(input.invoiceDate) || ymd(new Date()) || "1970-01-01";
   const job = estimate.job;
   if (!job) throw serviceClientError(404, "Job not found");
-  await sql`
-    INSERT INTO public.service_invoices (
-      id, tenant_id, number, job_id, customer_id, location_id, estimate_id, option_name,
-      invoice_date, status, subtotal, taxable, tax_rate, tax, total, paid_total, created_by
-    ) VALUES (
-      ${id}::uuid, ${tenantId}::uuid, ${number}, ${estimate.jobId}::uuid, ${job.customerId}::uuid,
-      ${job.locationId}::uuid, ${estimateId}::uuid, ${sold.name}, ${invoiceDate}::date, ${"unpaid"},
-      ${roundMoney(totals.subtotal)}, ${roundMoney(totals.taxable)}, ${settings.taxRate},
-      ${roundMoney(totals.tax)}, ${roundMoney(totals.total)}, ${0}, ${text(input.createdBy) || null}
-    )
-  `;
+  await sql("INSERT INTO public.service_invoices (\n id, tenant_id, number, job_id, customer_id, location_id, estimate_id, option_name,\n invoice_date, status, subtotal, taxable, tax_rate, tax, total, paid_total, created_by\n ) VALUES (\n $1::uuid, $2::uuid, $3, $4::uuid, $5::uuid,\n $6::uuid, $7::uuid, $8, $9::date, $10,\n $11, $12, $13,\n $14, $15, $16, $17\n )", [id, tenantId, number, estimate.jobId, job.customerId, job.locationId, estimateId, sold.name, invoiceDate, "unpaid", roundMoney(totals.subtotal), roundMoney(totals.taxable), settings.taxRate, roundMoney(totals.tax), roundMoney(totals.total), 0, text(input.createdBy) || null]);
   for (let i = 0; i < drafts.length; i++) {
     const lineId = newServiceId();
-    await sql`
-      INSERT INTO public.service_invoice_lines (id, tenant_id, invoice_id, description, qty, amount, taxable, sort_order)
-      VALUES (
-        ${lineId}::uuid, ${tenantId}::uuid, ${id}::uuid, ${drafts[i].description}, ${drafts[i].qty},
-        ${roundMoney(drafts[i].amount)}, ${roundMoney(drafts[i].taxable)}, ${i}
-      )
-    `;
+    await sql("INSERT INTO public.service_invoice_lines (id, tenant_id, invoice_id, description, qty, amount, taxable, sort_order)\n VALUES (\n $1::uuid, $2::uuid, $3::uuid, $4, $5,\n $6, $7, $8\n )", [lineId, tenantId, id, drafts[i].description, drafts[i].qty, roundMoney(drafts[i].amount), roundMoney(drafts[i].taxable), i]);
   }
-  await sql`
-    UPDATE public.service_jobs
-    SET status = ${"invoiced"}, updated_at = now()
-    WHERE tenant_id = ${tenantId}::uuid AND id = ${estimate.jobId}::uuid
-      AND status IN ('done','working','dispatched','scheduled')
-  `;
+  await sql("UPDATE public.service_jobs\n SET status = $1, updated_at = now()\n WHERE tenant_id = $2::uuid AND id = $3::uuid\n AND status IN ('done','working','dispatched','scheduled')", ["invoiced", tenantId, estimate.jobId]);
   return getInvoice(tenantId, id);
 }
 
@@ -256,7 +192,7 @@ export async function recordPayment(
   const invoiceId = text(input.invoiceId);
   if (!invoiceId) throw serviceClientError(400, "invoiceId is required");
   const method = parsePaymentMethod(input.method);
-  if (!method) throw serviceClientError(400, "method is required (cash, check, card-external, ACH, financing)");
+  if (!method) throw serviceClientError(400, "method is required (cash, check, card, ACH, financing, other)");
   const amount = Number(input.amount);
   if (!isFinite(amount) || amount === 0) throw serviceClientError(400, "amount must be a non-zero number");
   const invoice = await getInvoice(tenantId, invoiceId);
@@ -265,34 +201,20 @@ export async function recordPayment(
   if (amount > 0 && roundMoney(amount - remaining) > 0.009) {
     throw serviceClientError(400, "Payment exceeds remaining balance");
   }
-  const sql = getServiceSql();
+  const sql = getSql();
   const id = newServiceId();
   const receivedOn = ymd(input.receivedOn) || ymd(new Date()) || "1970-01-01";
-  await sql`
-    INSERT INTO public.service_payments (id, tenant_id, invoice_id, amount, method, reference, received_on, created_by)
-    VALUES (
-      ${id}::uuid, ${tenantId}::uuid, ${invoiceId}::uuid, ${roundMoney(amount)}, ${method},
-      ${text(input.reference) || null}, ${receivedOn}::date, ${text(input.createdBy) || null}
-    )
-  `;
+  await sql("INSERT INTO public.service_payments (id, tenant_id, invoice_id, amount, method, reference, received_on, created_by)\n VALUES (\n $1::uuid, $2::uuid, $3::uuid, $4, $5,\n $6, $7::date, $8\n )", [id, tenantId, invoiceId, roundMoney(amount), method, text(input.reference) || null, receivedOn, text(input.createdBy) || null]);
   const paidTotal = roundMoney(invoice.paidTotal + amount);
   const status = statusFromPaid(invoice.total, paidTotal, invoice.status);
   const paidOn = status === "paid" ? receivedOn : invoice.paidOn;
-  await sql`
-    UPDATE public.service_invoices
-    SET paid_total = ${paidTotal}, status = ${status}, paid_on = ${paidOn}::date, updated_at = now()
-    WHERE tenant_id = ${tenantId}::uuid AND id = ${invoiceId}::uuid
-  `;
+  await sql("UPDATE public.service_invoices\n SET paid_total = $1, status = $2, paid_on = $3::date, updated_at = now()\n WHERE tenant_id = $4::uuid AND id = $5::uuid", [paidTotal, status, paidOn, tenantId, invoiceId]);
   return getInvoice(tenantId, invoiceId);
 }
 
 export async function jobInvoice(tenantId: string, jobId: string): Promise<InvoiceDetailDto | null> {
-  const sql = getServiceSql();
-  const rows = await sql`
-    SELECT id FROM public.service_invoices
-    WHERE tenant_id = ${tenantId}::uuid AND job_id = ${jobId}::uuid AND voided_at IS NULL
-    ORDER BY number DESC LIMIT 1
-  `;
+  const sql = getSql();
+  const rows = await sql("SELECT id FROM public.service_invoices\n WHERE tenant_id = $1::uuid AND job_id = $2::uuid AND voided_at IS NULL\n ORDER BY number DESC LIMIT 1", [tenantId, jobId]);
   if (!rows[0]) return null;
   return getInvoice(tenantId, String(rows[0].id));
 }

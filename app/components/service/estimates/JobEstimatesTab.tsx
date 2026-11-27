@@ -14,9 +14,13 @@ import PricebookAddModal from "./PricebookAddModal";
 
 export default function JobEstimatesTab({
   jobId,
+  estimateId,
+  onChanged,
   fixture,
 }: {
   jobId: string;
+  estimateId?: string;
+  onChanged?: () => void;
   fixture?: boolean;
 }) {
   const [estimate, setEstimate] = useState<EstimateDetailDto | null>(fixture ? fixtureEstimate("presented") : null);
@@ -48,12 +52,13 @@ export default function JobEstimatesTab({
       setEstimate(null);
       return;
     }
-    const detail = await fetch("/api/service/estimates/" + encodeURIComponent(rows[0].id));
+    const id = estimateId || rows[0].id;
+    const detail = await fetch("/api/service/estimates/" + encodeURIComponent(id));
     const packed = await detail.json();
     if (packed.estimate) setEstimate(packed.estimate);
     if (packed.catalog) setCatalog(packed.catalog);
     if (packed.settings) setSettings(packed.settings);
-  }, [fixture, jobId]);
+  }, [estimateId, fixture, jobId]);
 
   useEffect(function () {
     load();
@@ -70,6 +75,7 @@ export default function JobEstimatesTab({
     });
     if (!res.ok) throw new Error(packed.error || "Request failed");
     if (packed.estimate) setEstimate(packed.estimate);
+    if (onChanged) onChanged();
   }
 
   if (pickOne) return <PickOneTenantNotice title="Estimates" />;

@@ -1,4 +1,5 @@
 import { auditService, withServiceWrite } from "../../../_d";
+import { AUDIT_ACTIONS } from "../../../../../lib/service/_d_contract_shims";
 import { presentEstimate } from "../../../../../lib/service/estimatesStore";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       request,
       auth.tenantId,
       auth.username,
-      "service.estimate.present",
+      AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT,
       "service_estimate",
       estimate.id,
       "Presented EST-" + estimate.number,

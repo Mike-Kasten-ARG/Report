@@ -1,7 +1,7 @@
 /**
- * STREAM D test DDL — copy of SPEC §(b) service_* tables D needs, plus the
- * parent rows estimates/invoices reference. Not owner-setup.sql (Coder 1).
- * Never applied to a real database. PGlite only.
+ * STREAM D PGlite-only DDL. Delete this file when A's owner-setup.sql lands
+ * and tests apply that pack instead. Column names (snap_*) already match SPEC.
+ * Never applied to a real database.
  */
 
 export const SERVICE_D_TEST_DDL = `

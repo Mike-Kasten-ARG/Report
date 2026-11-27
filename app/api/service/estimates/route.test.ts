@@ -35,8 +35,8 @@ const okAuth = {
   userId: "11111111-1111-1111-1111-111111111111",
   techId: null as string | null,
   serviceRole: "dispatcher" as const,
-  tenant: { tenantId: D_IDS.tenant, username: "dana", userId: "11111111-1111-1111-1111-111111111111" },
-  scope: { mode: "single", tenants: [{ id: D_IDS.tenant }], primary: { id: D_IDS.tenant, tag: "mg", name: "Maple Grove" } },
+  isMaster: true,
+  tenantName: "Maple Grove Comfort",
 };
 
 function pickOne() {
@@ -94,7 +94,7 @@ test("present snapshots prices; sign stores IP; invoice uses snapshot", async fu
   assert.equal(presented.status, 200);
   const presentedBody = await presented.json();
   assert.equal(presentedBody.estimate.status, "presented");
-  await sql`UPDATE public.service_parts SET price = price + 800 WHERE tenant_id = ${D_IDS.tenant}::uuid`;
+  await sql("UPDATE public.service_parts SET price = price + 800 WHERE tenant_id = $1::uuid", [D_IDS.tenant]);
   const signed = await POST_SIGN(
     new Request("http://local.test/api/service/estimates/" + D_IDS.estimate + "/sign", {
       method: "POST",

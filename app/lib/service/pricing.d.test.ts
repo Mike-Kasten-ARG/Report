@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  AUDIT_ACTIONS,
   DEFAULT_PRICING_SETTINGS,
+  invoiceFromSnappedLines,
   linePrice,
   monthlyPayment,
   optionTotals,
+  PAYMENT_METHODS,
+  parsePaymentMethod,
   repairVsReplaceAdvice,
+  snapshotOption,
   type PricedLine,
   type PricingCatalog,
 } from "./_d_contract_shims";
@@ -165,4 +170,31 @@ test("repair-vs-replace leans replace when ratio >= 50% or age×cost > $5000", f
 test("example monthly payment is total × r / (1 − (1+r)^−n)", function () {
   const monthly = monthlyPayment(1323.55, settings);
   assert.ok(monthly > 27 && monthly < 29);
+});
+
+test("PAYMENT_METHODS is exactly cash, check, card, ach, financing, other", function () {
+  assert.deepEqual(PAYMENT_METHODS.slice(), ["cash", "check", "card", "ach", "financing", "other"]);
+  assert.equal(parsePaymentMethod("Card (external)"), "card");
+  assert.equal(parsePaymentMethod("card-external"), "card");
+  assert.equal(parsePaymentMethod("card"), "card");
+});
+
+test("AUDIT_ACTIONS D names match A's service.estimate.* / service.payment.record", function () {
+  assert.equal(AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT, "service.estimate.present");
+  assert.equal(AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN, "service.estimate.sign");
+  assert.equal(AUDIT_ACTIONS.SERVICE_ESTIMATE_DECLINE, "service.estimate.decline");
+  assert.equal(AUDIT_ACTIONS.SERVICE_PAYMENT_RECORD, "service.payment.record");
+});
+
+test("snapshotOption then invoiceFromSnappedLines keeps Repair $1,323.55", function () {
+  const snap = snapshotOption(repairLines, 0, catalog, settings);
+  const drafts = invoiceFromSnappedLines(snap.lines, 0, settings.taxRate);
+  let amount = 0;
+  let taxable = 0;
+  for (let i = 0; i < drafts.length; i++) {
+    amount += drafts[i].amount;
+    taxable += drafts[i].taxable;
+  }
+  const total = amount + taxable * settings.taxRate;
+  assert.equal(money(total), 1323.55);
 });
