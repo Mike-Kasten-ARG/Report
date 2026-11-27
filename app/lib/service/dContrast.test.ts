@@ -42,6 +42,33 @@ test("MF9: D error copy is theme-aware rose-800 / dark rose-300", function () {
   }
 });
 
+test("M6: AssemblyLine and OptionCards use 800/900 light tones", function () {
+  const assembly = src("app/components/service/estimates/AssemblyLine.tsx");
+  const cards = src("app/components/service/estimates/OptionCards.tsx");
+  assert.match(assembly, /text-amber-900 dark:text-amber-200/);
+  assert.match(assembly, /text-amber-900 dark:text-amber-100/);
+  assert.match(assembly, /text-emerald-900 dark:text-emerald-100/);
+  assert.doesNotMatch(assembly, /[^:]text-amber-200/);
+  assert.doesNotMatch(assembly, /[^:]text-amber-100/);
+  assert.doesNotMatch(assembly, /[^:]text-emerald-100/);
+  assert.match(cards, /text-emerald-800 dark:text-emerald-300/);
+  assert.doesNotMatch(cards, /[^:]text-emerald-300/);
+});
+
+test("M6: light 800/900 tones meet 4.5:1 on white card", function () {
+  const lightCard = "#ffffff";
+  const tones = [
+    ["amber-900", "#78350f"],
+    ["amber-800", "#92400e"],
+    ["emerald-900", "#064e3b"],
+    ["emerald-800", "#065f46"],
+  ];
+  for (let i = 0; i < tones.length; i++) {
+    const r = contrastRatio(tones[i][1], lightCard);
+    assert.ok(r >= 4.5, tones[i][0] + " " + r.toFixed(2));
+  }
+});
+
 test("MF9: text-m-text meets 4.5:1 on page and card across schemes", function () {
   let min = 99;
   const fails: string[] = [];

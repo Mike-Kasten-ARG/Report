@@ -23,6 +23,7 @@ test("invoice from sold option uses the server snapshot, not live catalog", asyn
   assert.equal(money(invoice.total), 1323.55);
   assert.ok(invoice.lines.length >= 2);
   assert.equal(invoice.status, "unpaid");
+  assert.equal(invoice.pendingSync, true);
   assert.equal(invoice.optionName, "Repair");
 });
 

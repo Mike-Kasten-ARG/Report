@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, test } from "node:test";
 import {
   D_IDS,
-  openServicePglite,
+  resetServicePglite,
   presentThenSign,
   seedEst3101Catalog,
   seedEst3101Draft,
@@ -11,14 +14,19 @@ import {
 import { setServiceSqlForTests } from "./dSql";
 import {
   addLine,
+  addOption,
+  createEstimate,
   declineEstimate,
   deleteLine,
   deleteOption,
   getEstimate,
   presentEstimate,
+  quickAddEstimate,
+  renameEstimate,
   reviseEstimate,
   setLineParts,
   signEstimate,
+  updateLine,
   updateOption,
 } from "./estimatesStore";
 import {
@@ -37,7 +45,7 @@ function money(n: number): number {
 }
 
 async function fresh() {
-  const { sql } = await openServicePglite();
+  const sql = await resetServicePglite();
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
@@ -86,6 +94,15 @@ test("MF1 P1-P3: presented is locked; revise returns to draft and clears snap", 
   assert.equal(rows[0].snapped_at, null);
 });
 
+test("S2: rename on presented is 409 (SQL draft guard, no JS pre-check on that path)", async function () {
+  await fresh();
+  await presentEstimate(D_IDS.tenant, D_IDS.estimate);
+  const renamed = await catchErr(renameEstimate(D_IDS.tenant, D_IDS.estimate, "Hacked"));
+  assert.equal((renamed as { status: number }).status, 409);
+  const est = await getEstimate(D_IDS.tenant, D_IDS.estimate);
+  assert.equal(est.name, "AC not cooling");
+});
+
 test("MF1 P9: present is idempotent and does not re-snap; catalog bump is ignored", async function () {
   const sql = await fresh();
   const first = await presentEstimate(D_IDS.tenant, D_IDS.estimate);
@@ -100,18 +117,39 @@ test("MF1 P9: present is idempotent and does not re-snap; catalog bump is ignore
   assert.equal(sold.status, "sold");
 });
 
-test("MF2 P4: child-row writes must belong to the URL estimate", async function () {
-  await fresh();
-  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
-  const { createEstimate, addOption } = await import("./estimatesStore");
-  const e2 = await createEstimate(D_IDS.tenant, { jobId: D_IDS.job, name: "Other" });
-  await addOption(D_IDS.tenant, e2.id, {});
-  const parts = await catchErr(setLineParts(D_IDS.tenant, e2.id, D_IDS.lineRepairAsm, { [D_IDS.partCmp]: 3 }));
+async function assertCrossUrlBlocked(e2Id: string) {
+  const parts = await catchErr(setLineParts(D_IDS.tenant, e2Id, D_IDS.lineRepairAsm, { [D_IDS.partCmp]: 3 }));
   assert.ok(parts !== "ok" && ((parts as { status: number }).status === 404 || (parts as { status: number }).status === 409));
-  const delLine = await catchErr(deleteLine(D_IDS.tenant, e2.id, D_IDS.lineDiag));
+  const delLine = await catchErr(deleteLine(D_IDS.tenant, e2Id, D_IDS.lineDiag));
   assert.ok(delLine !== "ok" && ((delLine as { status: number }).status === 404 || (delLine as { status: number }).status === 409));
-  const delOpt = await catchErr(deleteOption(D_IDS.tenant, e2.id, D_IDS.optionMajor));
+  const delOpt = await catchErr(deleteOption(D_IDS.tenant, e2Id, D_IDS.optionMajor));
   assert.ok(delOpt !== "ok" && ((delOpt as { status: number }).status === 404 || (delOpt as { status: number }).status === 409));
+  const add = await catchErr(
+    addLine(D_IDS.tenant, e2Id, D_IDS.optionRepair, { kind: "service", serviceId: D_IDS.svcPermit, qty: 1 })
+  );
+  assert.ok(add !== "ok" && ((add as { status: number }).status === 404 || (add as { status: number }).status === 409));
+  const disc = await catchErr(updateOption(D_IDS.tenant, e2Id, D_IDS.optionRepair, { discountPct: 15 }));
+  assert.ok(disc !== "ok" && ((disc as { status: number }).status === 404 || (disc as { status: number }).status === 409));
+}
+
+test("MF2 P4: child-row writes must belong to the URL estimate (sold, presented, draft)", async function () {
+  await fresh();
+  const e2sold = await createEstimate(D_IDS.tenant, { jobId: D_IDS.job, name: "Other-sold" });
+  await addOption(D_IDS.tenant, e2sold.id, {});
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
+  await assertCrossUrlBlocked(e2sold.id);
+
+  const sql = await fresh();
+  const e2pres = await createEstimate(D_IDS.tenant, { jobId: D_IDS.job, name: "Other-pres" });
+  await addOption(D_IDS.tenant, e2pres.id, {});
+  await presentEstimate(D_IDS.tenant, D_IDS.estimate);
+  await assertCrossUrlBlocked(e2pres.id);
+
+  await fresh();
+  const e2draft = await createEstimate(D_IDS.tenant, { jobId: D_IDS.job, name: "Other-draft" });
+  await addOption(D_IDS.tenant, e2draft.id, {});
+  await assertCrossUrlBlocked(e2draft.id);
+  void sql;
 });
 
 test("MF2 P11: foreign-tenant part id is 404 on addLine and setLineParts", async function () {
@@ -420,7 +458,6 @@ test("MF8: option must belong to the estimate being signed", async function () {
     })
   );
   assert.ok((missing as { status: number }).status === 404 || (missing as { status: number }).status === 409);
-  const { createEstimate } = await import("./estimatesStore");
   const e2 = await createEstimate(D_IDS.tenant, { jobId: D_IDS.job, name: "Other" });
   const other = await presentEstimate(D_IDS.tenant, e2.id);
   const otherOpt = other.options[0];
@@ -517,4 +554,132 @@ test("non-uuid ids are 404, not 500", async function () {
   assert.equal((est as { status: number }).status, 404);
   const inv = await catchErr(getInvoice(D_IDS.tenant, "x"));
   assert.equal((inv as { status: number }).status, 404);
+});
+
+test("M1: invoice CAS binds updated_at::text including microseconds", async function () {
+  const sql = await fresh();
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
+  await sql("UPDATE public.service_estimates SET updated_at = TIMESTAMPTZ '2026-06-15 18:22:33.123456+00' WHERE id = $1::uuid", [
+    D_IDS.estimate,
+  ]);
+  const shown = await sql("SELECT updated_at::text AS t FROM public.service_estimates WHERE id = $1::uuid", [D_IDS.estimate]);
+  assert.match(String(shown[0].t), /123456/);
+  const inv = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  assert.equal(inv.pendingSync, true);
+  const rows = await sql("SELECT count(*) n, min(external_ref::text) r FROM public.service_invoices WHERE estimate_id = $1::uuid", [
+    D_IDS.estimate,
+  ]);
+  assert.equal(Number(rows[0].n), 1);
+  assert.equal(rows[0].r, null);
+});
+
+test("M2: child-row edit bumps parent updated_at; stale present CAS matches 0 rows", async function () {
+  const sql = await fresh();
+  const before = await sql("SELECT updated_at::text AS t FROM public.service_estimates WHERE id = $1::uuid", [D_IDS.estimate]);
+  await updateLine(D_IDS.tenant, D_IDS.estimate, D_IDS.lineDiag, { qty: 2 });
+  const after = await sql("SELECT updated_at::text AS t FROM public.service_estimates WHERE id = $1::uuid", [D_IDS.estimate]);
+  assert.notEqual(String(after[0].t), String(before[0].t));
+  const stale = await sql(
+    "UPDATE public.service_estimates est SET status = 'presented'\n WHERE est.id = $1::uuid AND est.status = 'draft' AND est.updated_at = $2::timestamptz\n RETURNING est.id",
+    [D_IDS.estimate, String(before[0].t)]
+  );
+  assert.equal(stale.length, 0);
+  const still = await sql("SELECT status FROM public.service_estimates WHERE id = $1::uuid", [D_IDS.estimate]);
+  assert.equal(still[0].status, "draft");
+  const raced = await Promise.all([
+    catchErr(presentEstimate(D_IDS.tenant, D_IDS.estimate)),
+    catchErr(updateLine(D_IDS.tenant, D_IDS.estimate, D_IDS.lineDiag, { qty: 3 })),
+  ]);
+  const statuses = raced.map(function (x) {
+    return x === "ok" ? "ok" : (x as { status: number }).status;
+  });
+  assert.ok(statuses.indexOf("ok") >= 0);
+  const est = await getEstimate(D_IDS.tenant, D_IDS.estimate);
+  assert.ok(est.status === "presented" || est.status === "draft");
+});
+
+test("M3: rounded line snaps foot to the option header for fractional qty", async function () {
+  await fresh();
+  await addLine(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair, {
+    kind: "part",
+    partId: D_IDS.partCap,
+    qty: 1.7,
+  });
+  await addLine(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair, {
+    kind: "service",
+    serviceId: D_IDS.svcPermit,
+    qty: 2.3,
+  });
+  const qtys = [0.5, 1.25, 2.75, 3.33];
+  for (let i = 0; i < qtys.length; i++) {
+    await updateLine(D_IDS.tenant, D_IDS.estimate, D_IDS.lineDiag, { qty: qtys[i] });
+    const presented = await presentEstimate(D_IDS.tenant, D_IDS.estimate);
+    const opt = optionSnap(presented, D_IDS.optionRepair);
+    let sum = 0;
+    for (let L = 0; L < opt.lines.length; L++) sum += money(opt.lines[L].snapPrice == null ? opt.lines[L].price.price : Number(opt.lines[L].snapPrice));
+    assert.equal(money(sum), money(opt.totals.subtotal), "qty " + qtys[i]);
+    const revised = await reviseEstimate(D_IDS.tenant, D_IDS.estimate);
+    assert.equal(revised.status, "draft");
+  }
+});
+
+test("M6 sign-from-draft with leftover snaps is 409 (assertion, not SQL)", async function () {
+  const sql = await fresh();
+  await presentEstimate(D_IDS.tenant, D_IDS.estimate);
+  await sql("UPDATE public.service_estimates SET status = 'draft' WHERE id = $1::uuid", [D_IDS.estimate]);
+  const optRows = await sql("SELECT snap_total, snapped_at::text AS snapped_at FROM public.service_estimate_options WHERE id = $1::uuid", [
+    D_IDS.optionRepair,
+  ]);
+  assert.ok(optRows[0].snap_total != null);
+  const fromDraft = await catchErr(
+    signEstimate(D_IDS.tenant, D_IDS.estimate, {
+      optionId: D_IDS.optionRepair,
+      signedBy: "Rosa",
+      agreed: true,
+      expectedTotal: Number(optRows[0].snap_total),
+      snappedAt: String(optRows[0].snapped_at),
+    })
+  );
+  assert.equal((fromDraft as { status: number }).status, 409);
+  const est = await getEstimate(D_IDS.tenant, D_IDS.estimate);
+  assert.equal(est.status, "draft");
+});
+
+test("N1: quick-add on a presented job is 409, not a silent new draft", async function () {
+  await fresh();
+  await presentEstimate(D_IDS.tenant, D_IDS.estimate);
+  const q = await catchErr(
+    quickAddEstimate(D_IDS.tenant, { jobId: D_IDS.job, installedEquipmentId: D_IDS.equipE1, mode: "repair" })
+  );
+  assert.equal((q as { status: number }).status, 409);
+  const list = await sqlishCount();
+  assert.equal(list, 1);
+});
+
+async function sqlishCount(): Promise<number> {
+  const { getSql } = await import("./dSql");
+  const rows = await getSql()("SELECT count(*) n FROM public.service_estimates WHERE job_id = $1::uuid AND deleted_at IS NULL", [
+    D_IDS.job,
+  ]);
+  return Number(rows[0].n);
+}
+
+test("S15/S16: second invoice create is idempotent (one row, same id)", async function () {
+  const sql = await fresh();
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
+  const a = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  const b = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  assert.equal(a.id, b.id);
+  const rows = await sql("SELECT count(*) n FROM public.service_invoices WHERE estimate_id = $1::uuid", [D_IDS.estimate]);
+  assert.equal(Number(rows[0].n), 1);
+});
+
+test("S7/S16/S17: child option join, invoice NOT EXISTS, and updated_at CAS stay in source", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const estimates = readFileSync(join(here, "estimatesStore.ts"), "utf8");
+  const invoices = readFileSync(join(here, "invoicesStore.ts"), "utf8");
+  assert.match(estimates, /o\.id = \$3::uuid AND e\.id = o\.estimate_id AND e\.tenant_id = o\.tenant_id/);
+  assert.match(invoices, /if \(existing\[0\]\) return getInvoice/);
+  assert.match(invoices, /AND NOT EXISTS \(/);
+  assert.match(invoices, /e\.updated_at = \$3::timestamptz/);
 });

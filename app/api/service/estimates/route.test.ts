@@ -58,6 +58,7 @@ let POST_PRESENT: (request: Request, ctx: { params: { id: string } }) => Promise
 let POST_SIGN: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let POST_PAY: (request: Request) => Promise<Response>;
 let POST_INV: (request: Request) => Promise<Response>;
+let POST_REVISE: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 
 before(async function () {
   const list = await import("./route.ts");
@@ -70,6 +71,8 @@ before(async function () {
   POST_PAY = pay.POST;
   const inv = await import("../invoices/route.ts");
   POST_INV = inv.POST;
+  const revise = await import("./[id]/revise/route.ts");
+  POST_REVISE = revise.POST;
 });
 
 afterEach(function () {
@@ -144,4 +147,34 @@ test("present snapshots prices; sign stores IP; invoice uses snapshot", async fu
   assert.equal(paid.status, 200);
   const payBody = await paid.json();
   assert.equal(payBody.invoice.status, "partial");
+});
+
+test("N2: Revise is office-only; technicians get 403", async function () {
+  const { sql } = await openServicePglite();
+  setServiceSqlForTests(sql);
+  await seedEst3101Catalog(sql);
+  await seedEst3101Draft(sql);
+  setRequireServiceTenantForTests(async function () {
+    return { ...okAuth, serviceRole: "dispatcher", isMaster: true };
+  });
+  const presented = await POST_PRESENT(new Request("http://local.test/api/service/estimates/" + D_IDS.estimate + "/present", { method: "POST" }), {
+    params: { id: D_IDS.estimate },
+  });
+  assert.equal(presented.status, 200);
+  setRequireServiceTenantForTests(async function () {
+    return { ...okAuth, serviceRole: "technician", isMaster: false };
+  });
+  const tech = await POST_REVISE(new Request("http://local.test/api/service/estimates/" + D_IDS.estimate + "/revise", { method: "POST" }), {
+    params: { id: D_IDS.estimate },
+  });
+  assert.equal(tech.status, 403);
+  const techBody = await tech.json();
+  assert.equal(techBody.error, "This action is for the office.");
+  setRequireServiceTenantForTests(async function () {
+    return { ...okAuth, serviceRole: "dispatcher", isMaster: true };
+  });
+  const office = await POST_REVISE(new Request("http://local.test/api/service/estimates/" + D_IDS.estimate + "/revise", { method: "POST" }), {
+    params: { id: D_IDS.estimate },
+  });
+  assert.equal(office.status, 200);
 });

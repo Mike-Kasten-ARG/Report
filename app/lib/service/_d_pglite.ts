@@ -33,6 +33,18 @@ export async function openServicePglite(): Promise<{ db: PgLiteLike; sql: Servic
   return { db: db, sql: neonSqlFromPglite(db) };
 }
 
+let shared: { db: PgLiteLike; sql: ServiceSql } | null = null;
+
+/** Reuse one PGlite and wipe service_* rows. Speeds dGuards / mutant loops. */
+export async function resetServicePglite(): Promise<ServiceSql> {
+  if (!shared) shared = await openServicePglite();
+  await shared.db.exec(
+    "TRUNCATE TABLE\n public.service_payments,\n public.service_invoice_lines,\n public.service_invoices,\n public.service_estimate_line_parts,\n public.service_estimate_lines,\n public.service_estimate_options,\n public.service_estimates,\n public.service_job_events,\n public.service_job_attachments,\n public.service_jobs,\n public.service_installed_equipment,\n public.service_model_bom,\n public.service_parts,\n public.service_services,\n public.service_equipment_models,\n public.service_locations,\n public.service_contacts,\n public.service_customers,\n public.service_technicians,\n public.service_memberships,\n public.service_membership_plans,\n public.service_import_batches,\n public.service_notifications,\n public.service_settings,\n public.service_sequences,\n public.service_tenant_access\n RESTART IDENTITY CASCADE"
+  );
+  await shared.sql("DELETE FROM public.tenants WHERE id = ANY($1::uuid[])", [[D_IDS.tenant, D_IDS.otherTenant]]);
+  return shared.sql;
+}
+
 export const D_IDS = {
   tenant: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
   otherTenant: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
