@@ -41,7 +41,7 @@ mock.module("next-auth/react", {
   },
 });
 
-const MASTER_SWITCHER_IDS = ["bi", "crm", "collections", "cycle-count", "truck-routing"];
+const MASTER_SWITCHER_IDS = ["bi", "crm", "collections", "service", "cycle-count", "truck-routing"];
 
 async function assertComingSoonAppChrome(path: string, currentLabel: string) {
   pathname = path;
@@ -77,7 +77,7 @@ test("Coming Soon routes render the module switcher with other modules", async f
   assert.match(switcher, /productsForSession/);
   assert.match(switcher, /data-product-ids=\{items/);
   assert.match(shell, /chrome === "bare"/);
-  assert.match(shell, /isCollections \? <CollectionsShell \/> : <Sidebar \/>/);
+  assert.match(shell, /isCollections \? <CollectionsShell \/> : isService \? <ServiceShell \/> : <Sidebar \/>/);
 
   const masterIds = productsForSession({ isMaster: true }).map(function (product) {
     return product.id;

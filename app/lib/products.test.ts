@@ -23,7 +23,7 @@ import {
 } from "./productSwitcherChrome";
 import { expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "./nav/tabs";
 
-test("product catalog is Ask Mike BI plus master-only CRM and Collections", function () {
+test("product catalog is Ask Mike BI plus master-only CRM, Collections and hidden AskMike Service", function () {
   assert.deepEqual(
     PRODUCTS.map(function (p) {
       return {
@@ -59,6 +59,14 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
         href: COLLECTIONS_LANDING_HREF,
         masterOnly: true,
         loginMasterOnly: false,
+      },
+      {
+        id: "service",
+        label: "AskMike Service",
+        description: "Field service",
+        href: "/service",
+        masterOnly: false,
+        loginMasterOnly: true,
       },
       {
         id: "cycle-count",
@@ -155,13 +163,13 @@ test("productsForSession lists every product for master and BI-only by default f
     productsForSession({ isMaster: true }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm", "collections", "cycle-count", "truck-routing"]
+    ["bi", "crm", "collections", "service", "cycle-count", "truck-routing"]
   );
   assert.deepEqual(
     productsForSession({ is_master: true }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm", "collections", "cycle-count", "truck-routing"]
+    ["bi", "crm", "collections", "service", "cycle-count", "truck-routing"]
   );
   assert.deepEqual(
     productsForSession(null).map(function (p) {

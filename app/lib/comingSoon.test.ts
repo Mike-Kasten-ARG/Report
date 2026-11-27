@@ -65,7 +65,7 @@ test("master sees Coming Soon switcher entries; non-master does not", function (
     productsForSession({ isMaster: true }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm", "collections", "cycle-count", "truck-routing"]
+    ["bi", "crm", "collections", "service", "cycle-count", "truck-routing"]
   );
   assert.deepEqual(
     productsForSession({ isMaster: false, allowedProducts: ["bi", "crm", "collections"] }).map(function (p) {
