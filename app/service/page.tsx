@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import DashboardView from "../components/service/dashboard/DashboardView";
+import { redirect } from "next/navigation";
 import { SERVICE_PRODUCT_NAME } from "../lib/brand";
+import { SERVICE_DASHBOARD_HREF } from "../lib/service/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
   description: "Today's jobs, sold estimates, open estimates, unpaid invoices, and revenue MTD.",
 };
 
-/** `/service` is the dashboard; `/service/dashboard` is the same view. */
+/** `/service` lands on the dashboard page. */
 export default function ServiceHomePage() {
-  return <DashboardView />;
+  redirect(SERVICE_DASHBOARD_HREF);
 }

@@ -39,10 +39,32 @@ function dashboardFake(overrides?: { sold?: Record<string, unknown>[]; open?: Re
       rows: overrides && overrides.sold ? overrides.sold : [{ n: 1, total: 6852.35 }],
     },
     {
-      test: function (q) { return /e.status IN \('draft', 'presented'\)/.test(q) && /ORDER BY e.id/.test(q); },
+      test: function (q) { return /e.status IN \('draft', 'presented'\)/.test(q); },
       rows: overrides && overrides.open ? overrides.open : [
-        { id: "e1", sort_order: 0, snap_total: 1323.55 },
-        { id: "e1", sort_order: 1, snap_total: 4291.4 },
+        {
+          estimate_id: "e1",
+          number: 3002,
+          job_id: "j1",
+          name: "Repair vs replace",
+          status: "presented",
+          job_number: 1042,
+          customer_name: "Dana Whitfield",
+          option_id: "o1",
+          snap_total: 536.94,
+          discount_pct: 0,
+        },
+        {
+          estimate_id: "e1",
+          number: 3002,
+          job_id: "j1",
+          name: "Repair vs replace",
+          status: "presented",
+          job_number: 1042,
+          customer_name: "Dana Whitfield",
+          option_id: "o2",
+          snap_total: 4291.4,
+          discount_pct: 0,
+        },
       ],
     },
     {
@@ -50,12 +72,8 @@ function dashboardFake(overrides?: { sold?: Record<string, unknown>[]; open?: Re
       rows: [{ n: 2, total: 2100 }],
     },
     {
-      test: function (q) { return /status NOT IN \('draft', 'void'\)/.test(q) && !/invoice_date/.test(q); },
-      rows: [{ n: 4, total: 4000 }],
-    },
-    {
       test: function (q) { return /invoice_date >= \$2::date/.test(q); },
-      rows: [{ invoiced: 3500, collected: 1400 }],
+      rows: [{ n: 2, invoiced: 3500, collected: 1400 }],
     },
     {
       test: function (q) { return /ORDER BY j.scheduled_start/.test(q); },
@@ -76,30 +94,13 @@ function dashboardFake(overrides?: { sold?: Record<string, unknown>[]; open?: Re
       ],
     },
     {
-      test: function (q) { return /option_count/.test(q); },
-      rows: [
-        {
-          estimate_id: "e1",
-          number: 3101,
-          job_id: "j1",
-          name: "Repair vs replace",
-          status: "presented",
-          job_number: 1042,
-          customer_name: "Dana Whitfield",
-          option_count: 2,
-          min_total: 1323.55,
-          max_total: 4291.4,
-        },
-      ],
-    },
-    {
       test: function (q) { return /CASE j.priority/.test(q); },
       rows: [{ job_id: "j2", number: 1043, summary: "Leak", priority: "High", duration_hours: 1.5, customer_name: "Port Ellis" }],
     },
   ]);
 }
 
-test("dashboard fake: KPIs, top-option open total, sold-today date params, avg ticket over all invoices", async function () {
+test("dashboard fake: KPIs, top-option open total (Math.max), sold-today date params, avg ticket in scoped period", async function () {
   const sql = dashboardFake();
   const dash = await loadServiceDashboard(sql, T1, { date: "2026-11-27", now: NOW });
   assert.equal(dash.date, "2026-11-27");
@@ -108,9 +109,11 @@ test("dashboard fake: KPIs, top-option open total, sold-today date params, avg t
   assert.equal(dash.tiles.soldToday.total, 6852.35);
   assert.equal(dash.tiles.soldToday.count, 1);
   assert.equal(dash.tiles.openEstimates.count, 1);
-  assert.equal(dash.tiles.openEstimates.total, 1323.55);
+  assert.equal(dash.tiles.openEstimates.total, 4291.4);
+  assert.equal(dash.waitingEstimates[0].minTotal, 536.94);
+  assert.equal(dash.waitingEstimates[0].maxTotal, 4291.4);
   assert.equal(dash.tiles.unpaidInvoices.total, 2100);
-  assert.equal(dash.tiles.unpaidInvoices.avgTicket, 1000);
+  assert.equal(dash.tiles.unpaidInvoices.avgTicket, 1750);
   assert.deepEqual(dash.tiles.revenueMtd, { invoiced: 3500, collected: 1400 });
   assert.equal(dash.schedule[0].customerName, "Dana Whitfield");
   assert.equal(dash.waitingEstimates[0].optionCount, 2);
@@ -120,10 +123,108 @@ test("dashboard fake: KPIs, top-option open total, sold-today date params, avg t
   })[0];
   assert.deepEqual(soldQuery.p, [T1, "2026-11-27", "America/New_York"]);
   assert.match(soldQuery.q, /COALESCE\(e.signed_at, e.updated_at\) AT TIME ZONE \$3/);
+  const unpaidQuery = sql.queries.filter(function (c) {
+    return /status IN \('unpaid', 'partial'\)/.test(c.q);
+  })[0];
+  assert.match(unpaidQuery.q, /i\.total - i\.paid_total/);
   for (let i = 0; i < sql.queries.length; i++) {
     assert.equal(sql.queries[i].p && sql.queries[i].p[0], T1);
     assert.doesNotMatch(sql.queries[i].q, /\bnte_/);
   }
+});
+
+test("open estimates tile uses live optionTotals for drafts (null snap_total), not the first-by-sort option", async function () {
+  const live = fakeSql([
+    { test: function (q) { return /FROM public.service_settings/.test(q); }, rows: [settingsRow()] },
+    {
+      test: function (q) { return /FROM public.service_jobs j/.test(q) && /GROUP BY j.status/.test(q); },
+      rows: [],
+    },
+    {
+      test: function (q) { return /FROM public.service_jobs j/.test(q) && /status = 'unassigned'/.test(q) && /COUNT/.test(q) && !/JOIN/.test(q); },
+      rows: [{ n: 0 }],
+    },
+    {
+      test: function (q) { return /sold_option_id/.test(q) && /e.status = 'sold'/.test(q); },
+      rows: [{ n: 0, total: 0 }],
+    },
+    {
+      test: function (q) { return /e.status IN \('draft', 'presented'\)/.test(q); },
+      rows: [
+        {
+          estimate_id: "e-draft",
+          number: 3002,
+          job_id: "j1",
+          name: "EST-3002",
+          status: "draft",
+          job_number: 1042,
+          customer_name: "Dana Whitfield",
+          option_id: "o-cheap",
+          snap_total: null,
+          discount_pct: 0,
+        },
+        {
+          estimate_id: "e-draft",
+          number: 3002,
+          job_id: "j1",
+          name: "EST-3002",
+          status: "draft",
+          job_number: 1042,
+          customer_name: "Dana Whitfield",
+          option_id: "o-top",
+          snap_total: null,
+          discount_pct: 0,
+        },
+      ],
+    },
+    {
+      test: function (q) { return /status IN \('unpaid', 'partial'\)/.test(q); },
+      rows: [{ n: 0, total: 0 }],
+    },
+    {
+      test: function (q) { return /invoice_date >= \$2::date/.test(q); },
+      rows: [{ n: 0, invoiced: 0, collected: 0 }],
+    },
+    {
+      test: function (q) { return /ORDER BY j.scheduled_start/.test(q); },
+      rows: [],
+    },
+    {
+      test: function (q) { return /CASE j.priority/.test(q); },
+      rows: [],
+    },
+    {
+      test: function (q) { return /FROM public.service_parts/.test(q); },
+      rows: [],
+    },
+    {
+      test: function (q) { return /FROM public.service_services/.test(q); },
+      rows: [
+        { id: "svc-cheap", name: "Diagnostic", sku: "DIAG", cost: 0, price: 536.94, labor_hours: 0 },
+        { id: "svc-top", name: "Major repair", sku: "MAJ", cost: 0, price: 4291.4, labor_hours: 0 },
+      ],
+    },
+    {
+      test: function (q) { return /FROM public.service_equipment_models/.test(q); },
+      rows: [],
+    },
+    {
+      test: function (q) { return /FROM public.service_estimate_lines/.test(q); },
+      rows: [
+        { id: "l1", option_id: "o-cheap", kind: "service", service_id: "svc-cheap", qty: 1 },
+        { id: "l2", option_id: "o-top", kind: "service", service_id: "svc-top", qty: 1 },
+      ],
+    },
+    {
+      test: function (q) { return /service_estimate_line_parts/.test(q); },
+      rows: [],
+    },
+  ]);
+  const dash = await loadServiceDashboard(live, T1, { date: "2026-11-27", now: NOW });
+  assert.equal(dash.tiles.openEstimates.count, 1);
+  assert.equal(dash.tiles.openEstimates.total, 4291.4);
+  assert.equal(dash.waitingEstimates[0].minTotal, 536.94);
+  assert.equal(dash.waitingEstimates[0].maxTotal, 4291.4);
 });
 
 test("dashboard rejects a non-ISO date", async function () {
@@ -226,6 +327,16 @@ test("PGlite: sold today is really today; T2 invoices stay out of T1 MTD", async
       "VALUES ($1, 5519, $2, $3, 'paid', '2026-11-05', 500, 500, 0.07)",
     [T1, c1[0].id, job[0].id]
   );
+  await sql(
+    "INSERT INTO public.service_invoices (tenant_id, number, customer_id, job_id, status, invoice_date, total, paid_total, tax_rate) " +
+      "VALUES ($1, 5520, $2, $3, 'partial', '2026-11-22', 1000, 400, 0.07)",
+    [T1, c1[0].id, job[0].id]
+  );
+  await sql(
+    "INSERT INTO public.service_invoices (tenant_id, number, customer_id, job_id, status, invoice_date, total, paid_total, tax_rate) " +
+      "VALUES ($1, 5400, $2, $3, 'paid', '2026-10-15', 10000, 10000, 0.07)",
+    [T1, c1[0].id, job[0].id]
+  );
   const c2 = await sql("INSERT INTO public.service_customers (tenant_id, name) VALUES ($1, 'Other') RETURNING id", [T2]);
   await sql(
     "INSERT INTO public.service_invoices (tenant_id, number, customer_id, status, invoice_date, total, paid_total, tax_rate) " +
@@ -241,13 +352,15 @@ test("PGlite: sold today is really today; T2 invoices stay out of T1 MTD", async
   assert.equal(dash.tiles.soldToday.count, 1);
   assert.equal(dash.tiles.soldToday.total, 6852.35);
   assert.equal(dash.tiles.openEstimates.count, 1);
-  assert.equal(dash.tiles.openEstimates.total, 1323.55);
-  assert.equal(dash.tiles.unpaidInvoices.count, 1);
-  assert.equal(dash.tiles.unpaidInvoices.total, 2100);
-  assert.equal(dash.tiles.revenueMtd.invoiced, 2600);
-  assert.equal(dash.tiles.revenueMtd.collected, 500);
+  assert.equal(dash.tiles.openEstimates.total, 4291.4);
+  assert.equal(dash.tiles.unpaidInvoices.count, 2);
+  assert.equal(dash.tiles.unpaidInvoices.total, 2700);
+  assert.equal(dash.tiles.unpaidInvoices.avgTicket, 1200);
+  assert.equal(dash.tiles.revenueMtd.invoiced, 3600);
+  assert.equal(dash.tiles.revenueMtd.collected, 900);
   assert.equal(dash.schedule.length, 2);
   assert.equal(dash.needsTech.length, 1);
+  assert.equal(dash.waitingEstimates[0].minTotal, 1323.55);
   assert.equal(dash.waitingEstimates[0].maxTotal, 4291.4);
   await db.close();
 });

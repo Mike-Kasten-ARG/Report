@@ -3,7 +3,7 @@
  * Values use snap_price (price lock) and roundMoney. No B/C/D stores.
  */
 
-import { roundMoney } from "./pricing";
+import { roundMoney, roundPercent1 } from "./pricing";
 import { isoDateInTimeZone, monthStartIso, normalizeServiceTimezone, parseServiceIsoDate } from "./calendar";
 import { loadServiceSettings } from "./settingsStore";
 import { num, serviceClientError, serviceTenantSql, strOrNull, type ServiceSql } from "./db";
@@ -48,9 +48,10 @@ export async function loadServiceReports(
         "JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = el.tenant_id " +
         "WHERE " +
         serviceTenantSql("el", "$1") +
-        " AND e.deleted_at IS NULL AND el.kind = 'assembly' AND el.mode IN ('full', 'repair') " +
-        "AND (COALESCE(e.presented_at, e.signed_at, e.created_at) AT TIME ZONE $4)::date >= $2::date " +
-        "AND (COALESCE(e.presented_at, e.signed_at, e.created_at) AT TIME ZONE $4)::date <= $3::date",
+        " AND e.deleted_at IS NULL AND e.status IN ('presented', 'sold', 'declined') " +
+        " AND el.kind = 'assembly' AND el.mode IN ('full', 'repair') " +
+        "AND (COALESCE(e.presented_at, e.signed_at, e.declined_at) AT TIME ZONE $4)::date >= $2::date " +
+        "AND (COALESCE(e.presented_at, e.signed_at, e.declined_at) AT TIME ZONE $4)::date <= $3::date",
       [tenantId, from, to, timezone]
     ),
     sql(
@@ -91,6 +92,8 @@ export async function loadServiceReports(
   const repairsSold = emptyBucket();
   for (let i = 0; i < lineRows.length; i++) {
     const r = lineRows[i];
+    const st = String(r.status);
+    if (st !== "presented" && st !== "sold" && st !== "declined") continue;
     const bucket = String(r.mode) === "full" ? replacementsQuoted : repairsQuoted;
     bucket.lines += 1;
     bucket.value = roundMoney(bucket.value + num(r.snap_price));
@@ -117,7 +120,7 @@ export async function loadServiceReports(
     else if (st === "declined") declined += n;
   }
   const closeDenom = presented + sold + declined;
-  const rate = closeDenom > 0 ? roundMoney(sold / closeDenom) : 0;
+  const rate = closeDenom > 0 ? roundPercent1((sold / closeDenom) * 100) : 0;
 
   const revenueByTech: ServiceReports["revenueByTech"] = [];
   for (let i = 0; i < techRows.length; i++) {

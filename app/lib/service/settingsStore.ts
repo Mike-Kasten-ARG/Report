@@ -247,6 +247,15 @@ function asUuidOrNull(value: unknown): string | null {
   return s;
 }
 
+async function assertUserInTenant(sql: ServiceSql, tenantId: string, userId: string | null): Promise<void> {
+  if (!userId) return;
+  const rows = await sql(
+    "SELECT 1 FROM public.memberships WHERE tenant_id = $1::uuid AND CAST(user_id AS text) = $2 LIMIT 1",
+    [tenantId, userId]
+  );
+  if (!rows[0]) throw serviceClientError(400, "That login is not a member of this company.");
+}
+
 export function initialsFromName(name: string): string {
   const parts = String(name || "")
     .trim()
@@ -282,6 +291,7 @@ export async function createServiceTechnician(
   const initials = strOrNull(input.initials) || initialsFromName(name);
   const serviceRole = asRole(input.serviceRole, "technician");
   const userId = asUuidOrNull(input.userId);
+  await assertUserInTenant(sql, tenantId, userId);
   const colorHue = input.colorHue == null ? hueFromName(name) : Math.round(num(input.colorHue));
   if (colorHue < 0 || colorHue > 359) throw serviceClientError(400, "Color hue must be 0–359.");
   const active = input.active === undefined ? true : !!input.active;
@@ -374,6 +384,7 @@ export async function updateServiceTechnician(
           })(),
     userId: patch.userId === undefined ? cur.userId : asUuidOrNull(patch.userId),
   };
+  if (patch.userId !== undefined) await assertUserInTenant(sql, tenantId, next.userId);
   let rows: Record<string, unknown>[];
   try {
     rows = await sql(

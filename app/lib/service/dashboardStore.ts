@@ -1,13 +1,21 @@
 /**
  * Dashboard KPIs (A). Queries service_* tables directly — no B/C/D stores.
  * Sold today is filtered to the requested calendar day (prototype bug fix).
+ * Open estimates use the top (max) option total; drafts are priced live.
  */
 
 import { roundMoney } from "./pricing";
 import { isoDateInTimeZone, monthStartIso, normalizeServiceTimezone, parseServiceIsoDate } from "./calendar";
 import { loadServiceSettings } from "./settingsStore";
 import {
+  loadLiveOptionTotals,
+  maxOptionTotal,
+  minOptionTotal,
+  optionTotalFromSnapOrLive,
+} from "./optionValue";
+import {
   num,
+  numOrNull,
   serviceClientError,
   serviceTenantSql,
   strOrNull,
@@ -66,10 +74,8 @@ export async function loadServiceDashboard(
     soldRows,
     openRows,
     unpaidRows,
-    allInvoiceRows,
     mtdRows,
     scheduleRows,
-    waitingRows,
     needsRows,
   ] = await Promise.all([
     sql(
@@ -97,28 +103,26 @@ export async function loadServiceDashboard(
       [tenantId, date, timezone]
     ),
     sql(
-      "SELECT e.id, o.sort_order, o.created_at, o.snap_total FROM public.service_estimates e " +
+      "SELECT e.id AS estimate_id, e.number, e.job_id, e.name, e.status, j.number AS job_number, " +
+        "c.name AS customer_name, o.id AS option_id, o.snap_total, o.discount_pct " +
+        "FROM public.service_estimates e " +
+        "JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id " +
+        "JOIN public.service_customers c ON c.id = j.customer_id AND c.tenant_id = e.tenant_id " +
         "JOIN public.service_estimate_options o ON o.estimate_id = e.id AND o.tenant_id = e.tenant_id " +
         "WHERE " +
         serviceTenantSql("e", "$1") +
         " AND e.deleted_at IS NULL AND e.status IN ('draft', 'presented') " +
-        "ORDER BY e.id, o.sort_order ASC, o.created_at ASC",
+        "ORDER BY e.number DESC, o.sort_order ASC, o.created_at ASC",
       [tenantId]
     ),
     sql(
-      "SELECT COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS total FROM public.service_invoices i WHERE " +
+      "SELECT COUNT(*)::int AS n, COALESCE(SUM(i.total - i.paid_total), 0) AS total FROM public.service_invoices i WHERE " +
         serviceTenantSql("i", "$1") +
         " AND i.voided_at IS NULL AND i.status IN ('unpaid', 'partial')",
       [tenantId]
     ),
     sql(
-      "SELECT COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS total FROM public.service_invoices i WHERE " +
-        serviceTenantSql("i", "$1") +
-        " AND i.voided_at IS NULL AND i.status NOT IN ('draft', 'void')",
-      [tenantId]
-    ),
-    sql(
-      "SELECT COALESCE(SUM(i.total), 0) AS invoiced, COALESCE(SUM(i.paid_total), 0) AS collected " +
+      "SELECT COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS invoiced, COALESCE(SUM(i.paid_total), 0) AS collected " +
         "FROM public.service_invoices i WHERE " +
         serviceTenantSql("i", "$1") +
         " AND i.voided_at IS NULL AND i.status NOT IN ('draft', 'void') " +
@@ -138,21 +142,6 @@ export async function loadServiceDashboard(
         "AND j.scheduled_start IS NOT NULL AND (j.scheduled_start AT TIME ZONE $3)::date = $2::date " +
         "ORDER BY j.scheduled_start ASC, j.number ASC",
       [tenantId, date, timezone]
-    ),
-    sql(
-      "SELECT e.id AS estimate_id, e.number, e.job_id, e.name, e.status, j.number AS job_number, " +
-        "c.name AS customer_name, COUNT(o.id)::int AS option_count, " +
-        "COALESCE(MIN(o.snap_total), 0) AS min_total, COALESCE(MAX(o.snap_total), 0) AS max_total " +
-        "FROM public.service_estimates e " +
-        "JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id " +
-        "JOIN public.service_customers c ON c.id = j.customer_id AND c.tenant_id = e.tenant_id " +
-        "JOIN public.service_estimate_options o ON o.estimate_id = e.id AND o.tenant_id = e.tenant_id " +
-        "WHERE " +
-        serviceTenantSql("e", "$1") +
-        " AND e.deleted_at IS NULL AND e.status IN ('draft', 'presented') " +
-        "GROUP BY e.id, e.number, e.job_id, e.name, e.status, j.number, c.name " +
-        "ORDER BY e.number DESC",
-      [tenantId]
     ),
     sql(
       "SELECT j.id AS job_id, j.number, j.summary, j.priority, j.duration_hours, c.name AS customer_name " +
@@ -175,19 +164,78 @@ export async function loadServiceDashboard(
     if (st === "done" || st === "invoiced") boardDone += n;
   }
 
-  const topByEstimate = new Map<string, number>();
+  const liveNeeded: { optionId: string; discountPct: unknown }[] = [];
+  const seenLive = new Set<string>();
   for (let i = 0; i < openRows.length; i++) {
-    const id = String(openRows[i].id);
-    if (topByEstimate.has(id)) continue;
-    topByEstimate.set(id, num(openRows[i].snap_total));
+    if (numOrNull(openRows[i].snap_total) != null) continue;
+    const optionId = String(openRows[i].option_id);
+    if (seenLive.has(optionId)) continue;
+    seenLive.add(optionId);
+    liveNeeded.push({ optionId: optionId, discountPct: openRows[i].discount_pct });
   }
-  let openTotal = 0;
-  topByEstimate.forEach(function (v) {
-    openTotal += v;
+  const liveTotals = await loadLiveOptionTotals(sql, tenantId, liveNeeded, {
+    laborRate: settings.settings.laborRate,
+    laborCost: settings.settings.laborCost,
+    taxRate: settings.settings.taxRate,
+    targetMargin: settings.settings.targetMargin,
   });
 
-  const invoiceCount = num(allInvoiceRows[0] && allInvoiceRows[0].n);
-  const invoiceSum = num(allInvoiceRows[0] && allInvoiceRows[0].total);
+  type OpenGroup = {
+    estimateId: string;
+    number: number;
+    jobId: string;
+    jobNumber: number;
+    customerName: string;
+    name: string;
+    status: EstimateStatus;
+    totals: number[];
+  };
+  const openOrder: string[] = [];
+  const openById = new Map<string, OpenGroup>();
+  for (let i = 0; i < openRows.length; i++) {
+    const r = openRows[i];
+    const id = String(r.estimate_id);
+    let g = openById.get(id);
+    if (!g) {
+      g = {
+        estimateId: id,
+        number: num(r.number),
+        jobId: String(r.job_id),
+        jobNumber: num(r.job_number),
+        customerName: String(r.customer_name || ""),
+        name: String(r.name || ""),
+        status: asEstStatus(r.status),
+        totals: [],
+      };
+      openById.set(id, g);
+      openOrder.push(id);
+    }
+    g.totals.push(optionTotalFromSnapOrLive(r.snap_total, liveTotals.get(String(r.option_id))));
+  }
+  let openTotal = 0;
+  const waitingEstimates: ServiceDashboardEstimateItem[] = [];
+  for (let i = 0; i < openOrder.length; i++) {
+    const g = openById.get(openOrder[i]);
+    if (!g) continue;
+    const max = maxOptionTotal(g.totals);
+    const min = minOptionTotal(g.totals);
+    openTotal += max;
+    waitingEstimates.push({
+      estimateId: g.estimateId,
+      number: g.number,
+      jobId: g.jobId,
+      jobNumber: g.jobNumber,
+      customerName: g.customerName,
+      name: g.name,
+      status: g.status,
+      optionCount: g.totals.length,
+      minTotal: min,
+      maxTotal: max,
+    });
+  }
+
+  const invoiceCount = num(mtdRows[0] && mtdRows[0].n);
+  const invoiceSum = num(mtdRows[0] && mtdRows[0].invoiced);
   const avgTicket = invoiceCount > 0 ? roundMoney(invoiceSum / invoiceCount) : 0;
 
   const schedule: ServiceDashboardScheduleItem[] = [];
@@ -205,23 +253,6 @@ export async function loadServiceDashboard(
       technicianInitials: strOrNull(r.technician_initials),
       technicianHue: r.technician_hue == null || r.technician_hue === "" ? null : num(r.technician_hue),
       status: asStatus(r.status),
-    });
-  }
-
-  const waitingEstimates: ServiceDashboardEstimateItem[] = [];
-  for (let i = 0; i < waitingRows.length; i++) {
-    const r = waitingRows[i];
-    waitingEstimates.push({
-      estimateId: String(r.estimate_id),
-      number: num(r.number),
-      jobId: String(r.job_id),
-      jobNumber: num(r.job_number),
-      customerName: String(r.customer_name || ""),
-      name: String(r.name || ""),
-      status: asEstStatus(r.status),
-      optionCount: num(r.option_count),
-      minTotal: roundMoney(num(r.min_total)),
-      maxTotal: roundMoney(num(r.max_total)),
     });
   }
 
@@ -253,7 +284,7 @@ export async function loadServiceDashboard(
       },
       openEstimates: {
         total: roundMoney(openTotal),
-        count: topByEstimate.size,
+        count: openOrder.length,
       },
       unpaidInvoices: {
         total: roundMoney(num(unpaidRows[0] && unpaidRows[0].total)),
