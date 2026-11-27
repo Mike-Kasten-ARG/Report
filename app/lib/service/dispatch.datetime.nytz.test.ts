@@ -40,6 +40,23 @@ test("dayBoundsUtc covers the local day", function () {
   assert.equal(bounds.end.toISOString(), "2026-11-28T05:00:00.000Z");
 });
 
+test("DST day bounds: spring 23h, fall 25h (not a fixed 24h window)", function () {
+  const spring = dayBoundsUtc("2026-03-08", "America/New_York");
+  assert.equal(spring.start.toISOString(), "2026-03-08T05:00:00.000Z");
+  assert.equal(spring.end.toISOString(), "2026-03-09T04:00:00.000Z");
+  assert.equal(spring.end.getTime() - spring.start.getTime(), 23 * 3600 * 1000);
+  const fall = dayBoundsUtc("2026-11-01", "America/New_York");
+  assert.equal(fall.start.toISOString(), "2026-11-01T04:00:00.000Z");
+  assert.equal(fall.end.toISOString(), "2026-11-02T05:00:00.000Z");
+  assert.equal(fall.end.getTime() - fall.start.getTime(), 25 * 3600 * 1000);
+});
+
+test("spring-forward gap 2:30 AM NY shifts forward to 3:30 AM EDT", function () {
+  const d = zonedHourToInstant("2026-03-08", 2.5, "America/New_York");
+  assert.equal(d.toISOString(), "2026-03-08T07:30:00.000Z");
+  assert.equal(instantToZonedHour(d, "America/New_York"), 3.5);
+});
+
 test("America/Chicago and America/Los_Angeles spot checks", function () {
   assert.equal(zonedHourToInstant("2026-11-27", 8, "America/Chicago").toISOString(), "2026-11-27T14:00:00.000Z");
   assert.equal(zonedHourToInstant("2026-11-27", 8, "America/Los_Angeles").toISOString(), "2026-11-27T16:00:00.000Z");

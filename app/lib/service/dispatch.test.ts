@@ -6,6 +6,9 @@ import {
   dropToStartHour,
   findOverlaps,
   formatHour,
+  isValidYmd,
+  parseDateParam,
+  safeTimezone,
   snapHalfHour,
   startTimeOptions,
 } from "./dispatch";
@@ -96,4 +99,18 @@ test("formatHour", function () {
   assert.equal(formatHour(12), "12:00 PM");
   assert.equal(formatHour(0), "12:00 AM");
   assert.equal(formatHour(8), "8:00 AM");
+});
+
+test("isValidYmd rejects rollover calendar dates", function () {
+  assert.equal(isValidYmd("2026-11-27"), true);
+  assert.equal(isValidYmd("2026-02-31"), false);
+  assert.equal(isValidYmd("2026-13-45"), false);
+  assert.equal(isValidYmd("2026-02-28"), true);
+  assert.equal(parseDateParam("2026-02-31", "America/New_York", new Date("2026-11-27T12:00:00.000Z")), "2026-11-27");
+});
+
+test("safeTimezone falls back for invalid IANA names", function () {
+  assert.equal(safeTimezone("America/Chicago"), "America/Chicago");
+  assert.equal(safeTimezone("Not/AZone"), "America/New_York");
+  assert.equal(safeTimezone(""), "America/New_York");
 });

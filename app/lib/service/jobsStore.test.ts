@@ -13,8 +13,10 @@ import {
   listJobEvents,
   listJobs,
   loadBoard,
+  loadFormOptions,
   loadMyDay,
   setJobStatus,
+  updateJob,
 } from "./jobsStore";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -258,5 +260,352 @@ test("PGlite: technician scope returns only own jobs", async function () {
   await assert.rejects(
     createJob(T1, { customerId: a.customerId, locationId: a.locationId, jobType: "Repair" }, techActor, sql)
   );
+  await db.close();
+});
+
+function clientStatus(e: unknown): number {
+  if (e && typeof e === "object" && "status" in e) return Number((e as { status: number }).status);
+  throw e;
+}
+
+async function expectStatus(promise: Promise<unknown>, status: number) {
+  try {
+    await promise;
+    assert.fail("expected status " + status);
+  } catch (e) {
+    assert.equal(clientStatus(e), status);
+  }
+}
+
+test("PGlite MF1: assign(null) on done and invoiced returns 409 and keeps status", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 8 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  await setJobStatus(T1, jobId, "dispatched", office, {}, sql);
+  await setJobStatus(T1, jobId, "working", office, {}, sql);
+  await setJobStatus(T1, jobId, "done", office, {}, sql);
+  await expectStatus(assignJob(T1, jobId, { technicianId: null }, office, sql), 409);
+  const afterDone = await getJobDetail(T1, jobId, {}, sql);
+  assert.ok(afterDone);
+  assert.equal(afterDone && afterDone.job.status, "done");
+  assert.ok(afterDone && afterDone.job.completedAt);
+
+  const invoiced = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 10 },
+    office,
+    sql
+  );
+  await sql("UPDATE public.service_jobs SET status = 'invoiced' WHERE id = $1::uuid AND tenant_id = $2::uuid", [
+    invoiced.job.job.id,
+    T1,
+  ]);
+  await expectStatus(assignJob(T1, invoiced.job.job.id, { technicianId: null }, office, sql), 409);
+  const afterInv = await getJobDetail(T1, invoiced.job.job.id, {}, sql);
+  assert.equal(afterInv && afterInv.job.status, "invoiced");
+  await db.close();
+});
+
+test("PGlite MF2: concurrent done and canceled from working is one ok and one 409", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 8 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  await setJobStatus(T1, jobId, "dispatched", office, {}, sql);
+  await setJobStatus(T1, jobId, "working", office, {}, sql);
+  const settled = await Promise.allSettled([
+    setJobStatus(T1, jobId, "done", office, {}, sql),
+    setJobStatus(T1, jobId, "canceled", office, { reason: "race" }, sql),
+  ]);
+  const oks = settled.filter(function (r) {
+    return r.status === "fulfilled";
+  });
+  const fails = settled.filter(function (r) {
+    return r.status === "rejected";
+  });
+  assert.equal(oks.length, 1);
+  assert.equal(fails.length, 1);
+  assert.equal(clientStatus((fails[0] as PromiseRejectedResult).reason), 409);
+  const detail = await getJobDetail(T1, jobId, {}, sql);
+  assert.ok(detail);
+  const events = await listJobEvents(T1, jobId, {}, sql);
+  const fromWorking = events.events.filter(function (e) {
+    return e.fromValue === "working" && (e.event === "status:done" || e.event === "status:canceled");
+  });
+  assert.equal(fromWorking.length, 1);
+  if (detail && detail.job.status === "done") {
+    assert.ok(detail.job.completedAt);
+  }
+  await db.close();
+});
+
+test("PGlite MF3: technician form-options hides the customer roster", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A", techUser: U1 });
+  await sql("UPDATE public.service_customers SET phone = '555-0100' WHERE id = $1::uuid", [a.customerId]);
+  const techActor: JobActor = {
+    username: "tech",
+    userId: U1,
+    techId: a.techId,
+    serviceRole: "technician",
+    isMaster: false,
+  };
+  const techOpts = await loadFormOptions(T1, techActor, sql);
+  assert.equal(techOpts.customers.length, 0);
+  assert.equal(JSON.stringify(techOpts).indexOf("555-0100") < 0, true);
+  assert.equal(techOpts.technicians.length, 1);
+  assert.equal(techOpts.technicians[0].id, a.techId);
+  const officeOpts = await loadFormOptions(T1, office, sql);
+  assert.ok(officeOpts.customers.length >= 1);
+  await db.close();
+});
+
+test("PGlite MF4 M13: technician setJobStatus on another tech's job is 404", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A", techUser: U1 });
+  const other = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, active) VALUES ($1::uuid, 'Tech B', true) RETURNING id",
+    [T1]
+  );
+  const otherJob = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: String(other[0].id), date: "2026-11-27", startHour: 10 },
+    office,
+    sql
+  );
+  const techActor: JobActor = {
+    username: "tech",
+    userId: U1,
+    techId: a.techId,
+    serviceRole: "technician",
+    isMaster: false,
+  };
+  await expectStatus(setJobStatus(T1, otherJob.job.job.id, "dispatched", techActor, {}, sql), 404);
+  await db.close();
+});
+
+test("PGlite MF4 M6: technician cannot cancel or reopen", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A", techUser: U1 });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 8 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  await setJobStatus(T1, jobId, "dispatched", office, {}, sql);
+  await setJobStatus(T1, jobId, "working", office, {}, sql);
+  const techActor: JobActor = {
+    username: "tech",
+    userId: U1,
+    techId: a.techId,
+    serviceRole: "technician",
+    isMaster: false,
+  };
+  await expectStatus(setJobStatus(T1, jobId, "canceled", techActor, { reason: "nope" }, sql), 403);
+  await setJobStatus(T1, jobId, "canceled", office, { reason: "office cancel" }, sql);
+  await expectStatus(setJobStatus(T1, jobId, "unassigned", techActor, {}, sql), 403);
+  await db.close();
+});
+
+test("PGlite MF4 M12: technician My Day cannot pick another tech", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A", techUser: U1 });
+  const other = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, active) VALUES ($1::uuid, 'Tech B', true) RETURNING id",
+    [T1]
+  );
+  await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 8 },
+    office,
+    sql
+  );
+  await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: String(other[0].id), date: "2026-11-27", startHour: 10 },
+    office,
+    sql
+  );
+  const techActor: JobActor = {
+    username: "tech",
+    userId: U1,
+    techId: a.techId,
+    serviceRole: "technician",
+    isMaster: false,
+  };
+  await expectStatus(loadMyDay(T1, { date: "2026-11-27", tech: String(other[0].id), actor: techActor }, sql), 403);
+  const own = await loadMyDay(T1, { date: "2026-11-27", actor: techActor }, sql);
+  assert.equal(own.jobs.length, 1);
+  assert.equal(own.technician && own.technician.id, a.techId);
+  await db.close();
+});
+
+test("PGlite MF4 M3b: store-level assignJob rejects technicians", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A", techUser: U1 });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair" },
+    office,
+    sql
+  );
+  const techActor: JobActor = {
+    username: "tech",
+    userId: U1,
+    techId: a.techId,
+    serviceRole: "technician",
+    isMaster: false,
+  };
+  await expectStatus(assignJob(T1, created.job.job.id, { technicianId: a.techId, date: "2026-11-27", startHour: 9 }, techActor, sql), 403);
+  await db.close();
+});
+
+test("PGlite N2: assign rejects out-of-range startHour", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair" },
+    office,
+    sql
+  );
+  await expectStatus(
+    assignJob(T1, created.job.job.id, { technicianId: a.techId, date: "2026-11-27", startHour: 99 }, office, sql),
+    400
+  );
+  await expectStatus(
+    assignJob(T1, created.job.job.id, { technicianId: a.techId, date: "2026-02-31", startHour: 9 }, office, sql),
+    400
+  );
+  await db.close();
+});
+
+test("PGlite N3: My Day tech=nope is 400 for office", async function () {
+  const { db, sql } = await setup();
+  await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  await expectStatus(loadMyDay(T1, { date: "2026-11-27", tech: "nope", actor: office }, sql), 400);
+  await db.close();
+});
+
+test("PGlite N4: board flags a cross-midnight overlap", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const late = zonedHourToInstant("2026-11-27", 22, "America/New_York");
+  const early = zonedHourToInstant("2026-11-28", 1, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 4)",
+    [T1, a.customerId, a.locationId, a.techId, late.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1002, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T1, a.customerId, a.locationId, a.techId, early.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.equal(board.jobs.length, 1);
+  assert.equal(board.jobs[0].number, 1001);
+  assert.ok(board.overlaps.length >= 1);
+  await db.close();
+});
+
+test("PGlite N6: invalid timezone in settings does not 500", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  await sql("INSERT INTO public.service_settings (tenant_id, timezone) VALUES ($1::uuid, 'Not/AZone')", [T1]);
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.equal(board.timezone, "America/New_York");
+  await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 8 },
+    office,
+    sql
+  );
+  const day = await loadMyDay(T1, { date: "2026-11-27", tech: a.techId, actor: office }, sql);
+  assert.equal(day.timezone, "America/New_York");
+  await db.close();
+});
+
+test("PGlite N5: spring DST board places 0:30 and 23:30 on that local day", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const early = zonedHourToInstant("2026-03-08", 0.5, "America/New_York");
+  const late = zonedHourToInstant("2026-03-08", 23.5, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 1)",
+    [T1, a.customerId, a.locationId, a.techId, early.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1002, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 1)",
+    [T1, a.customerId, a.locationId, a.techId, late.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-03-08", sql);
+  assert.deepEqual(
+    board.jobs.map(function (j) {
+      return j.number;
+    }).sort(),
+    [1001, 1002]
+  );
+  await db.close();
+});
+
+test("PGlite N7: canceled jobs are omitted from the board", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const start = zonedHourToInstant("2026-11-27", 9, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'canceled', $4::uuid, $5::timestamptz, 2)",
+    [T1, a.customerId, a.locationId, a.techId, start.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1002, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T1, a.customerId, a.locationId, a.techId, start.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.deepEqual(
+    board.jobs.map(function (j) {
+      return j.number;
+    }),
+    [1002]
+  );
+  await db.close();
+});
+
+test("PGlite N8: edit event records field names; reopen clears canceled_reason", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", technicianId: a.techId, date: "2026-11-27", startHour: 8 },
+    office,
+    sql
+  );
+  const jobId = created.job.job.id;
+  await updateJob(T1, jobId, { summary: "New summary", priority: "High" }, office, sql);
+  const events = await listJobEvents(T1, jobId, {}, sql);
+  const edit = events.events.filter(function (e) {
+    return e.event === "edit";
+  })[0];
+  assert.ok(edit);
+  assert.match(String(edit && edit.note), /summary/);
+  assert.match(String(edit && edit.note), /priority/);
+  await setJobStatus(T1, jobId, "canceled", office, { reason: "no parts" }, sql);
+  const canceled = await getJobDetail(T1, jobId, {}, sql);
+  assert.equal(canceled && canceled.job.canceledReason, "no parts");
+  await setJobStatus(T1, jobId, "unassigned", office, {}, sql);
+  const reopened = await getJobDetail(T1, jobId, {}, sql);
+  assert.equal(reopened && reopened.job.status, "unassigned");
+  assert.equal(reopened && reopened.job.canceledReason, null);
   await db.close();
 });

@@ -11,6 +11,28 @@ export const DEFAULT_DAY_END_HOUR = 19;
 export const COMPACT_PX_PER_HOUR = 64;
 export const COMFORTABLE_PX_PER_HOUR = 84;
 export const TECH_COL_PX = 190;
+/** Look back this far when detecting overlaps that cross midnight. Matches max job duration. */
+export const OVERLAP_LOOKBACK_HOURS = 8;
+
+const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Calendar day that survives addDays(d, 0) (rejects 2026-02-31 / 2026-13-45). */
+export function isValidYmd(value: string): boolean {
+  if (!DATE_YMD_RE.test(value)) return false;
+  return addDays(value, 0) === value;
+}
+
+/** Same rule as A's normalizeServiceTimezone; local so C typechecks before calendar.ts merges. */
+export function safeTimezone(value: unknown): string {
+  const tz = String(value == null ? "" : value).trim();
+  if (!tz) return DEFAULT_TIMEZONE;
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone: tz }).format(new Date(0));
+    return tz;
+  } catch {
+    return DEFAULT_TIMEZONE;
+  }
+}
 
 export function snapHalfHour(hour: number): number {
   return Math.round(hour * 2) / 2;
@@ -139,6 +161,12 @@ export function zonedHourToInstant(dateYmd: string, hour: number, tz: string): D
   let instant = utcGuess - offset1;
   const offset2 = tzOffsetMs(new Date(instant), tz);
   if (offset1 !== offset2) instant = utcGuess - offset2;
+  // Spring-forward gap: 2:30 AM does not exist; shift forward to 3:30 AM daylight time.
+  const got = instantToZonedHour(new Date(instant), tz);
+  const gotDate = localDateInTz(new Date(instant), tz);
+  if (gotDate === dateYmd && got + 1e-9 < hour) {
+    instant += (hour - got) * 3600 * 1000;
+  }
   return new Date(instant);
 }
 
@@ -217,7 +245,7 @@ export function bookedHours(
 }
 
 export function parseDateParam(value: string | null | undefined, tz: string, now: Date = new Date()): string {
-  if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  if (value && isValidYmd(value)) return value;
   return localDateInTz(now, tz);
 }
 
@@ -292,8 +320,8 @@ export type TenantDaySettings = {
 };
 
 export function withDayDefaults(row?: Partial<TenantDaySettings> | null): TenantDaySettings {
-  const tz = row && row.timezone ? String(row.timezone) : DEFAULT_TIMEZONE;
+  const tz = safeTimezone(row && row.timezone);
   const start = row && Number.isFinite(Number(row.dayStartHour)) ? Number(row.dayStartHour) : DEFAULT_DAY_START_HOUR;
   const end = row && Number.isFinite(Number(row.dayEndHour)) ? Number(row.dayEndHour) : DEFAULT_DAY_END_HOUR;
-  return { timezone: tz || DEFAULT_TIMEZONE, dayStartHour: start, dayEndHour: end };
+  return { timezone: tz, dayStartHour: start, dayEndHour: end };
 }

@@ -54,7 +54,7 @@ export default function TechRow({
       <div className="svc-tech-sticky flex shrink-0 items-center gap-2 px-3 py-2" style={{ width: TECH_COL_PX }}>
         <span
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-          style={{ background: "hsl(" + hue + " 45% 42%)", color: "#ffffff" }}
+          style={{ background: "hsl(" + hue + " 50% 28%)", color: "#ffffff" }}
         >
           {initialsOf(tech)}
         </span>

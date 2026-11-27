@@ -3,11 +3,14 @@ import { test } from "node:test";
 import {
   applyAssign,
   arrivalRange,
+  canReassign,
   canTransition,
   defaultSummaryForType,
   illegalTransitionMessage,
   mapsUrl,
   nextStatus,
+  parseStartHour,
+  reassignLockedMessage,
   telHref,
   validateNewJob,
 } from "./jobsModel";
@@ -53,6 +56,8 @@ test("assign rules: unassigned→scheduled; clear→unassigned + start null; dis
     "tech-1",
     "2026-11-27T13:00:00.000Z"
   );
+  assert.equal(unassigned.ok, true);
+  if (!unassigned.ok) throw new Error("expected ok");
   assert.equal(unassigned.status, "scheduled");
   assert.equal(unassigned.technicianId, "tech-1");
   assert.equal(unassigned.scheduledStart, "2026-11-27T13:00:00.000Z");
@@ -61,6 +66,8 @@ test("assign rules: unassigned→scheduled; clear→unassigned + start null; dis
     null,
     "2026-11-27T13:00:00.000Z"
   );
+  assert.equal(cleared.ok, true);
+  if (!cleared.ok) throw new Error("expected ok");
   assert.equal(cleared.status, "unassigned");
   assert.equal(cleared.technicianId, null);
   assert.equal(cleared.scheduledStart, null);
@@ -69,8 +76,49 @@ test("assign rules: unassigned→scheduled; clear→unassigned + start null; dis
     "tech-2",
     "2026-11-27T14:00:00.000Z"
   );
+  assert.equal(dispatched.ok, true);
+  if (!dispatched.ok) throw new Error("expected ok");
   assert.equal(dispatched.status, "dispatched");
   assert.equal(dispatched.technicianId, "tech-2");
+});
+
+test("applyAssign refuses done, invoiced, and canceled", function () {
+  const locked: JobStatus[] = ["done", "invoiced", "canceled"];
+  for (let i = 0; i < locked.length; i++) {
+    assert.equal(canReassign(locked[i]), false);
+    const clear = applyAssign(
+      { status: locked[i], technicianId: "tech-1", scheduledStart: "2026-11-27T13:00:00.000Z" },
+      null,
+      null
+    );
+    assert.equal(clear.ok, false);
+    if (clear.ok) throw new Error("expected fail");
+    assert.equal(clear.error, reassignLockedMessage(locked[i]));
+    const give = applyAssign(
+      { status: locked[i], technicianId: null, scheduledStart: null },
+      "tech-1",
+      "2026-11-27T13:00:00.000Z"
+    );
+    assert.equal(give.ok, false);
+  }
+});
+
+test("parseStartHour snaps to 30 minutes and rejects out of range", function () {
+  assert.equal(parseStartHour(9), 9);
+  assert.equal(parseStartHour(9.25), 9.5);
+  assert.equal(parseStartHour(0), 0);
+  assert.equal(parseStartHour(23.5), 23.5);
+  assert.equal(parseStartHour(24), null);
+  assert.equal(parseStartHour(99), null);
+  assert.equal(parseStartHour(-30), null);
+  assert.equal(parseStartHour(1e20), null);
+});
+
+test("validateNewJob rejects rollover dates", function () {
+  const cid = "11111111-1111-4111-8111-111111111111";
+  const lid = "22222222-2222-4222-8222-222222222222";
+  const bad = validateNewJob({ customerId: cid, locationId: lid, date: "2026-02-31" });
+  assert.equal(bad.ok, false);
 });
 
 test("validateNewJob: duration, type, missing location, default summary", function () {

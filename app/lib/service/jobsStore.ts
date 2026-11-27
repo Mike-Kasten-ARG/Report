@@ -20,6 +20,7 @@ import {
   dayBoundsUtc,
   findOverlaps,
   instantToZonedHour,
+  isValidYmd,
   localDateInTz,
   parseDateParam,
   withDayDefaults,
@@ -27,9 +28,11 @@ import {
   DEFAULT_DAY_END_HOUR,
   DEFAULT_DAY_START_HOUR,
   DEFAULT_TIMEZONE,
+  OVERLAP_LOOKBACK_HOURS,
 } from "./dispatch";
 import {
   applyAssign,
+  canReassign,
   canTransition,
   customerLastWord,
   DEFAULT_ASSIGN_HOUR,
@@ -39,6 +42,8 @@ import {
   isUuid,
   JOB_STATUSES,
   JOBS_LIST_LIMIT,
+  parseStartHour,
+  reassignLockedMessage,
   TECH_FORBIDDEN,
   validateNewJob,
   validatePatchJob,
@@ -95,21 +100,12 @@ function mapListRow(row: Record<string, unknown>): JobListRow {
   };
 }
 
-async function insertEvent(
-  sql: ServiceSql,
-  tenantId: string,
-  jobId: string,
-  event: string,
-  fromValue: string | null,
-  toValue: string | null,
-  actor: string,
-  note?: string | null
-): Promise<void> {
-  await sql(
-    "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
-      "VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7)",
-    [tenantId, jobId, event, fromValue, toValue, note || null, actor]
-  );
+function overlapLookbackIso(boundsStart: Date): string {
+  return new Date(boundsStart.getTime() - OVERLAP_LOOKBACK_HOURS * 3600 * 1000).toISOString();
+}
+
+function overlapLookaheadIso(boundsEnd: Date): string {
+  return new Date(boundsEnd.getTime() + OVERLAP_LOOKBACK_HOURS * 3600 * 1000).toISOString();
 }
 
 async function loadSettings(tenantId: string, sql: ServiceSql) {
@@ -382,7 +378,7 @@ async function overlapsForJob(
       serviceTenantSql("j", "$1") +
       " AND j.deleted_at IS NULL AND j.status <> 'canceled' AND j.technician_id = $2::uuid " +
       "AND j.scheduled_start >= $3::timestamptz AND j.scheduled_start < $4::timestamptz",
-    [tenantId, technicianId, bounds.start.toISOString(), bounds.end.toISOString()]
+    [tenantId, technicianId, overlapLookbackIso(bounds.start), overlapLookaheadIso(bounds.end)]
   );
   const jobs = rows.map(function (r) {
     return {
@@ -443,12 +439,23 @@ export async function createJob(
   const placed = scheduledStartFromInput(value, settings.timezone);
   const number = await nextNumber(sql, tenantId, "job");
   const inserted = await sql(
-    "INSERT INTO public.service_jobs (" +
+    "WITH j AS (" +
+      "INSERT INTO public.service_jobs (" +
       "tenant_id, number, customer_id, location_id, job_type, priority, summary, status, " +
       "technician_id, scheduled_start, duration_hours, arrival_window_minutes, booked_by, created_by" +
       ") VALUES (" +
       "$1::uuid, $2, $3::uuid, $4::uuid, $5, $6, $7, $8, $9::uuid, $10::timestamptz, $11, $12, $13, $13" +
-      ") RETURNING id",
+      ") RETURNING id, tenant_id, number, status, technician_id" +
+      "), e1 AS (" +
+      "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
+      "SELECT j.tenant_id, j.id, 'create', NULL, j.number::text, NULL, $13 FROM j RETURNING id" +
+      "), e2 AS (" +
+      "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
+      "SELECT j.tenant_id, j.id, 'assign', NULL, j.technician_id::text, NULL, $13 FROM j WHERE j.technician_id IS NOT NULL RETURNING id" +
+      "), e3 AS (" +
+      "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
+      "SELECT j.tenant_id, j.id, 'status:scheduled', 'unassigned', 'scheduled', NULL, $13 FROM j WHERE j.status = 'scheduled' RETURNING id" +
+      ") SELECT id FROM j",
     [
       tenantId,
       number,
@@ -465,14 +472,8 @@ export async function createJob(
       actor.username,
     ]
   );
+  if (!inserted[0]) throw serviceClientError(409, "Couldn't create the job.");
   const jobId = String(inserted[0].id);
-  await insertEvent(sql, tenantId, jobId, "create", null, String(number), actor.username);
-  if (value.technicianId) {
-    await insertEvent(sql, tenantId, jobId, "assign", null, value.technicianId, actor.username);
-  }
-  if (placed.status === "scheduled") {
-    await insertEvent(sql, tenantId, jobId, "status:scheduled", "unassigned", "scheduled", actor.username);
-  }
   const detail = await getJobDetail(tenantId, jobId, {}, sql);
   if (!detail) throw serviceClientError(404, "Job not found");
   const overlaps = await overlapsForJob(
@@ -502,37 +503,54 @@ export async function updateJob(
   const existing = await loadJobRow(sql, tenantId, jobId);
   if (!existing) throw serviceClientError(404, "Job not found");
   const patch = parsed.value;
+  const changed: string[] = [];
   const sets: string[] = ["updated_at = now()"];
   const params: unknown[] = [tenantId, jobId];
   if (patch.summary != null) {
     params.push(patch.summary);
     sets.push("summary = $" + params.length);
+    changed.push("summary");
   }
   if (patch.priority != null) {
     params.push(patch.priority);
     sets.push("priority = $" + params.length);
+    changed.push("priority");
   }
   if (patch.jobType != null) {
     params.push(patch.jobType);
     sets.push("job_type = $" + params.length);
+    changed.push("jobType");
   }
   if (patch.durationHours != null) {
     params.push(patch.durationHours);
     sets.push("duration_hours = $" + params.length);
+    changed.push("durationHours");
   }
   if (Object.prototype.hasOwnProperty.call(patch, "arrivalWindowMinutes")) {
     params.push(patch.arrivalWindowMinutes);
     sets.push("arrival_window_minutes = $" + params.length);
+    changed.push("arrivalWindowMinutes");
   }
-  await sql(
-    "UPDATE public.service_jobs j SET " +
+  params.push(actor.username);
+  const actorIdx = params.length;
+  params.push(changed.join(", ") || null);
+  const noteIdx = params.length;
+  const written = await sql(
+    "WITH u AS (" +
+      "UPDATE public.service_jobs j SET " +
       sets.join(", ") +
       " WHERE " +
       serviceTenantSql("j", "$1") +
-      " AND j.id = $2::uuid AND j.deleted_at IS NULL",
+      " AND j.id = $2::uuid AND j.deleted_at IS NULL RETURNING j.id, j.tenant_id" +
+      ") INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
+      "SELECT u.tenant_id, u.id, 'edit', NULL, NULL, $" +
+      noteIdx +
+      ", $" +
+      actorIdx +
+      " FROM u RETURNING id",
     params
   );
-  await insertEvent(sql, tenantId, jobId, "edit", null, null, actor.username);
+  if (!written[0]) throw serviceClientError(404, "Job not found");
   const detail = await getJobDetail(tenantId, jobId, {}, sql);
   if (!detail) throw serviceClientError(404, "Job not found");
   return { job: detail };
@@ -562,17 +580,46 @@ export async function setJobStatus(
   }
   const reason = opts.reason ? String(opts.reason).slice(0, 500) : null;
   const completedAt = to === "done" ? new Date().toISOString() : isoOrNull(existing.completed_at);
+  const canceledReason =
+    to === "canceled" ? reason : to === "unassigned" ? null : strOrNull(existing.canceled_reason);
   const clearAssign = to === "unassigned";
-  await sql(
-    "UPDATE public.service_jobs j SET status = $3, completed_at = $4::timestamptz, canceled_reason = $5, " +
+  const note = opts.note || reason;
+  const params: unknown[] = [
+    tenantId,
+    jobId,
+    to,
+    completedAt,
+    canceledReason,
+    clearAssign,
+    from,
+    "status:" + to,
+    note,
+    actor.username,
+  ];
+  const techPred =
+    techScope && isUuid(techScope)
+      ? " AND j.technician_id = $11::uuid"
+      : "";
+  if (techScope && isUuid(techScope)) params.push(techScope);
+  const written = await sql(
+    "WITH u AS (" +
+      "UPDATE public.service_jobs j SET status = $3, completed_at = $4::timestamptz, canceled_reason = $5, " +
       "technician_id = CASE WHEN $6::boolean THEN NULL ELSE technician_id END, " +
       "scheduled_start = CASE WHEN $6::boolean THEN NULL ELSE scheduled_start END, " +
       "updated_at = now() WHERE " +
       serviceTenantSql("j", "$1") +
-      " AND j.id = $2::uuid AND j.deleted_at IS NULL",
-    [tenantId, jobId, to, completedAt, to === "canceled" ? reason : strOrNull(existing.canceled_reason), clearAssign]
+      " AND j.id = $2::uuid AND j.deleted_at IS NULL AND j.status = $7" +
+      techPred +
+      " RETURNING j.id, j.tenant_id" +
+      ") INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
+      "SELECT u.tenant_id, u.id, $8, $7, $3, $9, $10 FROM u RETURNING id",
+    params
   );
-  await insertEvent(sql, tenantId, jobId, "status:" + to, from, to, actor.username, opts.note || reason);
+  if (!written[0]) {
+    const again = await loadJobRow(sql, tenantId, jobId, techScope || null);
+    if (!again) throw serviceClientError(404, "Job not found");
+    throw serviceClientError(409, illegalTransitionMessage(asStatus(again.status), to));
+  }
   const detail = await getJobDetail(tenantId, jobId, { techId: techScope }, sql);
   if (!detail) throw serviceClientError(404, "Job not found");
   return { job: detail };
@@ -590,6 +637,8 @@ export async function assignJob(
   if (isTechnicianActor(actor)) throw serviceClientError(403, TECH_FORBIDDEN.assign);
   const existing = await loadJobRow(sql, tenantId, jobId);
   if (!existing) throw serviceClientError(404, "Job not found");
+  const fromStatus = asStatus(existing.status);
+  if (!canReassign(fromStatus)) throw serviceClientError(409, reassignLockedMessage(fromStatus));
   const settings = await loadSettings(tenantId, sql);
   const technicianId =
     body.technicianId == null || body.technicianId === "" ? null : String(body.technicianId);
@@ -597,19 +646,25 @@ export async function assignJob(
     if (!isUuid(technicianId)) throw serviceClientError(400, "Technician is invalid.");
     await requireTechnician(sql, tenantId, technicianId);
   }
+  if (body.date != null && body.date !== "" && !isValidYmd(String(body.date))) {
+    throw serviceClientError(400, "Date is invalid.");
+  }
+  if (body.startHour != null && parseStartHour(body.startHour) == null) {
+    throw serviceClientError(400, "Start hour is invalid.");
+  }
   let startIso: string | null = isoOrNull(existing.scheduled_start);
   if (!technicianId) {
     startIso = null;
   } else {
     const date =
-      body.date && /^\d{4}-\d{2}-\d{2}$/.test(body.date)
+      body.date && isValidYmd(body.date)
         ? body.date
         : startIso
           ? localDateInTz(startIso, settings.timezone)
           : localDateInTz(new Date(), settings.timezone);
     const hour =
-      body.startHour != null && Number.isFinite(Number(body.startHour))
-        ? Number(body.startHour)
+      body.startHour != null && parseStartHour(body.startHour) != null
+        ? (parseStartHour(body.startHour) as number)
         : startIso
           ? instantToZonedHour(startIso, settings.timezone)
           : DEFAULT_ASSIGN_HOUR;
@@ -617,28 +672,58 @@ export async function assignJob(
   }
   const next = applyAssign(
     {
-      status: asStatus(existing.status),
+      status: fromStatus,
       technicianId: strOrNull(existing.technician_id),
       scheduledStart: isoOrNull(existing.scheduled_start),
     },
     technicianId,
     startIso
   );
+  if (!next.ok) throw serviceClientError(409, next.error);
   const fromTech = strOrNull(existing.technician_id);
   const fromStart = isoOrNull(existing.scheduled_start);
-  const fromStatus = asStatus(existing.status);
-  await sql(
-    "UPDATE public.service_jobs j SET technician_id = $3::uuid, scheduled_start = $4::timestamptz, status = $5, updated_at = now() WHERE " +
+  const startChanged = fromStart !== next.scheduledStart;
+  const statusChanged = fromStatus !== next.status;
+  const written = await sql(
+    "WITH u AS (" +
+      "UPDATE public.service_jobs j SET technician_id = $3::uuid, scheduled_start = $4::timestamptz, status = $5, updated_at = now() WHERE " +
       serviceTenantSql("j", "$1") +
-      " AND j.id = $2::uuid AND j.deleted_at IS NULL",
-    [tenantId, jobId, next.technicianId, next.scheduledStart, next.status]
+      " AND j.id = $2::uuid AND j.deleted_at IS NULL AND j.status = $6 " +
+      "AND j.technician_id IS NOT DISTINCT FROM $7::uuid " +
+      "AND j.scheduled_start IS NOT DISTINCT FROM $8::timestamptz " +
+      "RETURNING j.id, j.tenant_id" +
+      "), e1 AS (" +
+      "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
+      "SELECT u.tenant_id, u.id, 'assign', $9, $3::text, NULL, $10 FROM u RETURNING id" +
+      "), e2 AS (" +
+      "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
+      "SELECT u.tenant_id, u.id, 'reschedule', $8, $4, NULL, $10 FROM u WHERE $11::boolean RETURNING id" +
+      "), e3 AS (" +
+      "INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, note, actor) " +
+      "SELECT u.tenant_id, u.id, $12, $6, $5, NULL, $10 FROM u WHERE $13::boolean RETURNING id" +
+      ") SELECT id FROM u",
+    [
+      tenantId,
+      jobId,
+      next.technicianId,
+      next.scheduledStart,
+      next.status,
+      fromStatus,
+      fromTech,
+      fromStart,
+      fromTech,
+      actor.username,
+      startChanged,
+      "status:" + next.status,
+      statusChanged,
+    ]
   );
-  await insertEvent(sql, tenantId, jobId, "assign", fromTech, next.technicianId, actor.username);
-  if (fromStart !== next.scheduledStart) {
-    await insertEvent(sql, tenantId, jobId, "reschedule", fromStart, next.scheduledStart, actor.username);
-  }
-  if (fromStatus !== next.status) {
-    await insertEvent(sql, tenantId, jobId, "status:" + next.status, fromStatus, next.status, actor.username);
+  if (!written[0]) {
+    const again = await loadJobRow(sql, tenantId, jobId);
+    if (!again) throw serviceClientError(404, "Job not found");
+    const againStatus = asStatus(again.status);
+    if (!canReassign(againStatus)) throw serviceClientError(409, reassignLockedMessage(againStatus));
+    throw serviceClientError(409, "Couldn't update the job.");
   }
   const detail = await getJobDetail(tenantId, jobId, {}, sql);
   if (!detail) throw serviceClientError(404, "Job not found");
@@ -691,6 +776,34 @@ export async function loadFormOptions(
 ): Promise<FormOptionsDto> {
   const sql = sqlOrDefault(sqlImpl);
   const settings = await loadSettings(tenantId, sql);
+  if (isTechnicianActor(actor)) {
+    const techs = await sql(
+      "SELECT id, name, initials, trade, color_hue FROM public.service_technicians t WHERE " +
+        serviceTenantSql("t", "$1") +
+        " AND t.deleted_at IS NULL AND t.active" +
+        (actor.techId && isUuid(actor.techId) ? " AND t.id = $2::uuid" : " AND 1 = 0") +
+        " ORDER BY t.sort_order, t.name",
+      actor.techId && isUuid(actor.techId) ? [tenantId, actor.techId] : [tenantId]
+    );
+    return {
+      customers: [],
+      technicians: techs.map(function (t) {
+        return {
+          id: String(t.id),
+          name: String(t.name || ""),
+          initials: strOrNull(t.initials),
+          trade: strOrNull(t.trade),
+          colorHue: numOrNull(t.color_hue),
+        };
+      }),
+      settings: settings,
+      self: {
+        serviceRole: actor.serviceRole,
+        techId: actor.techId,
+        isMaster: actor.isMaster,
+      },
+    };
+  }
   const [customers, locations, techs] = await Promise.all([
     sql(
       "SELECT id, name, phone FROM public.service_customers c WHERE " +
@@ -777,7 +890,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
         serviceTenantSql("j", "$1") +
         " AND j.deleted_at IS NULL AND j.status <> 'canceled' AND j.technician_id IS NOT NULL " +
         "AND j.scheduled_start >= $2::timestamptz AND j.scheduled_start < $3::timestamptz",
-      [tenantId, bounds.start.toISOString(), bounds.end.toISOString()]
+      [tenantId, overlapLookbackIso(bounds.start), overlapLookaheadIso(bounds.end)]
     ),
     sql(
       "SELECT j.id, j.number, j.summary, j.priority, j.duration_hours, j.scheduled_start, c.name AS customer_name, l.address, l.city " +
@@ -791,7 +904,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
       [tenantId]
     ),
   ]);
-  const jobs = boardRows.map(function (r) {
+  const mapped = boardRows.map(function (r) {
     const start = isoOrNull(r.scheduled_start) || "";
     return {
       id: String(r.id),
@@ -808,7 +921,14 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
       scheduledStart: start,
     };
   });
-  const overlapJobs = jobs.map(function (j) {
+  const startMs = bounds.start.getTime();
+  const endMs = bounds.end.getTime();
+  const jobs = mapped.filter(function (j) {
+    if (!j.scheduledStart) return false;
+    const t = new Date(j.scheduledStart).getTime();
+    return t >= startMs && t < endMs;
+  });
+  const overlapJobs = mapped.map(function (j) {
     return {
       id: j.id,
       technicianId: j.technicianId,
@@ -862,6 +982,8 @@ export async function loadMyDay(
   const date = parseDateParam(opts.date || null, settings.timezone);
   const bounds = dayBoundsUtc(date, settings.timezone);
   const techOnly = isTechnicianActor(opts.actor);
+  if (techOnly && !opts.actor.techId) throw serviceClientError(403, TECH_FORBIDDEN.manage);
+  if (opts.tech && !isUuid(opts.tech)) throw serviceClientError(400, "Technician is invalid.");
   let technicianId = techOnly ? opts.actor.techId : opts.tech || opts.actor.techId;
   const techs = await sql(
     "SELECT id, name, initials, trade, color_hue FROM public.service_technicians t WHERE " +

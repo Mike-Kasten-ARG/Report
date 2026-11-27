@@ -103,6 +103,23 @@ test("jobs GET 400 pick one tenant", async function () {
   assert.equal(body.code, PICK_ONE_TENANT_CODE);
 });
 
+test("jobs GET 403 when technician has no techId", async function () {
+  authBox.current = {
+    ok: true,
+    tenantId: TENANT,
+    username: "tech",
+    userId: "u",
+    isMaster: false,
+    techId: null,
+    serviceRole: "technician",
+    tenantName: "Shop",
+  };
+  const res = await GET(req("http://local.test/api/service/jobs"));
+  const body = await res.json();
+  assert.equal(res.status, 403);
+  assert.equal(body.error, TECH_FORBIDDEN.manage);
+});
+
 test("jobs POST 403 for technician", async function () {
   authBox.current = {
     ok: true,

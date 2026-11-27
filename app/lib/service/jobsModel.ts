@@ -3,6 +3,7 @@
  * validation, and display formatters. No SQL, no I/O.
  */
 
+import { isValidYmd, snapHalfHour } from "./dispatch";
 import {
   JOB_PRIORITIES,
   JOB_STATUS_FLOW,
@@ -23,6 +24,7 @@ export const STEPPER_STATUSES: JobStatus[] = JOB_STATUS_FLOW.slice();
 
 export const JOB_DURATIONS = [1, 1.5, 2, 3, 4, 6, 8] as const;
 export type JobDurationHours = (typeof JOB_DURATIONS)[number];
+export const MAX_DURATION_HOURS = 8;
 
 export const ARRIVAL_WINDOWS = [60, 120, 240] as const;
 export type ArrivalWindowMinutes = (typeof ARRIVAL_WINDOWS)[number];
@@ -47,6 +49,18 @@ export type JobActor = {
 /** Linked technician (not a Master previewing). */
 export function isTechnicianActor(actor: Pick<JobActor, "isMaster" | "serviceRole">): boolean {
   return !actor.isMaster && actor.serviceRole === "technician";
+}
+
+/**
+ * Technician list/detail/events scope. `forbidden` when a technician login has no techId
+ * (fail closed). `null` techId means office (no filter).
+ */
+export function scopedTechId(
+  actor: Pick<JobActor, "isMaster" | "serviceRole" | "techId">
+): { ok: true; techId: string | null } | { ok: false } {
+  if (!isTechnicianActor(actor)) return { ok: true, techId: null };
+  if (!actor.techId) return { ok: false };
+  return { ok: true, techId: actor.techId };
 }
 
 export const TECH_FORBIDDEN = {
@@ -97,6 +111,16 @@ export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_RE.test(value);
 }
 
+/** 0 ≤ h < 24, snapped to 30 minutes. Invalid → null. */
+export function parseStartHour(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0 || n >= 24) return null;
+  const snapped = snapHalfHour(n);
+  if (snapped < 0 || snapped >= 24) return null;
+  return snapped;
+}
+
 export function nextStatus(status: JobStatus): JobStatus | null {
   return NEXT_STATUS[status] || null;
 }
@@ -121,34 +145,46 @@ export type AssignableJob = {
   scheduledStart: string | null;
 };
 
-export type ApplyAssignResult = {
+export type ApplyAssignOk = {
+  ok: true;
   status: JobStatus;
   technicianId: string | null;
   scheduledStart: string | null;
 };
+export type ApplyAssignFail = { ok: false; error: string };
+export type ApplyAssignResult = ApplyAssignOk | ApplyAssignFail;
+
+export function canReassign(status: JobStatus): boolean {
+  return status === "unassigned" || status === "scheduled" || status === "dispatched" || status === "working";
+}
+
+export function reassignLockedMessage(status: JobStatus): string {
+  return "Can't reassign a " + status + " job.";
+}
 
 /**
  * Prototype assignment rules:
  * - tech + start on unassigned → scheduled
- * - clear tech → unassigned and start null
+ * - clear tech → unassigned and start null (scheduled / dispatched / working only)
  * - dispatched/working keep their status when reassigned
+ * - done / invoiced / canceled cannot be assigned or unassigned
  */
 export function applyAssign(
   job: AssignableJob,
   technicianId: string | null,
   scheduledStart: string | null
 ): ApplyAssignResult {
+  if (!canReassign(job.status)) {
+    return { ok: false, error: reassignLockedMessage(job.status) };
+  }
   if (!technicianId) {
-    return { status: "unassigned", technicianId: null, scheduledStart: null };
+    return { ok: true, status: "unassigned", technicianId: null, scheduledStart: null };
   }
   const start = scheduledStart;
   if (job.status === "unassigned") {
-    return { status: "scheduled", technicianId: technicianId, scheduledStart: start };
+    return { ok: true, status: "scheduled", technicianId: technicianId, scheduledStart: start };
   }
-  if (job.status === "canceled" || job.status === "invoiced" || job.status === "done") {
-    return { status: job.status, technicianId: technicianId, scheduledStart: start || job.scheduledStart };
-  }
-  return { status: job.status, technicianId: technicianId, scheduledStart: start || job.scheduledStart };
+  return { ok: true, status: job.status, technicianId: technicianId, scheduledStart: start || job.scheduledStart };
 }
 
 export type NewJobInput = {
@@ -205,15 +241,15 @@ export function validateNewJob(body: NewJobInput): NewJobValidation {
   }
   let date: string | null = null;
   if (body.date != null && body.date !== "") {
-    if (typeof body.date !== "string" || !DATE_YMD_RE.test(body.date)) {
+    if (typeof body.date !== "string" || !isValidYmd(body.date)) {
       return { ok: false, error: "Date is invalid.", field: "date" };
     }
     date = body.date;
   }
   let startHour: number | null = null;
   if (body.startHour != null && body.startHour !== "") {
-    const h = Number(body.startHour);
-    if (!Number.isFinite(h) || h < 0 || h >= 24) return { ok: false, error: "Start time is invalid.", field: "startHour" };
+    const h = parseStartHour(body.startHour);
+    if (h == null) return { ok: false, error: "Start time is invalid.", field: "startHour" };
     startHour = h;
   }
   let arrivalWindowMinutes: number | null = null;
