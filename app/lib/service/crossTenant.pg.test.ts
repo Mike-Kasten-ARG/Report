@@ -51,6 +51,7 @@ import {
   getServiceItem,
   listParts,
   listPartsQuery,
+  swapBomPart,
   updateModel,
   updateModelQuery,
   updatePart,
@@ -175,6 +176,7 @@ test("store tenant predicates and pre-checks reject the other tenant and change 
     await rejectStatus(function () { return updateEquipment(TENANT, eq2.id, { serial: "HACKED" }); }, 404);
     await rejectStatus(function () { return deleteEquipment(TENANT, eq2.id); }, 404);
     const qEq = updateEquipmentQuery(TENANT, eq2.id, {
+      locationId: loc2.id,
       modelId: model2.id,
       description: "Hacked",
       installYear: 1999,
@@ -253,6 +255,29 @@ test("store tenant predicates and pre-checks reject the other tenant and change 
     assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_model_bom WHERE part_id = $1::uuid", [part2.id]), 0);
     await rejectStatus(function () { return addBomLine(TENANT, model2.id, part1.id, 1); }, 404);
     assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_model_bom WHERE model_id = $1::uuid", [model2.id]), 0);
+
+    await rejectStatus(function () { return updateEquipment(TENANT, eq1.id, { modelId: model2.id }); }, 400);
+    assert.equal((await getEquipment(TENANT, eq1.id)).modelId, model1.id);
+    await rejectStatus(function () { return updateEquipment(TENANT, eq1.id, { locationId: loc2.id }); }, 404);
+    assert.equal((await getEquipment(TENANT, eq1.id)).locationId, loc1.id);
+    const qEqLeak = updateEquipmentQuery(TENANT, eq1.id, {
+      locationId: loc2.id,
+      modelId: model1.id,
+      description: eq1.description,
+      installYear: eq1.installYear,
+      serial: eq1.serial,
+      whereInstalled: eq1.whereInstalled,
+      warrantyExpires: eq1.warrantyExpires,
+      notes: eq1.notes,
+      externalRef: eq1.externalRef,
+    });
+    assert.equal((await runServiceSql(qEqLeak.text, qEqLeak.values)).length, 0);
+    assert.equal((await getEquipment(TENANT, eq1.id)).locationId, loc1.id);
+
+    await addBomLine(TENANT, model1.id, part1.id, 1);
+    await rejectStatus(function () { return swapBomPart(TENANT, model1.id, part1.id, part2.id); }, 400);
+    assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_model_bom WHERE model_id = $1::uuid AND part_id = $2::uuid", [model1.id, part1.id]), 1);
+    assert.equal(await n(db, "SELECT COUNT(*)::int AS n FROM public.service_model_bom WHERE part_id = $1::uuid", [part2.id]), 0);
 
     const listedParts = await listParts(TENANT);
     assert.equal(listedParts.length, 1);

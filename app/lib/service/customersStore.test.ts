@@ -142,19 +142,21 @@ test("customer/location/equipment SQL references every typed $n and scopes tenan
   assert.doesNotMatch(eqInsert.text, /\bVALUES\b/);
   const zipMatch = findLocationByAddressQuery(TENANT, CUST, "418 Birchwood Ln", "");
   check(zipMatch);
-  assert.match(zipMatch.text, /\$4::text = '' OR coalesce\(trim\(zip\), ''\) = \$4::text/);
-  check(
-    updateEquipmentQuery(TENANT, EQ, {
-      modelId: null,
-      description: "Furnace",
-      installYear: 2014,
-      serial: "ABC",
-      whereInstalled: "Basement",
-      warrantyExpires: null,
-      notes: null,
-      externalRef: "E1",
-    })
-  );
+  assert.match(zipMatch.text, /\$4::text = '' OR coalesce\(trim\(zip\), ''\) = '' OR coalesce\(trim\(zip\), ''\) = \$4::text/);
+  const eqUpdate = updateEquipmentQuery(TENANT, EQ, {
+    locationId: LOC,
+    modelId: null,
+    description: "Furnace",
+    installYear: 2014,
+    serial: "ABC",
+    whereInstalled: "Basement",
+    warrantyExpires: null,
+    notes: null,
+    externalRef: "E1",
+  });
+  check(eqUpdate);
+  assert.match(eqUpdate.text, /EXISTS \(SELECT 1 FROM public\.service_locations loc/);
+  assert.match(eqUpdate.text, /EXISTS \(SELECT 1 FROM public\.service_equipment_models m/);
   check(deleteEquipmentQuery(TENANT, EQ));
   const restoreSql = restoreCustomerQuery(TENANT, CUST, {
     name: "Rosa",

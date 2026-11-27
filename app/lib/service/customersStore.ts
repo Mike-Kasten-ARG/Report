@@ -1005,15 +1005,6 @@ export async function deleteLocation(tenantId: string, id: string): Promise<{ id
   });
 }
 
-async function requireModelInTenant(tenantId: string, modelId: string | null): Promise<void> {
-  if (!modelId) return;
-  const rows = await runServiceSql(
-    "SELECT id FROM public.service_equipment_models WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL",
-    [tenantId, modelId]
-  );
-  if (!rows.length) throw serviceClientError(400, "Model not found");
-}
-
 export function createEquipmentQuery(
   tenantId: string,
   input: {
@@ -1108,6 +1099,7 @@ export function updateEquipmentQuery(
   tenantId: string,
   id: string,
   input: {
+    locationId: string;
     modelId: string | null;
     description: string | null;
     installYear: number | null;
@@ -1120,11 +1112,15 @@ export function updateEquipmentQuery(
 ): { text: string; values: unknown[] } {
   return {
     text:
-      "UPDATE public.service_installed_equipment SET model_id = $3::uuid, description = $4::text, install_year = $5::int, serial = $6::text, where_installed = $7::text, warranty_expires = $8::date, notes = $9::text, external_ref = $10::text, updated_at = now() " +
-      "WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL RETURNING id",
+      "UPDATE public.service_installed_equipment SET location_id = $3::uuid, model_id = $4::uuid, description = $5::text, install_year = $6::int, serial = $7::text, where_installed = $8::text, warranty_expires = $9::date, notes = $10::text, external_ref = $11::text, updated_at = now() " +
+      "WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL " +
+      "AND EXISTS (SELECT 1 FROM public.service_locations loc WHERE loc.tenant_id = $1::uuid AND loc.id = $3::uuid AND loc.deleted_at IS NULL) " +
+      "AND ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_equipment_models m WHERE m.tenant_id = $1::uuid AND m.id = $4::uuid AND m.deleted_at IS NULL)) " +
+      "RETURNING id",
     values: [
       tenantId,
       id,
+      input.locationId,
       input.modelId,
       input.description,
       input.installYear,
@@ -1140,10 +1136,11 @@ export function updateEquipmentQuery(
 export async function updateEquipment(tenantId: string, id: string, input: EquipmentWriteInput): Promise<ServiceInstalledEquipment> {
   const equipmentId = requireUuid(id, "Equipment not found");
   const existing = await getEquipment(tenantId, equipmentId);
+  const locationId = input.locationId === undefined ? existing.locationId : requireUuid(input.locationId, "Location is required");
   const modelId = input.modelId === undefined ? existing.modelId : input.modelId ? requireUuid(input.modelId, "Model not found") : null;
   return wrapServiceDb(async function () {
-    await requireModelInTenant(tenantId, modelId);
     const q = updateEquipmentQuery(tenantId, equipmentId, {
+      locationId: locationId,
       modelId: modelId,
       description: input.description !== undefined ? textOrNull(input.description, 300) : existing.description,
       installYear: input.installYear !== undefined ? parseYearOrNull(input.installYear) : existing.installYear,
@@ -1154,7 +1151,21 @@ export async function updateEquipment(tenantId: string, id: string, input: Equip
       externalRef: input.externalRef !== undefined ? textOrNull(input.externalRef, 80) : existing.externalRef,
     });
     const rows = await runServiceSql(q.text, q.values);
-    if (!rows.length) throw serviceClientError(404, "Equipment not found");
+    if (!rows.length) {
+      const loc = await runServiceSql(
+        "SELECT id FROM public.service_locations WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL",
+        [tenantId, locationId]
+      );
+      if (!loc.length) throw serviceClientError(404, "Location not found");
+      if (modelId) {
+        const model = await runServiceSql(
+          "SELECT id FROM public.service_equipment_models WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL",
+          [tenantId, modelId]
+        );
+        if (!model.length) throw serviceClientError(400, "Model not found");
+      }
+      throw serviceClientError(404, "Equipment not found");
+    }
     return getEquipment(tenantId, equipmentId);
   });
 }
@@ -1225,7 +1236,7 @@ export function findLocationByAddressQuery(
     text:
       "SELECT id FROM public.service_locations WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND deleted_at IS NULL " +
       "AND lower(trim(address)) = lower(trim($3::text)) " +
-      "AND ($4::text = '' OR coalesce(trim(zip), '') = $4::text) " +
+      "AND ($4::text = '' OR coalesce(trim(zip), '') = '' OR coalesce(trim(zip), '') = $4::text) " +
       "ORDER BY created_at ASC LIMIT $5::int",
     values: [tenantId, customerId, address, zip, 1],
   };
