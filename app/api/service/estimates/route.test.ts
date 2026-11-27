@@ -136,7 +136,19 @@ test("present snapshots prices; sign stores IP; invoice uses snapshot", async fu
   );
   assert.equal(invoiced.status, 200);
   const invBody = await invoiced.json();
+  assert.equal(invBody.existing, false);
   assert.equal(Math.round(invBody.invoice.total * 100) / 100, 1323.55);
+  const invoicedAgain = await POST_INV(
+    new Request("http://local.test/api/service/invoices", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ estimateId: D_IDS.estimate }),
+    })
+  );
+  assert.equal(invoicedAgain.status, 200);
+  const againBody = await invoicedAgain.json();
+  assert.equal(againBody.existing, true);
+  assert.equal(againBody.invoice.id, invBody.invoice.id);
   const paid = await POST_PAY(
     new Request("http://local.test/api/service/payments", {
       method: "POST",

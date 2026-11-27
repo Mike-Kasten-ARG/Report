@@ -216,7 +216,12 @@ const mutants = [
     id: "S15",
     name: "invoice existing-row return off",
     apply: function () {
-      patch("invoices", "if (existing[0]) return getInvoice(tenantId, String(existing[0].id));", "", "S15");
+      patch(
+        "invoices",
+        "if (existing[0]) return { invoice: await getInvoice(tenantId, String(existing[0].id)), existing: true };",
+        "",
+        "S15"
+      );
     },
   },
   {

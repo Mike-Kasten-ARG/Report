@@ -323,7 +323,7 @@ test("MF4 P10: invoice header equals snap_total after tax-rate change", async fu
   const signed = await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const snap = money(optionSnap(signed, D_IDS.optionRepair).totals.total);
   await sql("UPDATE public.service_settings SET tax_rate = 0.0875 WHERE tenant_id=$1::uuid", [D_IDS.tenant]);
-  const inv = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  const inv = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   assert.equal(money(inv.total), snap);
   assert.equal(money(inv.total), 1323.55);
 });
@@ -346,13 +346,15 @@ test("MF5 P7: concurrent createInvoice yields one invoice row", async function (
   assert.equal(rows.length, 1);
   const a = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
   const b = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
-  assert.equal(a.id, b.id);
+  assert.equal(a.invoice.id, b.invoice.id);
+  assert.equal(a.existing, true);
+  assert.equal(b.existing, true);
 });
 
 test("MF6 P5: concurrent payments — one 409, ledger equals paid_total", async function () {
   const sql = await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
-  const inv = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  const inv = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   const r = await Promise.all([
     catchErr(recordPayment(D_IDS.tenant, { invoiceId: inv.id, amount: 1000, method: "cash" })),
     catchErr(recordPayment(D_IDS.tenant, { invoiceId: inv.id, amount: 1000, method: "check" })),
@@ -377,7 +379,7 @@ test("MF6 P5: concurrent payments — one 409, ledger equals paid_total", async 
 test("MF6 P6 D4: refunds and odd amounts are 400", async function () {
   await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
-  const inv = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  const inv = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   const refund = await catchErr(recordPayment(D_IDS.tenant, { invoiceId: inv.id, amount: -5000, method: "cash" }));
   assert.equal((refund as { status: number }).status, 400);
   const tiny = await catchErr(recordPayment(D_IDS.tenant, { invoiceId: inv.id, amount: 0.004, method: "cash" }));
@@ -397,7 +399,7 @@ test("MF6 P6 D4: refunds and odd amounts are 400", async function () {
 test("MF6: void invoice payment is 400 Invoice not found", async function () {
   const sql = await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
-  const inv = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  const inv = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   await sql("UPDATE public.service_invoices SET status='void', voided_at=now() WHERE id=$1::uuid", [inv.id]);
   const pay = await catchErr(recordPayment(D_IDS.tenant, { invoiceId: inv.id, amount: 10, method: "cash" }));
   assert.equal((pay as { status: number }).status, 400);
@@ -514,7 +516,7 @@ test("MF8: getEstimate, getInvoice, listInvoices, sign, payment are tenant-scope
   );
   assert.equal((crossSign as { status: number }).status, 404);
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
-  const inv = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  const inv = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   const crossInv = await catchErr(getInvoice(O, inv.id));
   assert.equal((crossInv as { status: number }).status, 404);
   const listed = await listInvoices(O);
@@ -564,7 +566,7 @@ test("M1: invoice CAS binds updated_at::text including microseconds", async func
   ]);
   const shown = await sql("SELECT updated_at::text AS t FROM public.service_estimates WHERE id = $1::uuid", [D_IDS.estimate]);
   assert.match(String(shown[0].t), /123456/);
-  const inv = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  const inv = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   assert.equal(inv.pendingSync, true);
   const rows = await sql("SELECT count(*) n, min(external_ref::text) r FROM public.service_invoices WHERE estimate_id = $1::uuid", [
     D_IDS.estimate,
@@ -669,7 +671,9 @@ test("S15/S16: second invoice create is idempotent (one row, same id)", async fu
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const a = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
   const b = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
-  assert.equal(a.id, b.id);
+  assert.equal(a.invoice.id, b.invoice.id);
+  assert.equal(a.existing, false);
+  assert.equal(b.existing, true);
   const rows = await sql("SELECT count(*) n FROM public.service_invoices WHERE estimate_id = $1::uuid", [D_IDS.estimate]);
   assert.equal(Number(rows[0].n), 1);
 });
@@ -679,7 +683,7 @@ test("S7/S16/S17: child option join, invoice NOT EXISTS, and updated_at CAS stay
   const estimates = readFileSync(join(here, "estimatesStore.ts"), "utf8");
   const invoices = readFileSync(join(here, "invoicesStore.ts"), "utf8");
   assert.match(estimates, /o\.id = \$3::uuid AND e\.id = o\.estimate_id AND e\.tenant_id = o\.tenant_id/);
-  assert.match(invoices, /if \(existing\[0\]\) return getInvoice/);
+  assert.match(invoices, /if \(existing\[0\]\) return \{ invoice: await getInvoice/);
   assert.match(invoices, /AND NOT EXISTS \(/);
   assert.match(invoices, /e\.updated_at = \$3::timestamptz/);
 });

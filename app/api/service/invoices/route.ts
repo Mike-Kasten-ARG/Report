@@ -17,11 +17,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withServiceWrite(request, "service/invoices", async function (ctx) {
     const body = await readJson(request);
-    const invoice = await createInvoiceFromSoldEstimate(ctx.tenantId, {
+    const created = await createInvoiceFromSoldEstimate(ctx.tenantId, {
       estimateId: String(body.estimateId || ""),
       createdBy: ctx.username,
       invoiceDate: body.invoiceDate == null ? null : String(body.invoiceDate),
     });
-    return { invoice: invoice };
+    // 200 + existing:true when this sold estimate already has an invoice. Intended, not 409.
+    return { invoice: created.invoice, existing: created.existing };
   });
 }

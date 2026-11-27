@@ -217,10 +217,13 @@ function invoiceLinesFromSnaps(
   return lines;
 }
 
+/** Second create of the same sold estimate is 200 with existing:true (same id, no duplicate). Not 409. */
+export type InvoiceCreateResult = { invoice: InvoiceDetailDto; existing: boolean };
+
 export async function createInvoiceFromSoldEstimate(
   tenantId: string,
   input: { estimateId: string; createdBy?: string; invoiceDate?: string | null }
-): Promise<InvoiceDetailDto> {
+): Promise<InvoiceCreateResult> {
   const estimateId = requireUuidParam(input.estimateId, "estimateId is required");
   const sql = getSql();
   const header = await sql(
@@ -239,7 +242,7 @@ export async function createInvoiceFromSoldEstimate(
       " AND i.estimate_id = $2::uuid AND i.voided_at IS NULL\n LIMIT 1",
     [tenantId, estimateId]
   );
-  if (existing[0]) return getInvoice(tenantId, String(existing[0].id));
+  if (existing[0]) return { invoice: await getInvoice(tenantId, String(existing[0].id)), existing: true };
   const snapTotal = roundMoney(num(header[0].snap_total));
   const snapSubtotal = roundMoney(num(header[0].snap_subtotal));
   const snapDiscount = roundMoney(num(header[0].snap_discount));
@@ -287,14 +290,14 @@ export async function createInvoiceFromSoldEstimate(
       JSON.stringify(drafts),
     ]
   );
-  if (rows[0]) return getInvoice(tenantId, String(rows[0].id));
+  if (rows[0]) return { invoice: await getInvoice(tenantId, String(rows[0].id)), existing: false };
   const raced = await sql(
     "SELECT i.id FROM public.service_invoices i\n WHERE " +
       serviceTenantSql("i", "$1") +
       " AND i.estimate_id = $2::uuid AND i.voided_at IS NULL\n LIMIT 1",
     [tenantId, estimateId]
   );
-  if (raced[0]) return getInvoice(tenantId, String(raced[0].id));
+  if (raced[0]) return { invoice: await getInvoice(tenantId, String(raced[0].id)), existing: true };
   throw serviceClientError(409, "Estimate was updated by another request");
 }
 
