@@ -106,7 +106,17 @@ test("present snapshots prices; sign stores IP; invoice uses snapshot", async fu
     new Request("http://local.test/api/service/estimates/" + D_IDS.estimate + "/sign", {
       method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9, 10.0.0.1" },
-      body: JSON.stringify({ optionId: D_IDS.optionRepair, signedBy: "Rosa Alvarez", agreed: true }),
+      body: JSON.stringify({
+        optionId: D_IDS.optionRepair,
+        signedBy: "Rosa Alvarez",
+        agreed: true,
+        expectedTotal: presentedBody.estimate.options.find(function (o: { id: string }) {
+          return o.id === D_IDS.optionRepair;
+        }).totals.total,
+        snappedAt: presentedBody.estimate.options.find(function (o: { id: string }) {
+          return o.id === D_IDS.optionRepair;
+        }).snappedAt,
+      }),
     }),
     { params: { id: D_IDS.estimate } }
   );

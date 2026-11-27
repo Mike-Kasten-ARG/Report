@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { D_IDS, openServicePglite, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
+import { D_IDS, openServicePglite, presentThenSign, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
 import { setServiceSqlForTests } from "./dSql";
-import { signEstimate, snapshotEstimatePrices } from "./estimatesStore";
 import { createInvoiceFromSoldEstimate, getInvoice, recordPayment } from "./invoicesStore";
 
 afterEach(function () {
@@ -18,13 +17,7 @@ test("invoice from sold option uses the server snapshot, not live catalog", asyn
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
-  await snapshotEstimatePrices(D_IDS.tenant, D_IDS.estimate);
-  await signEstimate(D_IDS.tenant, D_IDS.estimate, {
-    optionId: D_IDS.optionRepair,
-    signedBy: "Rosa Alvarez",
-    agreed: true,
-    ip: "198.51.100.10",
-  });
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair, { ip: "198.51.100.10" });
   await sql("UPDATE public.service_parts SET price = price + 5000 WHERE tenant_id = $1::uuid", [D_IDS.tenant]);
   const invoice = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate, createdBy: "dana" });
   assert.equal(money(invoice.total), 1323.55);
@@ -38,12 +31,7 @@ test("partial payment maps Card (external) UI to DB card", async function () {
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
-  await snapshotEstimatePrices(D_IDS.tenant, D_IDS.estimate);
-  await signEstimate(D_IDS.tenant, D_IDS.estimate, {
-    optionId: D_IDS.optionRepair,
-    signedBy: "Rosa Alvarez",
-    agreed: true,
-  });
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const created = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
   const partial = await recordPayment(D_IDS.tenant, {
     invoiceId: created.id,
@@ -73,12 +61,7 @@ test("payment larger than remaining balance is rejected", async function () {
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
-  await snapshotEstimatePrices(D_IDS.tenant, D_IDS.estimate);
-  await signEstimate(D_IDS.tenant, D_IDS.estimate, {
-    optionId: D_IDS.optionRepair,
-    signedBy: "Rosa Alvarez",
-    agreed: true,
-  });
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const created = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
   await assert.rejects(
     function () {

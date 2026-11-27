@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { D_IDS, openServicePglite, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
+import { D_IDS, openServicePglite, presentThenSign, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
 import { setServiceSqlForTests } from "./dSql";
-import { declineEstimate, getEstimate, presentEstimate, signEstimate, snapshotEstimatePrices } from "./estimatesStore";
+import { declineEstimate, getEstimate, presentEstimate, signEstimate } from "./estimatesStore";
 
 afterEach(function () {
   setServiceSqlForTests(null);
@@ -60,11 +60,7 @@ test("sign stores signer name, time, and IP and keeps snapshot", async function 
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
-  await snapshotEstimatePrices(D_IDS.tenant, D_IDS.estimate);
-  const signed = await signEstimate(D_IDS.tenant, D_IDS.estimate, {
-    optionId: D_IDS.optionRepair,
-    signedBy: "Rosa Alvarez",
-    agreed: true,
+  const signed = await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair, {
     ip: "203.0.113.44",
   });
   assert.equal(signed.status, "sold");
