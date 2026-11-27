@@ -68,6 +68,17 @@ test("service is not a tenant_product_access entitlement (no ALTER, separate tab
   assert.doesNotMatch(read("app/lib/auth/productAccess.sql"), /service/);
 });
 
+test("New job is only on the fully set-up shell, not Pick-one-company or Setup needed", function () {
+  const layout = read("app/service/layout.tsx");
+  const pickIdx = layout.indexOf("service-pick-tenant");
+  const setupIdx = layout.indexOf("ServiceSetupNeeded");
+  const barIdx = layout.lastIndexOf("<ServiceTopBar");
+  assert.ok(pickIdx >= 0 && setupIdx >= 0 && barIdx > pickIdx && barIdx > setupIdx);
+  assert.doesNotMatch(read("app/components/service/ServiceShell.tsx"), /ServiceNewJobButton|service-new-job/);
+  assert.match(read("app/components/service/ServiceTopBar.tsx"), /data-testid="service-new-job"/);
+  assert.doesNotMatch(read("app/components/service/ServiceSetupNeeded.tsx"), /service-new-job|ServiceNewJobButton/);
+});
+
 test("AppShell mounts ServiceShell for /service only; layout gates and shows Setup needed", function () {
   const shell = read("app/components/AppShell.tsx");
   assert.match(shell, /isServicePath\(path\)\) return "service"/);
