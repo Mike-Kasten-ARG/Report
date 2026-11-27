@@ -10,7 +10,6 @@ import {
   isServiceUniqueViolation,
   requireUuid,
   runServiceSql,
-  runServiceTxn,
   serviceClientError,
   wrapServiceDb,
 } from "./b/storeSql";
@@ -966,21 +965,30 @@ export async function removeBomLine(tenantId: string, modelId: string, partId: s
   });
 }
 
+export function swapBomPartQuery(tenantId: string, modelId: string, fromPartId: string, toPartId: string): { text: string; values: unknown[] } {
+  return {
+    text:
+      "WITH gone AS (" +
+      "DELETE FROM public.service_model_bom b WHERE b.tenant_id = $1::uuid AND b.model_id = $2::uuid AND b.part_id = $3::uuid " +
+      "AND EXISTS (SELECT 1 FROM public.service_parts p WHERE p.tenant_id = $1::uuid AND p.id = $4::uuid AND p.deleted_at IS NULL) " +
+      "AND EXISTS (SELECT 1 FROM public.service_equipment_models m WHERE m.tenant_id = $1::uuid AND m.id = $2::uuid AND m.deleted_at IS NULL) " +
+      "RETURNING b.qty, b.sort_order) " +
+      "INSERT INTO public.service_model_bom (tenant_id, model_id, part_id, qty, sort_order) " +
+      "SELECT $1::uuid, $2::uuid, $4::uuid, gone.qty, gone.sort_order FROM gone " +
+      "ON CONFLICT (model_id, part_id) DO UPDATE SET qty = EXCLUDED.qty, sort_order = EXCLUDED.sort_order " +
+      "RETURNING model_id, part_id",
+    values: [tenantId, modelId, fromPartId, toPartId],
+  };
+}
+
 export async function swapBomPart(tenantId: string, modelId: string, fromPartId: string, toPartId: string): Promise<ServiceEquipmentModel> {
   const model = await getModel(tenantId, modelId);
   const fromId = requireUuid(fromPartId, "Part is required");
   const toId = requireUuid(toPartId, "Part is required");
-  const existing = model.bom.find(function (line) {
-    return line.partId === fromId;
-  });
-  if (!existing) throw serviceClientError(400, "Part is required");
   return wrapServiceDb(async function () {
-    await requirePartInTenant(tenantId, toId);
-    const txn = await runServiceTxn([
-      deleteBomLineQuery(tenantId, model.id, fromId),
-      upsertBomQuery(tenantId, model.id, toId, existing.qty, existing.sortOrder),
-    ]);
-    if (!txn[txn.length - 1].length) throw serviceClientError(400, "Part is required");
+    const q = swapBomPartQuery(tenantId, model.id, fromId, toId);
+    const rows = await runServiceSql(q.text, q.values);
+    if (!rows.length) throw serviceClientError(400, "Part is required");
     return getModel(tenantId, model.id);
   });
 }

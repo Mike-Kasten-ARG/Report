@@ -26,6 +26,7 @@ import {
   updateModelQuery,
   updatePartQuery,
   updateServiceQuery,
+  swapBomPartQuery,
   upsertBomQuery,
 } from "./pricebookStore";
 
@@ -152,6 +153,11 @@ test("pricebook SQL references every typed $n", function () {
   assert.match(bomInsert.text, /m\.tenant_id = \$1::uuid/);
   assert.doesNotMatch(bomInsert.text, /\bVALUES\b/);
   check(deleteBomLineQuery(TENANT, MODEL, PART));
+  const swapSql = swapBomPartQuery(TENANT, MODEL, PART, SVC);
+  check(swapSql);
+  assert.match(swapSql.text, /^WITH gone AS \(/);
+  assert.match(swapSql.text, /p\.tenant_id = \$1::uuid/);
+  assert.match(swapSql.text, /m\.tenant_id = \$1::uuid/);
 });
 
 test("listModels fake sql stays tenant-scoped", async function () {

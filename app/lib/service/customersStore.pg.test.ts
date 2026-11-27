@@ -16,7 +16,7 @@ import {
   updateCustomer,
   updateEquipment,
 } from "./customersStore";
-import { addBomLine, createModel, createPart, listModels } from "./pricebookStore";
+import { addBomLine, createModel, createPart, listModels, swapBomPart } from "./pricebookStore";
 import { commitFromCsv, previewAndRecord, setImportAuditForTests } from "./importServiceTitan";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -446,6 +446,47 @@ test("locations re-import with only Customer ID, Address and City adds 0 locatio
       [TENANT]
     );
     assert.equal(Number((count.rows[0] as { n?: number }).n || 0), 1);
+  });
+});
+
+test("locations re-import matches when the existing zip is blank", async function () {
+  await withPglite(async function (db) {
+    const customer = await createCustomer(TENANT, "mike", { name: "Rosa Alvarez", phone: "(555) 201-4410", externalRef: "ST-C1" });
+    await createLocation(TENANT, {
+      customerId: customer.id,
+      label: "Home",
+      address: "418 Birchwood Ln",
+      city: "Maple Grove",
+      zip: "",
+      isPrimary: true,
+    });
+    const result = await commitFromCsv({
+      tenantId: TENANT,
+      createdBy: "mike",
+      entity: "locations",
+      filename: "loc-blankzip.csv",
+      csvText: "Customer ID,Address,City,ZIP\nST-C1,418 Birchwood Ln,Maple Grove,10001\n",
+      mapping: { customer_external_ref: "Customer ID", address: "Address", city: "City", zip: "ZIP" },
+    });
+    assert.equal(result.inserted, 0);
+    const count = await db.query(
+      "SELECT COUNT(*)::int AS n FROM public.service_locations WHERE tenant_id = $1::uuid AND deleted_at IS NULL",
+      [TENANT]
+    );
+    assert.equal(Number((count.rows[0] as { n?: number }).n || 0), 1);
+  });
+});
+
+test("swapBomPart replaces the line in one statement", async function () {
+  await withPglite(async function () {
+    const from = await createPart(TENANT, { sku: "CAP-FROM", name: "From cap", cost: 10, price: 100, laborHours: 0.5 });
+    const to = await createPart(TENANT, { sku: "CAP-TO", name: "To cap", cost: 12, price: 120, laborHours: 0.5 });
+    const model = await createModel(TENANT, { sku: "MDL-SWAP", name: "Swap model", cost: 100, price: 200, installHours: 1 });
+    await addBomLine(TENANT, model.id, from.id, 2);
+    const swapped = await swapBomPart(TENANT, model.id, from.id, to.id);
+    assert.equal(swapped.bom.length, 1);
+    assert.equal(swapped.bom[0].partId, to.id);
+    assert.equal(swapped.bom[0].qty, 2);
   });
 });
 
