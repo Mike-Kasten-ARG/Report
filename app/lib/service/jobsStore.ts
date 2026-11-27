@@ -100,16 +100,33 @@ function mapListRow(row: Record<string, unknown>): JobListRow {
 }
 
 /**
+ * Upper bound on service_jobs.duration_hours enforced by the DB constraint
+ * service_jobs_duration_hours_range_chk (duration_hours > 0 AND <= 24). The app only
+ * writes JOB_DURATIONS (max MAX_DURATION_HOURS = 8); the DB ceiling is wider so
+ * imports and manual fixes keep headroom. Lookbacks below rely on this CHECK:
+ * a row with start + duration > X must start after X - DB_MAX_DURATION_HOURS.
+ * Keep this in step with the constraint (see migrations service-jobs-duration-check).
+ */
+export const DB_MAX_DURATION_HOURS = 24;
+const LOOKBACK_SQL = "interval '" + DB_MAX_DURATION_HOURS + " hours'";
+
+/**
  * True overlap: start < other_end AND other_start < end, from start + duration.
- * No lower bound on scheduled_start: create/update cap duration_hours at
- * MAX_DURATION_HOURS, but there is no CHECK, so a lookback of that constant
- * would miss a longer row (see D-N3). Index-friendly lookback needs DDL.
+ * Fixed lookback scheduled_start >= start - DB_MAX_DURATION_HOURS is implied by
+ * start + duration > start param under the CHECK, so results are unchanged, and
+ * it gives (tenant_id, scheduled_start) a bounded range (service_jobs_board_idx).
  */
 function overlapRangeSql(alias: string, startParam: string, endParam: string): string {
   return (
     " AND " +
     alias +
     ".scheduled_start IS NOT NULL AND " +
+    alias +
+    ".scheduled_start >= " +
+    startParam +
+    "::timestamptz - " +
+    LOOKBACK_SQL +
+    " AND " +
     alias +
     ".scheduled_start < " +
     endParam +
@@ -120,6 +137,20 @@ function overlapRangeSql(alias: string, startParam: string, endParam: string): s
     ".duration_hours * interval '1 hour') > " +
     startParam +
     "::timestamptz"
+  );
+}
+
+/** Companion window on (tenant_id, scheduled_start): [dayStart - max dur, dayEnd + max dur). */
+function boardLookbackRangeSql(startParam: string, endParam: string): string {
+  return (
+    "j.scheduled_start >= " +
+    startParam +
+    "::timestamptz - " +
+    LOOKBACK_SQL +
+    " AND j.scheduled_start < " +
+    endParam +
+    "::timestamptz + " +
+    LOOKBACK_SQL
   );
 }
 
@@ -932,7 +963,18 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
         " AND j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz",
       boardBounds
     ),
-    sql(boardJobSelect + "NOT (" + boardDayRangeSql("$2", "$3") + ") AND " + overlapCompanionSql, boardBounds),
+    // Spill-in/spill-out companions. Under the duration CHECK a companion j of an in-day d
+    // satisfies d.start - j.dur < j.start < d.start + d.dur, so j.start lies in
+    // [dayStart - 24h, dayEnd + 24h): a bounded index range instead of a full tenant scan.
+    sql(
+      boardJobSelect +
+        boardLookbackRangeSql("$2", "$3") +
+        " AND NOT (" +
+        boardDayRangeSql("$2", "$3") +
+        ") AND " +
+        overlapCompanionSql,
+      boardBounds
+    ),
     sql(
       "SELECT j.id, j.number, j.summary, j.priority, j.duration_hours, j.scheduled_start, c.name AS customer_name, l.address, l.city " +
         "FROM public.service_jobs j INNER JOIN public.service_customers c ON c.id = j.customer_id AND " +
