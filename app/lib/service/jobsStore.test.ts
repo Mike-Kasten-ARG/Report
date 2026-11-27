@@ -946,7 +946,26 @@ test("PGlite: board jobs query lower-bounds scheduled_start to the day window", 
   })[0];
   assert.ok(dayQuery, "expected assigned board day-window query");
   assert.equal(dayQuery.indexOf("OR EXISTS"), -1);
-  assert.equal(dayQuery.indexOf("j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz"), -1);
+  assert.ok(dayQuery.indexOf("j.scheduled_start >= $2::timestamptz AND j.scheduled_start < $3::timestamptz") >= 0);
+  assert.ok(dayQuery.indexOf("j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz") >= 0);
+  await db.close();
+});
+
+test("PGlite: duration 0 at dayStart and duration -1h are off the board with no overlaps", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const dayStart = zonedHourToInstant("2026-11-27", 0, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 0)",
+    [T1, a.customerId, a.locationId, a.techId, dayStart.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1002, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, -1)",
+    [T1, a.customerId, a.locationId, a.techId, dayStart.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.equal(board.jobs.length, 0);
+  assert.equal(board.overlaps.length, 0);
   await db.close();
 });
 
@@ -959,6 +978,34 @@ test("M16: listJobs customer INNER JOIN ON includes tenant predicate", function 
     fn,
     /INNER JOIN public\.service_customers c ON c\.id = j\.customer_id AND "\s*\+\s*serviceTenantSql\("c", "\$1"\)/
   );
+});
+
+test("PGlite: board day query tenant predicate hides another tenant's same-tech same-day job", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const start = zonedHourToInstant("2026-11-27", 9, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T1, a.customerId, a.locationId, a.techId, start.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 2001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T2, a.customerId, a.locationId, a.techId, start.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.deepEqual(
+    board.jobs.map(function (j) {
+      return j.number;
+    }),
+    [1001]
+  );
+  assert.equal(
+    board.jobs.some(function (j) {
+      return j.number === 2001;
+    }),
+    false
+  );
+  await db.close();
 });
 
 test("PGlite M16: listJobs does not leak another tenant's customer name for the same id", async function () {

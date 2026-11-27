@@ -926,7 +926,12 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
         " AND t.deleted_at IS NULL AND t.active ORDER BY t.sort_order, t.name",
       [tenantId]
     ),
-    sql(boardJobSelect + boardDayRangeSql("$2", "$3"), boardBounds),
+    sql(
+      boardJobSelect +
+        boardDayRangeSql("$2", "$3") +
+        " AND j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz",
+      boardBounds
+    ),
     sql(boardJobSelect + "NOT (" + boardDayRangeSql("$2", "$3") + ") AND " + overlapCompanionSql, boardBounds),
     sql(
       "SELECT j.id, j.number, j.summary, j.priority, j.duration_hours, j.scheduled_start, c.name AS customer_name, l.address, l.city " +

@@ -68,6 +68,12 @@ test("JobDetailClient and JobsListClient wire the created toast helpers", functi
   const list = readFileSync(join(here, "JobsListClient.tsx"), "utf8");
   const helpers = readFileSync(join(here, "createdToast.ts"), "utf8");
   assert.match(detail, /createdToastDecision/);
-  assert.match(list, /createdJobHref/);
+  assert.match(detail, /setToast\(decision\.toast\)/);
+  assert.equal(detail.indexOf("setToast(created"), -1);
+  assert.match(detail, /router\.replace\(serviceJobHref\(jobId,/);
+  assert.match(list, /router\.push\(createdJobHref\(href\)\)/);
+  assert.equal(list.indexOf('"created=" +'), -1);
+  assert.equal(list.indexOf("'created=' +"), -1);
+  assert.doesNotMatch(list, /created=\$\{/);
   assert.match(helpers, /created=1/);
 });
