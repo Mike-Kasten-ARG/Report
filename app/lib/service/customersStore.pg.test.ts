@@ -420,3 +420,46 @@ test("restoring a customer also restores locations and equipment from the same d
     assert.equal(units[0].id, unit.id);
   });
 });
+
+test("locations re-import with only Customer ID, Address and City adds 0 locations", async function () {
+  await withPglite(async function (db) {
+    const customer = await createCustomer(TENANT, "mike", { name: "Rosa Alvarez", phone: "(555) 201-4410", externalRef: "ST-C1" });
+    await createLocation(TENANT, {
+      customerId: customer.id,
+      label: "Home",
+      address: "418 Birchwood Ln",
+      city: "Maple Grove",
+      zip: "10001",
+      isPrimary: true,
+    });
+    const result = await commitFromCsv({
+      tenantId: TENANT,
+      createdBy: "mike",
+      entity: "locations",
+      filename: "loc-nozip.csv",
+      csvText: "Customer ID,Address,City\nST-C1,418 Birchwood Ln,Maple Grove\n",
+      mapping: { customer_external_ref: "Customer ID", address: "Address", city: "City" },
+    });
+    assert.equal(result.inserted, 0);
+    const count = await db.query(
+      "SELECT COUNT(*)::int AS n FROM public.service_locations WHERE tenant_id = $1::uuid AND deleted_at IS NULL",
+      [TENANT]
+    );
+    assert.equal(Number((count.rows[0] as { n?: number }).n || 0), 1);
+  });
+});
+
+test("listEquipment customerId filter does not return the other customer's units", async function () {
+  await withPglite(async function () {
+    const a = await createCustomer(TENANT, "mike", { name: "Rosa Alvarez", phone: "(555) 201-4410" });
+    const b = await createCustomer(TENANT, "mike", { name: "Harbor View Dental", phone: "(555) 340-7720" });
+    const locA = await createLocation(TENANT, { customerId: a.id, label: "Home", address: "418 Birchwood Ln", zip: "10001", isPrimary: true });
+    const locB = await createLocation(TENANT, { customerId: b.id, label: "Office", address: "90 Quay St", zip: "10002", isPrimary: true });
+    const eqA = await createEquipment(TENANT, { locationId: locA.id, serial: "SN-A" });
+    await createEquipment(TENANT, { locationId: locB.id, serial: "SN-B" });
+    const listed = await listEquipment(TENANT, { customerId: a.id });
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].id, eqA.id);
+    assert.equal(listed[0].customerId, a.id);
+  });
+});
