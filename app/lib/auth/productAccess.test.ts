@@ -42,7 +42,7 @@ test("master always receives BI + CRM + Collections", function () {
     productsForSession({ isMaster: true, allowedProducts: ["bi"] }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm", "collections", "cycle-count", "truck-routing"]
+    ["bi", "crm", "collections", "service", "cycle-count", "truck-routing"]
   );
 });
 
