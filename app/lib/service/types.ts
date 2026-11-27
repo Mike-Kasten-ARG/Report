@@ -567,6 +567,8 @@ export type ServiceDashboard = {
     soldToday: { total: number; count: number };
     openEstimates: { total: number; count: number };
     unpaidInvoices: { total: number; count: number; avgTicket: number };
+    /** Invoice totals with invoice_date in the calendar month through `date` (not void). */
+    revenueMtd: { invoiced: number; collected: number };
   };
   schedule: ServiceDashboardScheduleItem[];
   waitingEstimates: ServiceDashboardEstimateItem[];
