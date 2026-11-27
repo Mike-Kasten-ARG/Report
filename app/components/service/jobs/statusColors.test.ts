@@ -18,7 +18,9 @@ import {
   TECH_AVATAR_SATURATION,
 } from "./statusColors";
 
-const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "serviceJobs.css"), "utf8");
+const here = dirname(fileURLToPath(import.meta.url));
+const css = readFileSync(join(here, "serviceJobs.css"), "utf8");
+const jobHeader = readFileSync(join(here, "JobHeader.tsx"), "utf8");
 
 function block(src: string, startNeedle: string, endNeedle: string) {
   const start = src.indexOf(startNeedle);
@@ -90,8 +92,20 @@ test("accent-tint chips use theme text at ≥4.5 on 12% tint for 11 schemes × 2
         overlapRatio >= 4.5,
         scheme.id + " " + modes[m] + " overlap chip " + overlapRatio.toFixed(2)
       );
+      const pageRatio = contrastRatio(tokens.text, tokens.dark);
+      assert.ok(
+        pageRatio >= 4.5,
+        scheme.id + " " + modes[m] + " customer link on page " + pageRatio.toFixed(2)
+      );
+      const cardRatio = contrastRatio(tokens.text, tokens.card);
+      assert.ok(
+        cardRatio >= 4.5,
+        scheme.id + " " + modes[m] + " customer link on card " + cardRatio.toFixed(2)
+      );
     }
   }
+  assert.match(jobHeader, /text-m-text underline/);
+  assert.equal(jobHeader.indexOf("text-m-accent"), -1);
 });
 
 test("white initials on hsl(h 50% 28%) are ≥4.5 for every hue", function () {

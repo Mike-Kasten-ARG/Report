@@ -35,7 +35,7 @@ export default function JobHeader({
             <span className="font-medium text-m-text-muted">{job.jobType}</span>
           </h1>
           <p className="mt-1 text-sm text-m-text-muted">
-            <Link href={serviceCustomerHref(detail.customer.id)} className="font-medium text-m-accent underline">
+            <Link href={serviceCustomerHref(detail.customer.id)} className="font-medium text-m-text underline">
               {detail.customer.name}
             </Link>
             {detail.member ? (
