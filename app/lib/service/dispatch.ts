@@ -79,6 +79,10 @@ export function startTimeOptions(dayStart: number, dayEnd: number, duration: num
   return out;
 }
 
+export function formatHourHeader(hour: number): string {
+  return formatHour(hour).replace(":00 ", " ");
+}
+
 export function formatHour(hour: number): string {
   let h = Math.floor(hour);
   const minutes = Math.round((hour - h) * 60);
@@ -468,4 +472,105 @@ export function layoutJobOnBoard(
   if (!slice) return null;
   const box = jobBlockLayout(slice, gridStart, pxPerHour);
   return { slice: slice, left: box.left, width: box.width };
+}
+
+/** Pixels to scroll so the working-hours band starts at the left of the timeline. 0 when the grid already starts at the band. */
+export function initialScrollLeft(gridStart: number, dayStartHour: number, pxPerHour: number): number {
+  if (dayStartHour <= gridStart) return 0;
+  return (dayStartHour - gridStart) * pxPerHour;
+}
+
+export function scrollLeftToHour(hour: number, gridStart: number, pxPerHour: number): number {
+  const x = (hour - gridStart) * pxPerHour;
+  return x < 0 ? 0 : x;
+}
+
+export function scrollLeftToShowEnd(
+  endHour: number,
+  gridStart: number,
+  pxPerHour: number,
+  clientWidth: number,
+  techColPx: number
+): number {
+  const contentRight = techColPx + (endHour - gridStart) * pxPerHour;
+  const next = contentRight - clientWidth;
+  return next < 0 ? 0 : next;
+}
+
+/** Hide the cue once the scroller has reached the click target (job edge in view). */
+export function offHoursCueRevealed(side: "before" | "after", scrollLeft: number, targetScrollLeft: number): boolean {
+  if (side === "before") return scrollLeft > targetScrollLeft + 1;
+  return scrollLeft < targetScrollLeft - 1;
+}
+
+export type OffHoursCueInfo = {
+  count: number;
+  bandHour: number;
+  targetStartHour: number;
+  targetEndHour: number;
+};
+
+export function beforeHoursCue(
+  jobs: BoardLayoutJob[],
+  dateYmd: string,
+  tz: string,
+  dayStartHour: number
+): OffHoursCueInfo | null {
+  let count = 0;
+  let earliest = Infinity;
+  let earliestEnd = Infinity;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+    if (!slice) continue;
+    if (slice.startHour < dayStartHour) {
+      count += 1;
+      if (slice.startHour < earliest) {
+        earliest = slice.startHour;
+        earliestEnd = slice.endHour;
+      }
+    }
+  }
+  if (count === 0) return null;
+  return { count: count, bandHour: dayStartHour, targetStartHour: earliest, targetEndHour: earliestEnd };
+}
+
+export function afterHoursCue(
+  jobs: BoardLayoutJob[],
+  dateYmd: string,
+  tz: string,
+  dayEndHour: number
+): OffHoursCueInfo | null {
+  let count = 0;
+  let latestStart = -Infinity;
+  let latestEnd = -Infinity;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+    if (!slice) continue;
+    if (slice.endHour > dayEndHour) {
+      count += 1;
+      if (slice.endHour > latestEnd) {
+        latestStart = slice.startHour;
+        latestEnd = slice.endHour;
+      }
+    }
+  }
+  if (count === 0) return null;
+  return { count: count, bandHour: dayEndHour, targetStartHour: latestStart, targetEndHour: latestEnd };
+}
+
+export function offHoursCueLabel(
+  side: "before" | "after",
+  count: number,
+  bandHour: number,
+  compact?: boolean
+): string {
+  if (compact) {
+    return side === "before" ? "← " + count + " earlier" : count + " later →";
+  }
+  const jobs = count === 1 ? "1 job" : count + " jobs";
+  const hour = formatHourHeader(bandHour);
+  if (side === "before") return "← " + jobs + " before " + hour;
+  return jobs + " after " + hour + " →";
 }

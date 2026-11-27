@@ -96,6 +96,18 @@ test("hours-band and off-hours tints keep muted and body text at ≥4.5 for 11 s
   assert.match(css, /--m-border-hex, #1e3348/);
   assert.match(css, /--m-card-hex, #121a28/);
   assert.doesNotMatch(css, /fill="var\(/);
+  const cueBlock = block(css, ".svc-offhours-cue {", ".svc-offhours-cue-before");
+  assert.match(cueBlock, /background:\s*var\(--m-card-hex, #121a28\)/);
+  assert.match(cueBlock, /color:\s*var\(--m-text-hex, #ffffff\)/);
+  for (let i = 0; i < COLOR_SCHEMES.length; i++) {
+    const scheme = COLOR_SCHEMES[i];
+    const modes: Array<"light" | "dark"> = ["light", "dark"];
+    for (let m = 0; m < modes.length; m++) {
+      const tokens = appearanceTokens(modes[m], scheme.tokens);
+      const ratio = contrastRatio(tokens.text, tokens.card);
+      assert.ok(ratio >= 4.5, scheme.id + " " + modes[m] + " cue text on solid card " + ratio.toFixed(2));
+    }
+  }
 });
 
 test("accent-tint chips use theme text at ≥4.5 on 12% tint for 11 schemes × 2 themes", function () {

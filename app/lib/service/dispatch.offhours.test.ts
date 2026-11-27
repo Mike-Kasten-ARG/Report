@@ -9,7 +9,12 @@ import {
   formatHour,
   hourColumnIndex,
   jobBlockLayout,
+  afterHoursCue,
+  beforeHoursCue,
+  initialScrollLeft,
   layoutJobOnBoard,
+  offHoursCueLabel,
+  offHoursCueRevealed,
   visibleJobSlice,
   withDayDefaults,
   workingHoursBand,
@@ -250,6 +255,70 @@ test("exact-midnight start and end produce no continues markers", function () {
   assert.equal(endSlice.endHour, 24);
   assert.equal(endSlice.continuesBefore, false);
   assert.equal(endSlice.continuesAfter, false);
+});
+
+test("initialScrollLeft puts the working band at the timeline left", function () {
+  assert.equal(initialScrollLeft(1, 7, PX), 6 * PX);
+  assert.equal(initialScrollLeft(7, 7, PX), 0);
+  assert.equal(initialScrollLeft(6, 7, PX), 1 * PX);
+  const settings = withDayDefaults(null);
+  const inHours = jobAt(DAY, 8, 2, settings.timezone);
+  const grid = boardGridRange([inHours], DAY, settings.timezone, settings.dayStartHour, settings.dayEndHour);
+  assert.equal(initialScrollLeft(grid.gridStart, settings.dayStartHour, PX), 0);
+});
+
+test("before/after hour cues count assigned jobs and format header hours", function () {
+  const early = jobAt(DAY, 1, 2);
+  const one = beforeHoursCue([early], DAY, TZ, 7);
+  assert.ok(one);
+  assert.equal(one.count, 1);
+  assert.equal(offHoursCueLabel("before", one.count, 7), "← 1 job before 7 AM");
+  assert.equal(offHoursCueLabel("before", one.count, 7, true), "← 1 earlier");
+
+  const twoEarly = beforeHoursCue([jobAt(DAY, 1, 1), jobAt(DAY, 5, 1)], DAY, TZ, 7);
+  assert.ok(twoEarly);
+  assert.equal(twoEarly.count, 2);
+  assert.equal(offHoursCueLabel("before", twoEarly.count, 7), "← 2 jobs before 7 AM");
+
+  const late = afterHoursCue([jobAt(DAY, 21, 2)], DAY, TZ, 19);
+  assert.ok(late);
+  assert.equal(late.count, 1);
+  assert.equal(offHoursCueLabel("after", late.count, 19), "1 job after 7 PM →");
+  assert.equal(offHoursCueLabel("after", late.count, 19, true), "1 later →");
+
+  const midnight = zonedHourToInstant(DAY, 22, TZ);
+  const day1 = afterHoursCue(
+    [{ scheduledStart: midnight.toISOString(), durationHours: 4, startHour: 22 }],
+    DAY,
+    TZ,
+    19
+  );
+  assert.ok(day1);
+  assert.equal(day1.count, 1);
+  assert.equal(day1.targetEndHour, 24);
+
+  const inside = beforeHoursCue([jobAt(DAY, 8, 2)], DAY, TZ, 7);
+  const insideAfter = afterHoursCue([jobAt(DAY, 8, 2)], DAY, TZ, 19);
+  assert.equal(inside, null);
+  assert.equal(insideAfter, null);
+
+  assert.equal(offHoursCueRevealed("before", 6 * PX, 0), true);
+  assert.equal(offHoursCueRevealed("before", 0, 0), false);
+  assert.equal(offHoursCueRevealed("after", 0, 10 * PX), true);
+  assert.equal(offHoursCueRevealed("after", 10 * PX, 10 * PX), false);
+});
+
+test("BoardGrid sets scrollLeft from initialScrollLeft in an effect keyed on date", function () {
+  const src = readFileSync(join(repoRoot, "app/components/service/dispatch/BoardGrid.tsx"), "utf8");
+  assert.match(src, /el\.scrollLeft\s*=\s*initialScrollLeft\(grid\.gridStart,\s*board\.dayStartHour,\s*pxPerHour\);/);
+  assert.match(src, /useEffect/);
+  assert.match(src, /\[\s*board\.date,/);
+  assert.match(src, /grid\.gridStart/);
+  assert.match(src, /data-svc-board-scroll/);
+  assert.match(src, /data-svc-offhours-cue="before"/);
+  assert.match(src, /data-svc-offhours-cue="after"/);
+  assert.match(src, /behavior:\s*"smooth"/);
+  assert.doesNotMatch(src, /el\.scrollLeft\s*=\s*initialScrollLeft\([^;]*smooth/);
 });
 
 test("TechRow and BoardGrid pass gridStart into layoutJobOnBoard and workingHoursBand", function () {

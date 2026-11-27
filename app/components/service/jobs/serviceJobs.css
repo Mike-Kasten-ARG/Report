@@ -120,6 +120,55 @@ html[data-theme="light"] {
   -webkit-overflow-scrolling: touch;
 }
 
+.svc-board-frame {
+  position: relative;
+}
+
+.svc-offhours-cue {
+  position: absolute;
+  top: 6px;
+  z-index: 4;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--m-border-hex, #1e3348);
+  background: var(--m-card-hex, #121a28);
+  color: var(--m-text-hex, #ffffff);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  pointer-events: auto;
+}
+
+.svc-offhours-cue-before {
+  left: 8px;
+}
+
+.svc-offhours-cue-after {
+  right: 8px;
+}
+
+.svc-offhours-cue:focus-visible {
+  outline: 2px solid var(--m-accent-hex, #0b57d0);
+  outline-offset: 2px;
+}
+
+.svc-offhours-cue-narrow {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .svc-offhours-cue-wide {
+    display: none;
+  }
+  .svc-offhours-cue-narrow {
+    display: inline;
+  }
+}
+
 .svc-hours-band {
   background: color-mix(in srgb, var(--m-accent-hex, #0b57d0) 8%, transparent);
 }
