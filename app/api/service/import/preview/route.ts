@@ -1,0 +1,64 @@
+import { IMPORT_MAX_BYTES, bytesToCsvText, previewAndRecord, requireEntity } from "../../../../lib/service/importServiceTitan";
+import { serviceClientError } from "../../../../lib/service/_b_contract_shim";
+import { withServiceWrite, readJsonBody } from "../../../../lib/service/_b_api";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+async function readImportPayload(request: Request): Promise<{
+  entity: string;
+  filename: string;
+  csvText: string;
+  mapping: Record<string, string | null | undefined>;
+}> {
+  const contentType = String(request.headers.get("content-type") || "");
+  if (contentType.indexOf("multipart/form-data") >= 0) {
+    const form = await request.formData();
+    const file = form.get("file");
+    const entity = String(form.get("entity") || "");
+    const mappingRaw = String(form.get("mapping") || "");
+    let mapping: Record<string, string | null | undefined> = {};
+    if (mappingRaw) {
+      try {
+        mapping = JSON.parse(mappingRaw);
+      } catch {
+        mapping = {};
+      }
+    }
+    if (!file || typeof file === "string") throw serviceClientError(400, "File is required");
+    const blob = file as File;
+    if (blob.size > IMPORT_MAX_BYTES) throw serviceClientError(400, "File is too large");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return {
+      entity: entity,
+      filename: blob.name || "upload.csv",
+      csvText: bytesToCsvText(bytes, blob.name),
+      mapping: mapping,
+    };
+  }
+  const body = await readJsonBody(request);
+  const csvText = String(body.csvText || body.csv || "");
+  if (!csvText) throw serviceClientError(400, "File is required");
+  if (Buffer.byteLength(csvText, "utf8") > IMPORT_MAX_BYTES) throw serviceClientError(400, "File is too large");
+  return {
+    entity: String(body.entity || ""),
+    filename: String(body.filename || "upload.csv"),
+    csvText: csvText,
+    mapping: (body.mapping && typeof body.mapping === "object" ? body.mapping : {}) as Record<string, string | null>,
+  };
+}
+
+export async function POST(request: Request) {
+  return withServiceWrite(request, "service/import/preview", async function (auth) {
+    const payload = await readImportPayload(request);
+    const preview = await previewAndRecord({
+      tenantId: auth.tenantId,
+      createdBy: auth.username,
+      entity: requireEntity(payload.entity),
+      filename: payload.filename,
+      csvText: payload.csvText,
+      mapping: payload.mapping,
+    });
+    return preview;
+  });
+}

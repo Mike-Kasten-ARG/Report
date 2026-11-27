@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./_b_contract_shim";
+import {
+  IMPORT_MAX_ROWS,
+  bytesToCsvText,
+  classifyRow,
+  insertImportBatchQuery,
+  mappedValues,
+  parseCsv,
+  parseImportFile,
+  suggestMapping,
+  validateMapping,
+} from "./importServiceTitan";
+
+test("parseCsv handles quoting, commas, and header variants", function () {
+  const csv = 'Name,Phone,"Address, line"\n"Alvarez, Rosa","555-201-4410","418 Birchwood Ln"\nHarbor View Dental,555-340-7720,"90 Quay St, Suite 2"\n';
+  const parsed = parseCsv(csv);
+  assert.deepEqual(parsed.headers, ["Name", "Phone", "Address, line"]);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.rows[0][0], "Alvarez, Rosa");
+  assert.equal(parsed.rows[1][2], "90 Quay St, Suite 2");
+});
+
+test("escaped quotes and BOM survive parsing", function () {
+  const csv = '\uFEFFName,Notes\n"Dana ""Dee"" Whitfield","He said ""ok"""\n';
+  const parsed = parseCsv(csv);
+  assert.equal(parsed.headers[0], "Name");
+  assert.equal(parsed.rows[0][0], 'Dana "Dee" Whitfield');
+  assert.equal(parsed.rows[0][1], 'He said "ok"');
+});
+
+test("suggestMapping matches ServiceTitan header variants", function () {
+  const customers = suggestMapping(["Customer ID", "Customer Name", "Phone Number", "E-mail", "Type"], "customers");
+  assert.equal(customers.external_ref, "Customer ID");
+  assert.equal(customers.name, "Customer Name");
+  assert.equal(customers.phone, "Phone Number");
+  assert.equal(customers.email, "E-mail");
+  assert.equal(customers.customer_type, "Type");
+
+  const parts = suggestMapping(["Item Code", "Item Name", "Sale Price", "Unit Cost", "Hours"], "pricebook_parts");
+  assert.equal(parts.sku, "Item Code");
+  assert.equal(parts.name, "Item Name");
+  assert.equal(parts.price, "Sale Price");
+  assert.equal(parts.cost, "Unit Cost");
+  assert.equal(parts.labor_hours, "Hours");
+});
+
+test("mappedValues applies a user mapping, not fixed headers", function () {
+  const headers = ["Account", "Tel"];
+  const mapping = { name: "Account", phone: "Tel", email: null };
+  const values = mappedValues(headers, ["Rosa", "555"], mapping);
+  assert.equal(values.name, "Rosa");
+  assert.equal(values.phone, "555");
+  assert.equal(values.email, undefined);
+});
+
+test("required mapping is enforced", function () {
+  assert.throws(
+    function () {
+      validateMapping("customers", { name: null });
+    },
+    /Required column is not mapped/
+  );
+});
+
+test("row cap rejects oversized CSVs", function () {
+  const headers = "Name\n";
+  const lines = [];
+  for (let i = 0; i < IMPORT_MAX_ROWS + 2; i++) lines.push("Row " + i);
+  assert.throws(
+    function () {
+      parseImportFile(headers + lines.join("\n"), "customers");
+    },
+    /Too many rows/
+  );
+});
+
+test("xlsx zip signature is rejected with a CSV instruction", function () {
+  const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00]);
+  assert.throws(
+    function () {
+      bytesToCsvText(bytes, "export.xlsx");
+    },
+    /Save the ServiceTitan export as CSV/
+  );
+});
+
+test("file size cap", function () {
+  const bytes = new Uint8Array(2 * 1024 * 1024 + 1);
+  assert.throws(
+    function () {
+      bytesToCsvText(bytes, "big.csv");
+    },
+    /too large/i
+  );
+});
+
+test("bad rows classify as error; missing name/sku", async function () {
+  const lookups = {
+    customerByRef: async function () {
+      return null;
+    },
+    customerByName: async function () {
+      return null;
+    },
+    locationByRef: async function () {
+      return null;
+    },
+    equipmentByRef: async function () {
+      return null;
+    },
+    partBySku: async function () {
+      return null;
+    },
+    serviceBySku: async function () {
+      return null;
+    },
+    modelBySku: async function () {
+      return null;
+    },
+  };
+  const missingName = await classifyRow("customers", { name: "" }, lookups);
+  assert.equal(missingName.action, "error");
+  const missingSku = await classifyRow("pricebook_parts", { sku: "", name: "Cap" }, lookups);
+  assert.equal(missingSku.action, "error");
+});
+
+test("dedupe classifies existing ST id / SKU as update", async function () {
+  const lookups = {
+    customerByRef: async function (ref: string) {
+      return ref === "C1" ? { id: "cust-1" } : null;
+    },
+    customerByName: async function () {
+      return null;
+    },
+    locationByRef: async function () {
+      return null;
+    },
+    equipmentByRef: async function () {
+      return null;
+    },
+    partBySku: async function (sku: string) {
+      return sku.toUpperCase() === "CAP-455-440" ? { id: "part-1" } : null;
+    },
+    serviceBySku: async function () {
+      return null;
+    },
+    modelBySku: async function () {
+      return null;
+    },
+  };
+  const customer = await classifyRow("customers", { name: "Rosa", external_ref: "C1" }, lookups);
+  assert.equal(customer.action, "update");
+  const fresh = await classifyRow("customers", { name: "Rosa", external_ref: "C9" }, lookups);
+  assert.equal(fresh.action, "insert");
+  const part = await classifyRow("pricebook_parts", { sku: "CAP-455-440", name: "Cap" }, lookups);
+  assert.equal(part.action, "update");
+});
+
+test("import batch insert SQL is fully typed", function () {
+  const q = insertImportBatchQuery({
+    tenantId: "11111111-1111-1111-1111-111111111111",
+    entity: "customers",
+    filename: "customers.csv",
+    rowCount: 2,
+    inserted: 2,
+    updated: 0,
+    skipped: 0,
+    errors: [],
+    status: "committed",
+    createdBy: "mike",
+  });
+  assertServiceSqlBinds(q.text, q.values);
+  assert.match(q.text, /tenant_id/);
+});
+
+test("fake sql bind check runs on batch insert", async function () {
+  let seen = 0;
+  setServiceQueryForTests(
+    fakeServiceSql(function (text, values) {
+      seen += 1;
+      assert.match(text, /service_import_batches/);
+      assert.equal(values[1], "customers");
+      return [{ id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" }];
+    })
+  );
+  try {
+    const { recordImportBatch } = await import("./importServiceTitan");
+    const id = await recordImportBatch({
+      tenantId: "11111111-1111-1111-1111-111111111111",
+      entity: "customers",
+      filename: "c.csv",
+      rowCount: 1,
+      inserted: 1,
+      updated: 0,
+      skipped: 0,
+      errors: [],
+      status: "preview",
+      createdBy: "mike",
+    });
+    assert.equal(id, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    assert.equal(seen, 1);
+  } finally {
+    setServiceQueryForTests(null);
+  }
+});

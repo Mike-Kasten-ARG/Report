@@ -1,0 +1,21 @@
+import { withServiceRead, withServiceWrite, readJsonBody } from "../../../../lib/service/_b_api";
+import { createServiceItem, listServices } from "../../../../lib/service/pricebookStore";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  return withServiceRead(request, "service/pricebook/services", async function (auth) {
+    const { searchParams } = new URL(request.url);
+    const services = await listServices(auth.tenantId, searchParams.get("q") || "");
+    return { services: services };
+  });
+}
+
+export async function POST(request: Request) {
+  return withServiceWrite(request, "service/pricebook/services", async function (auth) {
+    const body = await readJsonBody(request);
+    const service = await createServiceItem(auth.tenantId, body);
+    return { service: service };
+  });
+}

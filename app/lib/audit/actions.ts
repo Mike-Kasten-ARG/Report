@@ -84,6 +84,13 @@ export const AUDIT_ACTIONS = {
   CRM_ACTIVITY_NOTE_CREATE: "crm.activity.note.create",
   CRM_USER_SALESMAN_CHANGE: "crm.user_salesman.change",
   CRM_USER_ACCESS_CHANGE: "crm.user_access.change",
+  SERVICE_CUSTOMER_DELETE: "service.customer.delete",
+  SERVICE_LOCATION_DELETE: "service.location.delete",
+  SERVICE_EQUIPMENT_DELETE: "service.equipment.delete",
+  SERVICE_PART_DELETE: "service.part.delete",
+  SERVICE_SERVICE_DELETE: "service.service.delete",
+  SERVICE_MODEL_DELETE: "service.model.delete",
+  SERVICE_IMPORT_COMMIT: "service.import.commit",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -167,6 +174,13 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "crm.activity.note.create": "CRM activity note",
   "crm.user_salesman.change": "CRM salesman mapping",
   "crm.user_access.change": "CRM user access",
+  "service.customer.delete": "Service customer deleted",
+  "service.location.delete": "Service location deleted",
+  "service.equipment.delete": "Service equipment deleted",
+  "service.part.delete": "Service part deleted",
+  "service.service.delete": "Service catalog item deleted",
+  "service.model.delete": "Service equipment model deleted",
+  "service.import.commit": "ServiceTitan import committed",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -248,6 +262,13 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.CRM_ACTIVITY_NOTE_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_ACTIVITY_NOTE_CREATE] },
   { value: AUDIT_ACTIONS.CRM_USER_SALESMAN_CHANGE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_USER_SALESMAN_CHANGE] },
   { value: AUDIT_ACTIONS.CRM_USER_ACCESS_CHANGE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_USER_ACCESS_CHANGE] },
+  { value: AUDIT_ACTIONS.SERVICE_CUSTOMER_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_CUSTOMER_DELETE] },
+  { value: AUDIT_ACTIONS.SERVICE_LOCATION_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_LOCATION_DELETE] },
+  { value: AUDIT_ACTIONS.SERVICE_EQUIPMENT_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_EQUIPMENT_DELETE] },
+  { value: AUDIT_ACTIONS.SERVICE_PART_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_PART_DELETE] },
+  { value: AUDIT_ACTIONS.SERVICE_SERVICE_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_SERVICE_DELETE] },
+  { value: AUDIT_ACTIONS.SERVICE_MODEL_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_MODEL_DELETE] },
+  { value: AUDIT_ACTIONS.SERVICE_IMPORT_COMMIT, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_IMPORT_COMMIT] },
 ];
 
 export function auditActionLabel(action: string) {
