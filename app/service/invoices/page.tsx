@@ -57,7 +57,7 @@ export default function InvoicesPage() {
                 <a href={serviceInvoiceHref(row.id)} className="font-medium hover:underline">
                   INV-{row.number}
                 </a>
-                <InvoiceStatusChip status={row.status} />
+                <InvoiceStatusChip status={row.status} pendingSync={row.pendingSync} />
               </div>
               <p className="mt-2 text-sm">{row.customerName}</p>
               <p className="text-xs text-m-text-muted">{formatServiceLongDate(row.invoiceDate, timezone)}</p>
@@ -96,7 +96,7 @@ export default function InvoicesPage() {
                   <td className="px-4 py-3">{formatServiceLongDate(row.invoiceDate, timezone)}</td>
                   <td className="px-4 py-3 tabular-nums">{formatMoney(row.total)}</td>
                   <td className="px-4 py-3">
-                    <InvoiceStatusChip status={row.status} />
+                    <InvoiceStatusChip status={row.status} pendingSync={row.pendingSync} />
                   </td>
                 </tr>
               );

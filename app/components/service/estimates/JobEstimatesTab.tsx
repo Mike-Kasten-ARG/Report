@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PickOneTenantNotice from "../../PickOneTenantNotice";
+import JobTabSkeleton from "../JobTabSkeleton";
 import { DEFAULT_PRICING_SETTINGS } from "../../../lib/service/pricing";
 import {
   type CompanySettings,
@@ -42,31 +43,36 @@ export default function JobEstimatesTab({
   const [pickOne, setPickOne] = useState(false);
   const [error, setError] = useState("");
   const [picker, setPicker] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async function () {
-    const res = await fetch("/api/service/estimates?jobId=" + encodeURIComponent(jobId));
-    const body = await res.json().catch(function () {
-      return {};
-    });
-    if (res.status === 400 && isPickOneTenantError(body)) {
-      setPickOne(true);
-      return;
+    try {
+      const res = await fetch("/api/service/estimates?jobId=" + encodeURIComponent(jobId));
+      const body = await res.json().catch(function () {
+        return {};
+      });
+      if (res.status === 400 && isPickOneTenantError(body)) {
+        setPickOne(true);
+        return;
+      }
+      if (!res.ok) {
+        setError(body.error || "Could not load estimates");
+        return;
+      }
+      const rows = body.estimates || [];
+      if (!rows.length) {
+        setEstimate(null);
+        return;
+      }
+      const id = estimateId || rows[0].id;
+      const detail = await fetch("/api/service/estimates/" + encodeURIComponent(id));
+      const packed = await detail.json();
+      if (packed.estimate) setEstimate(packed.estimate);
+      if (packed.catalog) setCatalog(packed.catalog);
+      if (packed.settings) setSettings(packed.settings);
+    } finally {
+      setLoaded(true);
     }
-    if (!res.ok) {
-      setError(body.error || "Could not load estimates");
-      return;
-    }
-    const rows = body.estimates || [];
-    if (!rows.length) {
-      setEstimate(null);
-      return;
-    }
-    const id = estimateId || rows[0].id;
-    const detail = await fetch("/api/service/estimates/" + encodeURIComponent(id));
-    const packed = await detail.json();
-    if (packed.estimate) setEstimate(packed.estimate);
-    if (packed.catalog) setCatalog(packed.catalog);
-    if (packed.settings) setSettings(packed.settings);
   }, [estimateId, jobId]);
 
   useEffect(function () {
@@ -89,6 +95,9 @@ export default function JobEstimatesTab({
 
   if (pickOne) return <PickOneTenantNotice title="Estimates" />;
   if (error) return <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>;
+  if (!loaded) {
+    return <JobTabSkeleton label="Loading estimates" />;
+  }
   if (!estimate) {
     return (
       <div className="rounded-xl border border-dashed border-m-border p-8 text-center">

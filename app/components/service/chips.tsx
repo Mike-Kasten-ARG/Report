@@ -20,7 +20,27 @@ export function EstimateStatusChip({ status }: { status: EstimateStatus }) {
   );
 }
 
-export function InvoiceStatusChip({ status }: { status: InvoiceStatus }) {
+export function InvoiceStatusChip({
+  status,
+  pendingSync,
+}: {
+  status: InvoiceStatus;
+  pendingSync?: boolean;
+}) {
+  if (pendingSync) {
+    return (
+      <span className="inline-flex flex-wrap items-center justify-end gap-1">
+        <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+          Pending sync
+        </span>
+        {status !== "unpaid" && status !== "draft" ? (
+          <span className="inline-flex rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-500/20 dark:text-sky-200">
+            {INVOICE_STATUS_LABEL[status]}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
   const tone =
     status === "paid"
       ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
@@ -28,7 +48,9 @@ export function InvoiceStatusChip({ status }: { status: InvoiceStatus }) {
         ? "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200"
         : status === "void"
           ? "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200"
-          : "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200";
+          : status === "draft"
+            ? "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200"
+            : "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200";
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{INVOICE_STATUS_LABEL[status]}</span>
   );

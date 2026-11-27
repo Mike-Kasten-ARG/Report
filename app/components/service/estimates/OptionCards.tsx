@@ -39,7 +39,7 @@ export default function OptionCards({
           >
             <div className="flex items-start justify-between gap-2">
               <p className="font-semibold">{option.name}</p>
-              {sold ? <span className="text-xs text-emerald-300">Approved</span> : null}
+              {sold ? <span className="text-xs text-emerald-800 dark:text-emerald-300">Approved</span> : null}
             </div>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(option.totals.total)}</p>
             <p className="mt-1 text-xs text-m-text-muted">{option.mix}</p>

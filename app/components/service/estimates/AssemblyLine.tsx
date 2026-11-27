@@ -72,7 +72,7 @@ export default function AssemblyLine({
     <div className="rounded-xl border border-m-border bg-m-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">
             Equipment
           </span>
           <p className="mt-1 font-medium">
@@ -124,7 +124,9 @@ export default function AssemblyLine({
       {line.mode === "repair" && advice ? (
         <div
           className={`mt-3 rounded-lg px-3 py-2 text-sm ${
-            advice.leansReplace ? "bg-amber-500/10 text-amber-100" : "bg-emerald-500/10 text-emerald-100"
+            advice.leansReplace
+              ? "bg-amber-500/10 text-amber-900 dark:text-amber-100"
+              : "bg-emerald-500/10 text-emerald-900 dark:text-emerald-100"
           }`}
         >
           <p>
