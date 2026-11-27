@@ -76,6 +76,10 @@ test("New job is only on the fully set-up shell, not Pick-one-company or Setup n
   assert.ok(pickIdx >= 0 && setupIdx >= 0 && barIdx > pickIdx && barIdx > setupIdx);
   assert.doesNotMatch(read("app/components/service/ServiceShell.tsx"), /ServiceNewJobButton|service-new-job/);
   assert.match(read("app/components/service/ServiceTopBar.tsx"), /data-testid="service-new-job"/);
+  assert.match(read("app/components/service/ServiceTopBar.tsx"), /no-print/);
+  assert.match(read("app/components/service/ServiceTopBar.tsx"), /bg-m-btn-primary/);
+  assert.match(read("app/components/service/ServiceTopBar.tsx"), /text-m-btn-primary-fg/);
+  assert.match(read("app/globals.css"), /@media print \{[\s\S]*\.no-print \{/);
   assert.doesNotMatch(read("app/components/service/ServiceSetupNeeded.tsx"), /service-new-job|ServiceNewJobButton/);
 });
 

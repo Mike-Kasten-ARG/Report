@@ -110,6 +110,8 @@ test("first-paint scripts use askmike.theme and do not flash light as default", 
   assert.match(THEME_BOOTSTRAP_SCRIPT, /askmike\.theme/);
   assert.match(THEME_BOOTSTRAP_SCRIPT, /data-color-scheme/);
   assert.match(THEME_BOOTSTRAP_SCRIPT, /mode==='light'/);
+  assert.match(THEME_BOOTSTRAP_SCRIPT, /--m-btn-primary-bg/);
+  assert.match(THEME_BOOTSTRAP_SCRIPT, /--m-btn-primary-fg/);
 });
 
 test("root layout applies appearance before first paint", function () {

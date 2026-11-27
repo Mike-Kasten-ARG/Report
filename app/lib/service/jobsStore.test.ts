@@ -643,7 +643,7 @@ test("PGlite N8: edit event records field names; reopen clears canceled_reason",
   await db.close();
 });
 
-test("PGlite: unassigned board list is lowest job number first", async function () {
+test("PGlite: unassigned board list is newest job number first", async function () {
   const { db, sql } = await setup();
   const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
   await createJob(T1, { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", summary: "Later" }, office, sql);
@@ -653,7 +653,7 @@ test("PGlite: unassigned board list is lowest job number first", async function 
     board.unassigned.map(function (j) {
       return j.number;
     }),
-    [1001, 1002]
+    [1002, 1001]
   );
   await db.close();
 });
@@ -924,5 +924,112 @@ test("PGlite D-N4: board overlaps require at least one job on the displayed day"
   const board = await loadBoard(T1, "2026-12-10", sql);
   assert.equal(board.jobs.length, 0);
   assert.equal(board.overlaps.length, 0);
+  await db.close();
+});
+
+test("PGlite: board jobs query lower-bounds scheduled_start to the day window", async function () {
+  const { db } = await setup();
+  const queries: string[] = [];
+  const sql: ServiceSql = async function (q, p) {
+    queries.push(q);
+    const res = await db.query(q, p || []);
+    return res.rows as Record<string, unknown>[];
+  };
+  await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  await loadBoard(T1, "2026-11-27", sql);
+  const dayQuery = queries.filter(function (q) {
+    return (
+      q.indexOf("j.technician_id IS NOT NULL") >= 0 &&
+      q.indexOf("j.scheduled_start >= $2::timestamptz AND j.scheduled_start < $3::timestamptz") >= 0 &&
+      q.indexOf("NOT (") < 0
+    );
+  })[0];
+  assert.ok(dayQuery, "expected assigned board day-window query");
+  assert.equal(dayQuery.indexOf("OR EXISTS"), -1);
+  assert.ok(dayQuery.indexOf("j.scheduled_start >= $2::timestamptz AND j.scheduled_start < $3::timestamptz") >= 0);
+  assert.ok(dayQuery.indexOf("j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz") >= 0);
+  await db.close();
+});
+
+test("PGlite: duration 0 at dayStart and duration -1h are off the board with no overlaps", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const dayStart = zonedHourToInstant("2026-11-27", 0, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 0)",
+    [T1, a.customerId, a.locationId, a.techId, dayStart.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1002, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, -1)",
+    [T1, a.customerId, a.locationId, a.techId, dayStart.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.equal(board.jobs.length, 0);
+  assert.equal(board.overlaps.length, 0);
+  await db.close();
+});
+
+test("M16: listJobs customer INNER JOIN ON includes tenant predicate", function () {
+  const src = readFileSync(join(here, "jobsStore.ts"), "utf8");
+  const start = src.indexOf("export async function listJobs");
+  const end = src.indexOf("export async function", start + "export async function".length);
+  const fn = src.slice(start, end < 0 ? src.length : end);
+  assert.match(
+    fn,
+    /INNER JOIN public\.service_customers c ON c\.id = j\.customer_id AND "\s*\+\s*serviceTenantSql\("c", "\$1"\)/
+  );
+});
+
+test("PGlite: board day query tenant predicate hides another tenant's same-tech same-day job", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const start = zonedHourToInstant("2026-11-27", 9, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T1, a.customerId, a.locationId, a.techId, start.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 2001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T2, a.customerId, a.locationId, a.techId, start.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.deepEqual(
+    board.jobs.map(function (j) {
+      return j.number;
+    }),
+    [1001]
+  );
+  assert.equal(
+    board.jobs.some(function (j) {
+      return j.number === 2001;
+    }),
+    false
+  );
+  await db.close();
+});
+
+test("PGlite M16: listJobs does not leak another tenant's customer name for the same id", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Alice Alpha", tech: "Tech A" });
+  await db.exec("ALTER TABLE public.service_customers DROP CONSTRAINT service_customers_pkey CASCADE");
+  await sql(
+    "INSERT INTO public.service_customers (id, tenant_id, name) VALUES ($1::uuid, $2::uuid, 'Tenant B Leak')",
+    [a.customerId, T2]
+  );
+  await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", summary: "M16" },
+    office,
+    sql
+  );
+  const listed = await listJobs(T1, {}, sql);
+  assert.equal(listed.jobs.length, 1);
+  assert.equal(listed.jobs[0].customerName, "Alice Alpha");
+  assert.equal(
+    listed.jobs.some(function (j) {
+      return j.customerName === "Tenant B Leak";
+    }),
+    false
+  );
   await db.close();
 });

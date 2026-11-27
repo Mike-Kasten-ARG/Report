@@ -7,6 +7,7 @@ import { DEFAULT_TIMEZONE } from "../../../lib/service/dispatch";
 import { fetchFormOptions, fetchJobs, JobsRequestError } from "../../../lib/service/jobsClient";
 import { isJobStatus, type JobCounts, type JobListRow, type JobStatus } from "../../../lib/service/jobsModel";
 import { SERVICE_JOBS_HREF } from "../../../lib/service/routes";
+import { createdJobHref } from "./createdToast";
 import NewJobModal from "../NewJobModal";
 import JobStatusPills from "./JobStatusPills";
 import JobsTable from "./JobsTable";
@@ -114,8 +115,7 @@ export default function JobsListClient({
         onClose={closeModal}
         onCreated={function (href) {
           closeModal();
-          const join = href.indexOf("?") >= 0 ? "&" : "?";
-          router.push(href + join + "created=1");
+          router.push(createdJobHref(href));
         }}
       />
     </div>

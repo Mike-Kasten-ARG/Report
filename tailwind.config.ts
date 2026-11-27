@@ -18,6 +18,8 @@ const config: Config = {
         "m-accent": "rgb(var(--m-accent) / <alpha-value>)",
         "m-on-accent": "rgb(var(--m-on-accent) / <alpha-value>)",
         "m-accent-2": "rgb(var(--m-accent-2) / <alpha-value>)",
+        "m-btn-primary": "rgb(var(--m-btn-primary-bg) / <alpha-value>)",
+        "m-btn-primary-fg": "rgb(var(--m-btn-primary-fg) / <alpha-value>)",
         "kpi-primary": "rgb(var(--kpi-primary) / <alpha-value>)",
         "kpi-secondary": "rgb(var(--kpi-secondary) / <alpha-value>)",
         "alert-critical": "rgb(var(--alert-critical) / <alpha-value>)",

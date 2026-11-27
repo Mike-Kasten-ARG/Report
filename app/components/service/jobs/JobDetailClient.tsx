@@ -24,7 +24,7 @@ import {
   type JobDetailDto,
   type JobStatus,
 } from "../../../lib/service/jobsModel";
-import { createdToastText } from "./createdToast";
+import { createdToastDecision } from "./createdToast";
 import { SERVICE_JOBS_HREF, serviceJobHref, type ServiceJobTab } from "../../../lib/service/routes";
 import JobHeader from "./JobHeader";
 import JobOverviewTab from "./JobOverviewTab";
@@ -101,19 +101,20 @@ export default function JobDetailClient({
 
   useEffect(
     function () {
-      if (!created || createdShown.current) return;
-      if (created !== "1") {
-        createdShown.current = true;
-        router.replace(serviceJobHref(jobId, active === "overview" ? undefined : active), { scroll: false });
-        return;
-      }
-      if (loading) return;
+      if (createdShown.current) return;
+      const decision = createdToastDecision({
+        created: created,
+        loading: loading,
+        notFound: notFound,
+        job: detail ? detail.job : null,
+      });
+      if (decision.waitForLoad) return;
+      if (!decision.stripCreatedParam && !decision.toast) return;
       createdShown.current = true;
-      if (!notFound && detail) {
-        const text = createdToastText(created, detail.job);
-        if (text) setToast(text);
+      if (decision.toast) setToast(decision.toast);
+      if (decision.stripCreatedParam) {
+        router.replace(serviceJobHref(jobId, active === "overview" ? undefined : active), { scroll: false });
       }
-      router.replace(serviceJobHref(jobId, active === "overview" ? undefined : active), { scroll: false });
     },
     [created, loading, notFound, detail, jobId, router, active]
   );
