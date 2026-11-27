@@ -64,7 +64,14 @@ export const SERVICE_SEQUENCE_START: Record<ServiceSequenceKind, number> = {
 /** Minimal query surface: neon() in prod, a fake or PGlite adapter in tests. */
 export type ServiceSql = (query: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 
+/** Test-only: point getServiceSql() at a fake or PGlite adapter. Pass null to restore. */
+let sqlOverrideForTests: ServiceSql | null = null;
+export function setServiceSqlForTests(sql: ServiceSql | null) {
+  sqlOverrideForTests = sql;
+}
+
 export function getServiceSql(): ServiceSql {
+  if (sqlOverrideForTests) return sqlOverrideForTests;
   const sql = getBiSql() as unknown as {
     (q: string, p?: unknown[]): Promise<unknown>;
     query?: (q: string, p?: unknown[]) => Promise<unknown>;
