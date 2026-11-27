@@ -40,6 +40,7 @@ export const IMPORT_PREVIEW_ROWS = 25;
 export const IMPORT_MAX_DURATION_S = 300;
 export const IMPORT_COMMIT_BUDGET_MS = IMPORT_MAX_DURATION_S * 1000 - 45000;
 export const IMPORT_EXTRA_CELLS_MESSAGE = "Row has extra columns";
+export const IMPORT_STOPPED_TOO_LONG = "Import stopped because it ran too long";
 
 let importNow = function () {
   return Date.now();
@@ -110,6 +111,9 @@ export type ImportCommitResult = {
   inserted: number;
   updated: number;
   skipped: number;
+  imported: number;
+  total: number;
+  partial: boolean;
   errors: ImportRowError[];
   batchId: string;
   status: "committed" | "failed" | "partial";
@@ -1051,7 +1055,7 @@ export async function commitImport(opts: {
       const rowNum = i + 2;
       if (importNow() - started >= IMPORT_COMMIT_BUDGET_MS) {
         budgetStopped = true;
-        errors.push({ row: rowNum, message: "Import stopped because it ran too long" });
+        errors.push({ row: rowNum, message: IMPORT_STOPPED_TOO_LONG });
         counts.skipped += opts.rows.length - i;
         break;
       }
@@ -1131,12 +1135,16 @@ export async function commitImport(opts: {
           inserted: counts.inserted,
           updated: counts.updated,
           skipped: counts.skipped,
+          imported: counts.inserted + counts.updated,
+          total: opts.rows.length,
+          partial: status === "partial",
           rowCount: opts.rows.length,
           status: status,
         },
       });
     }
   }
+  const imported = counts.inserted + counts.updated;
   return {
     entity: opts.entity,
     filename: opts.filename,
@@ -1144,6 +1152,9 @@ export async function commitImport(opts: {
     inserted: counts.inserted,
     updated: counts.updated,
     skipped: counts.skipped,
+    imported: imported,
+    total: opts.rows.length,
+    partial: status === "partial",
     errors: errors,
     batchId: batchId,
     status: status,
@@ -1195,11 +1206,67 @@ export async function commitFromCsv(opts: {
   });
 }
 
+export function parseImportBatchErrors(raw: unknown): ImportRowError[] {
+  let value: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+  const out: ImportRowError[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const row = value[i] as { row?: unknown; message?: unknown };
+    out.push({ row: Number(row && row.row) || 0, message: String(row && row.message ? row.message : "") });
+  }
+  return out;
+}
+
+function importBatchImported(row: Record<string, unknown>): number {
+  return (Number(row.inserted) || 0) + (Number(row.updated) || 0);
+}
+
+export function isPartialImportBatch(row: Record<string, unknown>): boolean {
+  if (String(row.status) === "partial" || row.partial === true) return true;
+  if (String(row.status) !== "failed") return false;
+  const errors = parseImportBatchErrors(row.errors);
+  for (let i = 0; i < errors.length; i++) {
+    if (errors[i].message === IMPORT_STOPPED_TOO_LONG) return true;
+  }
+  return importBatchImported(row) > 0;
+}
+
+export function mapImportBatch(row: Record<string, unknown>): Record<string, unknown> {
+  const imported = importBatchImported(row);
+  const total = Number(row.row_count != null ? row.row_count : row.total) || 0;
+  const partial = isPartialImportBatch(row);
+  return Object.assign({}, row, {
+    imported: imported,
+    total: total,
+    partial: partial,
+    errors: parseImportBatchErrors(row.errors),
+    status: partial ? "partial" : String(row.status || ""),
+  });
+}
+
+export function importProgressText(imported: number, total: number): string {
+  return imported + " of " + total + " imported";
+}
+
+export function importBatchStatusText(batch: { partial?: boolean; status?: string; imported?: number; total?: number }): string {
+  if (batch.partial || batch.status === "partial") {
+    return "Partial (" + Number(batch.imported || 0) + " of " + Number(batch.total || 0) + ")";
+  }
+  return String(batch.status || "");
+}
+
 export function listImportBatchesQuery(tenantId: string, limit: number): { text: string; values: unknown[] } {
   return {
     text:
       "SELECT id, entity, filename, row_count, inserted, updated, skipped, errors, status, created_by, created_at, committed_at " +
-      "FROM public.service_import_batches WHERE tenant_id = $1::uuid AND status = 'committed' ORDER BY created_at DESC LIMIT $2::int",
+      "FROM public.service_import_batches WHERE tenant_id = $1::uuid AND status IN ('committed', 'failed') ORDER BY created_at DESC LIMIT $2::int",
     values: [tenantId, limit],
   };
 }
@@ -1208,6 +1275,12 @@ export async function listImportBatches(tenantId: string, limit = 50): Promise<R
   const cap = Math.min(Math.max(Number(limit) || 50, 1), 200);
   return wrapServiceDb(async function () {
     const q = listImportBatchesQuery(tenantId, cap);
-    return runServiceSql(q.text, q.values);
+    const rows = await runServiceSql(q.text, q.values);
+    const out: Record<string, unknown>[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const mapped = mapImportBatch(rows[i] as Record<string, unknown>);
+      if (mapped.status === "committed" || mapped.status === "partial") out.push(mapped);
+    }
+    return out;
   });
 }

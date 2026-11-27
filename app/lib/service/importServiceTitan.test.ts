@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./b/storeSql";
-import { commitFromCsv, classifyRow, customerByNameQuery, insertImportBatchQuery, listImportBatchesQuery, locationByCustomerExternalRefQuery, mappedValues, parseCsv, parseImportFile, rowHasExtraCells, suggestMapping, validateMapping, IMPORT_COMMIT_BUDGET_MS, IMPORT_MAX_DURATION_S, IMPORT_MAX_ROWS, bytesToCsvText } from "./importServiceTitan";
+import { commitFromCsv, classifyRow, customerByNameQuery, insertImportBatchQuery, listImportBatchesQuery, locationByCustomerExternalRefQuery, mappedValues, parseCsv, parseImportFile, rowHasExtraCells, suggestMapping, validateMapping, IMPORT_COMMIT_BUDGET_MS, IMPORT_MAX_DURATION_S, IMPORT_MAX_ROWS, IMPORT_STOPPED_TOO_LONG, bytesToCsvText, importBatchStatusText, importProgressText, mapImportBatch } from "./importServiceTitan";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -268,11 +268,39 @@ test("import commit budget is below the route maxDuration", function () {
   assert.ok(IMPORT_COMMIT_BUDGET_MS < IMPORT_MAX_DURATION_S * 1000);
 });
 
-test("listImportBatches SQL is tenant-scoped and committed-only", function () {
+test("listImportBatches SQL is tenant-scoped and lists committed and failed (no preview)", function () {
   const q = listImportBatchesQuery("11111111-1111-1111-1111-111111111111", 50);
   assertServiceSqlBinds(q.text, q.values);
   assert.match(q.text, /tenant_id = \$1::uuid/);
-  assert.match(q.text, /status = 'committed'/);
+  assert.match(q.text, /status IN \('committed', 'failed'\)/);
+  assert.doesNotMatch(q.text, /preview/);
+});
+
+test("commit and list batch public shape is imported/total/partial, Partial (X of Y)", function () {
+  const mapped = mapImportBatch({
+    id: "b1",
+    filename: "parts.csv",
+    status: "failed",
+    inserted: 1,
+    updated: 0,
+    row_count: 2,
+    errors: [{ row: 3, message: IMPORT_STOPPED_TOO_LONG }],
+  });
+  assert.equal(mapped.status, "partial");
+  assert.equal(mapped.imported, 1);
+  assert.equal(mapped.total, 2);
+  assert.equal(mapped.partial, true);
+  assert.equal(importProgressText(1, 2), "1 of 2 imported");
+  assert.equal(importBatchStatusText(mapped), "Partial (1 of 2)");
+  const emptyFail = mapImportBatch({
+    status: "failed",
+    inserted: 0,
+    updated: 0,
+    row_count: 1,
+    errors: [{ row: 2, message: "Name is required" }],
+  });
+  assert.equal(emptyFail.status, "failed");
+  assert.equal(emptyFail.partial, false);
 });
 
 test("import customer-by-name and location-by-customer-ref SQL are tenant-scoped (T28/T29)", function () {

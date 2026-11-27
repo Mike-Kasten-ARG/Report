@@ -10,6 +10,7 @@ import {
   IMPORT_COMMIT_BUDGET_MS,
   IMPORT_EXTRA_CELLS_MESSAGE,
   commitFromCsv,
+  listImportBatches,
   previewAndRecord,
   setImportAuditForTests,
   setImportNowForTests,
@@ -336,14 +337,26 @@ test("commitImport stops at the 240s budget with a final status and an audit row
     assert.equal(result.inserted, 1);
     assert.equal(result.skipped, 1);
     assert.equal(result.status, "partial");
+    assert.equal(result.imported, 1);
+    assert.equal(result.total, 2);
+    assert.equal(result.partial, true);
     assert.ok(result.errors.some(function (row) {
       return /too long/.test(row.message);
     }));
     assert.equal(audits, 1);
     assert.equal(auditAfter && auditAfter.status, "partial");
+    assert.equal(auditAfter && auditAfter.imported, 1);
+    assert.equal(auditAfter && auditAfter.total, 2);
+    assert.equal(auditAfter && auditAfter.partial, true);
     const batch = await db.query("SELECT status, inserted, skipped FROM public.service_import_batches WHERE tenant_id = $1::uuid", [TENANT]);
     assert.equal(String((batch.rows[0] as { status?: string }).status), "failed");
     assert.equal(Number((batch.rows[0] as { inserted?: number }).inserted), 1);
+    const listed = await listImportBatches(TENANT);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].status, "partial");
+    assert.equal(listed[0].imported, 1);
+    assert.equal(listed[0].total, 2);
+    assert.equal(listed[0].partial, true);
     const parts = await db.query("SELECT COUNT(*)::int AS n FROM public.service_parts WHERE tenant_id = $1::uuid AND deleted_at IS NULL", [TENANT]);
     assert.equal(Number((parts.rows[0] as { n?: number }).n || 0), 1);
   });

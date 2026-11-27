@@ -570,11 +570,32 @@ test("import name, customer-ref location, and batch list predicates stay tenant-
       status: "committed",
       createdBy: "mike",
     });
+    const partialId = await recordImportBatch({
+      tenantId: TENANT,
+      entity: "customers",
+      filename: "partial.csv",
+      rowCount: 4,
+      inserted: 2,
+      updated: 0,
+      skipped: 2,
+      errors: [{ row: 4, message: "Import stopped because it ran too long" }],
+      status: "failed",
+      createdBy: "mike",
+    });
 
     const listed = await listImportBatches(TENANT);
-    assert.equal(listed.length, 1);
-    assert.equal(String(listed[0].id), committedId);
-    assert.equal(String(listed[0].filename), "ok.csv");
+    assert.equal(listed.length, 2);
+    const byName: Record<string, Record<string, unknown>> = {};
+    for (let i = 0; i < listed.length; i++) byName[String(listed[i].filename)] = listed[i];
+    assert.equal(String(byName["ok.csv"].id), committedId);
+    assert.equal(String(byName["ok.csv"].status), "committed");
+    assert.equal(String(byName["partial.csv"].id), partialId);
+    assert.equal(String(byName["partial.csv"].status), "partial");
+    assert.equal(byName["partial.csv"].imported, 2);
+    assert.equal(byName["partial.csv"].total, 4);
+    assert.equal(byName["partial.csv"].partial, true);
+    assert.equal(byName["failed.csv"], undefined);
+    assert.equal(byName["preview.csv"], undefined);
     const otherListed = await listImportBatches(OTHER);
     assert.equal(otherListed.length, 1);
     assert.equal(String(otherListed[0].filename), "other.csv");

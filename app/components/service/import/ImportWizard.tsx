@@ -48,11 +48,31 @@ export default function ImportWizard() {
   const [preview, setPreview] = useState<PreviewRow[]>([]);
   const [counts, setCounts] = useState({ insert: 0, update: 0, skip: 0, errors: [] as { row: number; message: string }[] });
   const [step, setStep] = useState<"upload" | "map" | "preview" | "done">("upload");
-  const [result, setResult] = useState<{ inserted: number; updated: number; skipped: number; status: string } | null>(null);
+  const [result, setResult] = useState<{
+    inserted: number;
+    updated: number;
+    skipped: number;
+    imported: number;
+    total: number;
+    partial: boolean;
+    status: string;
+    errors: { row: number; message: string }[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<number>();
   const [busy, setBusy] = useState(false);
-  const [batches, setBatches] = useState<{ id: string; entity: string; filename: string; status: string; inserted: number; updated: number; created_at: string }[]>([]);
+  const [batches, setBatches] = useState<{
+    id: string;
+    entity: string;
+    filename: string;
+    status: string;
+    inserted: number;
+    updated: number;
+    imported?: number;
+    total?: number;
+    partial?: boolean;
+    created_at: string;
+  }[]>([]);
 
   const loadMeta = useCallback(function () {
     fetch(SERVICE_IMPORT_API, { cache: "no-store" })
@@ -146,7 +166,18 @@ export default function ImportWizard() {
     });
     setBusy(false);
     if (!body) return;
-    setResult({ inserted: body.inserted || 0, updated: body.updated || 0, skipped: body.skipped || 0, status: body.status || "committed" });
+    const inserted = body.inserted || 0;
+    const updated = body.updated || 0;
+    setResult({
+      inserted: inserted,
+      updated: updated,
+      skipped: body.skipped || 0,
+      imported: body.imported != null ? body.imported : inserted + updated,
+      total: body.total != null ? body.total : body.rowCount || 0,
+      partial: !!body.partial || body.status === "partial",
+      status: body.status || "committed",
+      errors: Array.isArray(body.errors) ? body.errors : [],
+    });
     setStep("done");
     loadMeta();
   }
@@ -231,7 +262,14 @@ export default function ImportWizard() {
       ) : null}
       {step === "done" && result ? (
         <div className="rounded-lg border border-m-border bg-m-card p-4">
-          <p className="text-white">Imported {ENTITY_LABELS[entity]}: {result.inserted} new, {result.updated} updated, {result.skipped} skipped{result.status === "partial" ? ". Partial — import stopped because it ran too long." : "."}</p>
+          <p className="text-white">{result.imported} of {result.total} imported{result.partial ? " (partial)" : ""}.</p>
+          {result.errors.length ? (
+            <ul className="mt-2 space-y-1 text-sm text-alert-critical">
+              {result.errors.map(function (row) {
+                return <li key={row.row + "-" + row.message}>Row {row.row}: {row.message}</li>;
+              })}
+            </ul>
+          ) : null}
           <button type="button" className={btnPrimary + " mt-4"} onClick={function () { setStep("upload"); setResult(null); setCsvText(""); setFile(null); }}>Import another file</button>
         </div>
       ) : null}
@@ -241,7 +279,10 @@ export default function ImportWizard() {
         {batches.length === 0 ? <p className="text-sm text-m-text-muted">None yet.</p> : (
           <ul className="space-y-1 text-sm text-white/80">
             {batches.map(function (b) {
-              return <li key={b.id}>{b.filename || b.entity} · {b.status} · +{b.inserted} / {b.updated} updated</li>;
+              const imported = b.imported != null ? b.imported : (b.inserted || 0) + (b.updated || 0);
+              const total = b.total != null ? b.total : 0;
+              const label = b.partial || b.status === "partial" ? "Partial (" + imported + " of " + total + ")" : b.status;
+              return <li key={b.id}>{b.filename || b.entity} · {label}</li>;
             })}
           </ul>
         )}

@@ -39,11 +39,13 @@ test("import preview shows mapped fields instead of raw JSON", function () {
   assert.doesNotMatch(src, /JSON\.stringify\(row\.values\)/);
 });
 
-test("import done step shows a distinct partial status when the budget stops the commit", function () {
+test("import done step shows X of Y imported plus row errors; recent batches show Partial (X of Y)", function () {
   const src = read("app/components/service/import/ImportWizard.tsx");
-  assert.match(src, /status: body\.status/);
-  assert.match(src, /result\.status === "partial"/);
-  assert.match(src, /Partial — import stopped because it ran too long/);
+  assert.match(src, /result\.imported\} of \{result\.total\} imported/);
+  assert.match(src, /result\.errors\.map/);
+  assert.match(src, /Row \{row\.row\}: \{row\.message\}/);
+  assert.match(src, /Partial \(" \+ imported \+ " of " \+ total \+ "\)/);
+  assert.doesNotMatch(src, /Partial — import stopped because it ran too long/);
 });
 
 test("equipment serials expose the full value at 390 via title", function () {
