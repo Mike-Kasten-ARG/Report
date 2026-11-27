@@ -443,12 +443,20 @@ test("MF7 P12: invoicing writes status:invoiced event; canceled is not updated",
 
   const sql2 = await fresh();
   await sql2("UPDATE public.service_jobs SET status='canceled' WHERE id=$1::uuid", [D_IDS.job]);
+  await sql2(
+    "INSERT INTO public.service_jobs (id, tenant_id, number, customer_id, location_id, job_type, summary, status)\n VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::uuid, $6, $7, $8)",
+    ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee1", D_IDS.tenant, 1043, D_IDS.customer, D_IDS.location, "Repair", "extra", "scheduled"]
+  );
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
   const canceled = (await sql2("SELECT status FROM public.service_jobs WHERE id=$1::uuid", [D_IDS.job]))[0];
   assert.equal(canceled.status, "canceled");
   const ev2 = await sql2("SELECT count(*) n FROM public.service_job_events WHERE job_id=$1::uuid", [D_IDS.job]);
   assert.equal(Number(ev2[0].n), 0);
+  const extraCanceled = (
+    await sql2("SELECT status FROM public.service_jobs WHERE id=$1::uuid", ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee1"])
+  )[0];
+  assert.equal(extraCanceled.status, "scheduled");
 });
 
 test("MF8: invoice from draft is 400; last option and qty guards", async function () {
@@ -691,6 +699,36 @@ async function sqlishCount(): Promise<number> {
   ]);
   return Number(rows[0].n);
 }
+
+test("M7: setLineParts qty change on a 4-part line does not 500", async function () {
+  await fresh();
+  const before = await getEstimate(D_IDS.tenant, D_IDS.estimate);
+  const line = before.options
+    .find(function (o) {
+      return o.id === D_IDS.optionRepair;
+    })
+    ?.lines.find(function (l) {
+      return l.id === D_IDS.lineRepairAsm;
+    });
+  assert.ok(line);
+  assert.equal(Object.keys(line!.parts).length, 4);
+  assert.equal(line!.parts[D_IDS.partCap], 1);
+  const next = Object.assign({}, line!.parts, { [D_IDS.partCap]: 2 });
+  const after = await setLineParts(D_IDS.tenant, D_IDS.estimate, D_IDS.lineRepairAsm, next);
+  const updated = after.options
+    .find(function (o) {
+      return o.id === D_IDS.optionRepair;
+    })
+    ?.lines.find(function (l) {
+      return l.id === D_IDS.lineRepairAsm;
+    });
+  assert.ok(updated);
+  assert.equal(updated!.parts[D_IDS.partCap], 2);
+  assert.equal(updated!.parts[D_IDS.partCon], 1);
+  assert.equal(updated!.parts[D_IDS.partCfm], 1);
+  assert.equal(updated!.parts[D_IDS.partR410], 2);
+  assert.equal(Object.keys(updated!.parts).length, 4);
+});
 
 test("S15/S16: second invoice create is idempotent (one row, same id)", async function () {
   const sql = await fresh();

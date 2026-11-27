@@ -1073,8 +1073,8 @@ async function replaceLineParts(
       "gate AS (\n SELECT 1 AS ok FROM line\n WHERE (SELECT COUNT(*) FROM wanted) = (SELECT COUNT(*) FROM ok)\n),\n" +
       "del AS (\n DELETE FROM public.service_estimate_line_parts pr\n USING line, gate\n WHERE " +
       serviceTenantSql("pr", "$1") +
-      " AND pr.line_id = line.id\n RETURNING pr.part_id\n),\n" +
-      "ins AS (\n INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty)\n SELECT p.tenant_id, line.id, ok.part_id, ok.qty FROM p, line, ok, gate\n RETURNING part_id\n)\n" +
+      " AND pr.line_id = line.id\n AND NOT EXISTS (SELECT 1 FROM ok WHERE ok.part_id = pr.part_id)\n RETURNING pr.part_id\n),\n" +
+      "ins AS (\n INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty)\n SELECT p.tenant_id, line.id, ok.part_id, ok.qty FROM p, line, ok, gate\n ON CONFLICT (line_id, part_id) DO UPDATE SET qty = EXCLUDED.qty\n RETURNING part_id\n)\n" +
       "SELECT line.id FROM line JOIN gate ON true",
     [tenantId, estimateId, lineId, json]
   );

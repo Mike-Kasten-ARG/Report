@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Guard mutants for AskMike Service D. Restores sources after each mutant.
- * EPM 30-mutant single-guard set (S1–S28 + S1b + S29). Kills must be
+ * EPM 30-mutant single-guard set (S1–S28 + S1b + S29) plus S28b. Kills must be
  * assertion/behavior, not 42P18. Tenant mutants keep $1 referenced.
  * Local only — never run against a live DB. Baseline red fails the run.
  */
@@ -375,9 +375,21 @@ const mutants = [
     apply: function () {
       patch(
         "invoices",
+        "AND prev.ctid = j.ctid\\n AND prev.status IN",
+        "AND prev.status IN",
+        "S28"
+      );
+    },
+  },
+  {
+    id: "S28b",
+    name: "ctid old-status RETURNING",
+    apply: function () {
+      patch(
+        "invoices",
         "RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value",
         "RETURNING j.id, j.tenant_id, j.status AS from_value, j.status AS to_value",
-        "S28"
+        "S28b"
       );
     },
   },
