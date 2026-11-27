@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SERVICE_PRODUCT_NAME } from "../../lib/brand";
 import { SERVICE_NAV, serviceNavActive } from "../../lib/service/routes";
 import ProductSwitcher from "../ProductSwitcher";
 import SidebarAuth from "../SidebarAuth";
@@ -137,7 +138,7 @@ export default function ServiceShell() {
             );
           })}
         </nav>
-        <SidebarAuth collapsed={!showLabels} />
+        <SidebarAuth collapsed={!showLabels} productName={SERVICE_PRODUCT_NAME} />
       </aside>
     </>
   );

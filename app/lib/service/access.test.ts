@@ -14,7 +14,7 @@ import {
 import { PRODUCT_ACCESS_IDS } from "../auth/productAccess";
 import { SERVICE_PRODUCT_NAME } from "../brand";
 import { SERVICE_OPEN_TO_TENANTS, canAccessServiceProduct } from "./productAccess";
-import { SERVICE_HREF, SERVICE_NAV, isServicePathname, serviceDispatchHref, serviceJobHref, serviceNavActive } from "./routes";
+import { SERVICE_DASHBOARD_HREF, SERVICE_HREF, SERVICE_NAV, isServicePathname, serviceDispatchHref, serviceJobHref, serviceNavActive } from "./routes";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 function read(rel: string) {
@@ -39,9 +39,11 @@ test("hidden launch: only Masters see or reach AskMike Service", function () {
   assert.equal(ids({ isMaster: false, allowedProducts: ["bi", "service"] }).indexOf("service"), -1);
   assert.equal(canAccessServiceProduct({ isMaster: true }), true);
   assert.equal(canAccessServiceProduct({ is_master: true }), true);
+  assert.equal(canAccessServiceProduct({ isMaster: true, forceDemo: true }), true);
   assert.equal(canAccessServiceProduct({ isMaster: false, serviceEnabled: true }), false);
   assert.equal(canAccessServiceProduct({ forceDemo: true }), false);
   assert.equal(canAccessServiceProduct(null), false);
+  assert.match(read("app/lib/service/productAccess.ts"), /Master with force_demo still sees it/);
 });
 
 test("middleware: /service and /api/service are Master-only paths (non-Masters refused)", function () {
@@ -102,6 +104,7 @@ test("API auth: Master gate, single tenant (combined → Pick one tenant), tech 
 
 test("A pages are dashboard/reports/settings, not placeholders", function () {
   assert.doesNotMatch(read("app/service/page.tsx"), /ServicePlaceholder/);
+  assert.match(read("app/service/page.tsx"), /redirect\(SERVICE_DASHBOARD_HREF\)/);
   assert.doesNotMatch(read("app/service/dashboard/page.tsx"), /ServicePlaceholder/);
   assert.doesNotMatch(read("app/service/reports/page.tsx"), /ServicePlaceholder/);
   assert.doesNotMatch(read("app/service/settings/page.tsx"), /ServicePlaceholder/);
@@ -116,9 +119,10 @@ test("routes + nav", function () {
     }),
     ["Dashboard", "Dispatch", "Customers", "Jobs", "Estimates", "Invoices", "Pricebook", "Reports", "Import", "Settings"]
   );
-  assert.equal(serviceNavActive("/service", "/service"), true);
-  assert.equal(serviceNavActive("/service/dashboard", "/service"), true);
-  assert.equal(serviceNavActive("/service/jobs", "/service"), false);
+  assert.equal(SERVICE_DASHBOARD_HREF, "/service/dashboard");
+  assert.equal(serviceNavActive("/service", SERVICE_DASHBOARD_HREF), true);
+  assert.equal(serviceNavActive("/service/dashboard", SERVICE_DASHBOARD_HREF), true);
+  assert.equal(serviceNavActive("/service/jobs", SERVICE_DASHBOARD_HREF), false);
   assert.equal(serviceNavActive("/service/jobs/123", "/service/jobs"), true);
   assert.equal(serviceJobHref("a b", "estimates"), "/service/jobs/a%20b?tab=estimates");
   assert.equal(serviceJobHref("x"), "/service/jobs/x");
@@ -137,6 +141,7 @@ test("service code never touches CRM/Hermes, nte_ or env directly", function () 
     "app/lib/service/types.ts",
     "app/lib/service/settingsStore.ts",
     "app/lib/service/dashboardStore.ts",
+    "app/lib/service/optionValue.ts",
     "app/lib/service/reportsStore.ts",
     "app/lib/service/routeHandler.ts",
     "app/components/service/ServiceShell.tsx",
@@ -158,4 +163,15 @@ test("service code never touches CRM/Hermes, nte_ or env directly", function () 
     assert.doesNotMatch(src, /process\.env/, f);
     assert.doesNotMatch(src, /CREATE TABLE|ALTER TABLE/, f);
   }
+});
+
+test("settings and technician writes emit AUDIT_ACTIONS", function () {
+  assert.match(read("app/api/service/settings/route.ts"), /AUDIT_ACTIONS\.SERVICE_SETTINGS_SAVE/);
+  assert.match(read("app/api/service/technicians/route.ts"), /AUDIT_ACTIONS\.SERVICE_TECHNICIAN_CREATE/);
+  assert.match(read("app/api/service/technicians/[id]/route.ts"), /AUDIT_ACTIONS\.SERVICE_TECHNICIAN_UPDATE/);
+  assert.match(read("app/api/service/technicians/[id]/route.ts"), /AUDIT_ACTIONS\.SERVICE_TECHNICIAN_DELETE/);
+  const actions = read("app/lib/audit/actions.ts");
+  assert.match(actions, /SERVICE_SETTINGS_SAVE: "service\.settings\.save"/);
+  assert.match(actions, /SERVICE_TECHNICIAN_CREATE: "service\.technician\.create"/);
+  assert.match(read("app/components/service/ServiceShell.tsx"), /productName=\{SERVICE_PRODUCT_NAME\}/);
 });

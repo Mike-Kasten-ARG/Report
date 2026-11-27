@@ -179,8 +179,21 @@ test("technician create/list/update/soft-delete with a DB fake", async function 
   assert.equal((await listServiceTechnicians(sql, T1)).length, 0);
 });
 
+test("technician user_id must belong to the tenant", async function () {
+  const sql = fakeSql([{ test: function (q) { return /FROM public.memberships/.test(q); }, rows: [] }]);
+  try {
+    await createServiceTechnician(sql, T1, { name: "Bo", userId: USER_A });
+    assert.fail("expected throw");
+  } catch (e) {
+    const res = serviceHttpResponse(e, "t");
+    assert.equal(res.status, 400);
+    assert.match(String((e as Error).message), /not a member/);
+  }
+});
+
 test("duplicate technician user_id is a 409", async function () {
   const sql = fakeSql([
+    { test: function (q) { return /FROM public.memberships/.test(q); }, rows: [{}] },
     { test: function (q) { return /MAX\(sort_order\)/.test(q); }, rows: [{ n: 0 }] },
     { test: function (q) { return /INSERT INTO public.service_technicians/.test(q); }, error: pgErr("23505") },
   ]);
@@ -201,8 +214,12 @@ test("PGlite: settings upsert and technicians stay tenant-scoped; unique user_id
   const other = await loadServiceSettings(sql, T2, "Two");
   assert.equal(other.persisted, false);
 
+  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2)", [USER_A, T1]);
+  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2)", [USER_A, T2]);
+  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2)", [USER_B, T1]);
   const alex = await createServiceTechnician(sql, T1, { name: "Alex Ruiz", userId: USER_A, trade: "Lead HVAC" });
   await createServiceTechnician(sql, T2, { name: "Other Shop Tech", userId: USER_A });
+  await assert.rejects(createServiceTechnician(sql, T2, { name: "Outsider", userId: USER_B }), /not a member/);
   assert.equal((await listServiceTechnicians(sql, T1)).length, 1);
   assert.equal((await listServiceTechnicians(sql, T2)).length, 1);
   await assert.rejects(createServiceTechnician(sql, T1, { name: "Bo", userId: USER_A }), /already linked/);

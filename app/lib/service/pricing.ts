@@ -136,6 +136,13 @@ export function roundMoney(value: number): number {
   return (sign * Math.round(Math.abs(x) * 100 + 1e-7)) / 100;
 }
 
+/** Round a 0–100 percent to 1 decimal (half away from zero). */
+export function roundPercent1(value: number): number {
+  const x = n(value);
+  const sign = x < 0 ? -1 : 1;
+  return (sign * Math.round(Math.abs(x) * 10 + 1e-7)) / 10;
+}
+
 export function clampDiscountPct(pct: unknown): number {
   const x = n(pct);
   if (x < 0) return 0;

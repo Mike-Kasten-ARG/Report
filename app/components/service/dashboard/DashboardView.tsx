@@ -109,7 +109,10 @@ export default function DashboardView() {
           value={tiles ? money(tiles.unpaidInvoices.total) : loading ? "…" : money(0)}
           subtitle={
             tiles
-              ? tiles.unpaidInvoices.count + " invoices · avg ticket " + money(tiles.unpaidInvoices.avgTicket)
+              ? tiles.unpaidInvoices.count +
+                " invoices · avg ticket " +
+                money(tiles.unpaidInvoices.avgTicket) +
+                " MTD"
               : "Balance due"
           }
         />
