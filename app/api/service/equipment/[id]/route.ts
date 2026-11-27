@@ -9,13 +9,14 @@ export async function GET(request: Request, context: { params: { id: string } })
   return withServiceRead(request, "service/equipment/id", async function (auth) {
     const equipment = await getEquipment(auth.tenantId, context.params.id);
     return { equipment: equipment };
-  });
+  }, SERVICE_B_MANAGE);
 }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
   return withServiceWrite(request, "service/equipment/id", async function (auth) {
     const body = await readJsonBody(request);
     const equipment = await updateEquipment(auth.tenantId, context.params.id, {
+      locationId: bodyField(body, "locationId", "location_id"),
       modelId: bodyField(body, "modelId", "model_id"),
       description: body.description,
       installYear: bodyField(body, "installYear", "install_year"),

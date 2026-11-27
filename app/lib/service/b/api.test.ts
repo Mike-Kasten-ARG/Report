@@ -69,6 +69,7 @@ let locationsGETId: (request: Request, ctx: { params: { id: string } }) => Promi
 let locationsPATCH: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let locationsDELETE: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let equipmentGET: (request: Request) => Promise<Response>;
+let equipmentGETId: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let equipmentPOST: (request: Request) => Promise<Response>;
 let equipmentPATCH: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let equipmentDELETE: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
@@ -114,6 +115,7 @@ before(async function () {
   locationsPATCH = locationId.PATCH;
   locationsDELETE = locationId.DELETE;
   equipmentGET = equipment.GET;
+  equipmentGETId = equipmentId.GET;
   equipmentPOST = equipment.POST;
   equipmentPATCH = equipmentId.PATCH;
   equipmentDELETE = equipmentId.DELETE;
@@ -400,6 +402,7 @@ test("technician gets 403 on GET customers, pricebook writes, import, and delete
     assert.equal(String((locLabel.rows[0] as { label?: string }).label), "Home");
 
     await assertDenied(await equipmentGET(new Request("http://local.test/api/service/equipment")));
+    await assertDenied(await equipmentGETId(new Request("http://local.test/api/service/equipment/" + unit.id), { params: { id: unit.id } }));
     await assertDenied(
       await equipmentPOST(
         new Request("http://local.test/api/service/equipment", {
