@@ -1,6 +1,14 @@
-import ServicePlaceholder from "../../components/service/ServicePlaceholder";
+import type { Metadata } from "next";
+import ReportsView from "../../components/service/reports/ReportsView";
+import { SERVICE_PRODUCT_NAME } from "../../lib/brand";
 
-/** A (Coder 1): reports port lands in the follow-up commit. */
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Reports · " + SERVICE_PRODUCT_NAME,
+  description: "Repair vs replace, revenue, close rate, and revenue by technician.",
+};
+
 export default function ServiceReportsPage() {
-  return <ServicePlaceholder title="Reports" owner="reports" />;
+  return <ReportsView />;
 }
