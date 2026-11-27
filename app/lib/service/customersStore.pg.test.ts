@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertServiceSqlBinds, setServiceQueryForTests } from "./_b_contract_shim";
-import { SERVICE_B_TEST_DDL } from "./_b_tables";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { assertServiceSqlBinds, setServiceQueryForTests } from "./storeSql";
 import {
   createCustomer,
   createEquipment,
@@ -14,13 +16,17 @@ import {
 import { addBomLine, createModel, createPart, listModels } from "./pricebookStore";
 import { commitFromCsv, previewAndRecord } from "./importServiceTitan";
 
-const TENANT = "11111111-1111-1111-1111-111111111111";
+const here = dirname(fileURLToPath(import.meta.url));
+const OWNER_SETUP_SQL = readFileSync(join(here, "owner-setup.sql"), "utf8");
+const TENANT = "11111111-1111-4111-8111-111111111111";
 
-test("customer, location, equipment, pricebook, and import write paths run on PGlite", async function () {
+test("customer, location, equipment, pricebook, and import write paths run on PGlite against owner-setup.sql", async function () {
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
   try {
-    await db.exec(SERVICE_B_TEST_DDL);
+    await db.exec("CREATE ROLE authenticator; CREATE TABLE public.tenants (id uuid PRIMARY KEY, name text);");
+    await db.exec(OWNER_SETUP_SQL);
+    await db.exec(OWNER_SETUP_SQL);
     await db.query("INSERT INTO public.tenants (id, name) VALUES ($1::uuid, $2::text)", [TENANT, "AskMike Shop"]);
     await db.query(
       "INSERT INTO public.service_settings (tenant_id, labor_rate, labor_cost, tax_rate, target_margin) VALUES ($1::uuid, $2::numeric, $3::numeric, $4::numeric, $5::numeric)",
@@ -150,7 +156,7 @@ test("customer, location, equipment, pricebook, and import write paths run on PG
 
     const otherTenant = await db.query(
       "SELECT COUNT(*)::int AS n FROM public.service_customers WHERE tenant_id = $1::uuid",
-      ["99999999-9999-9999-9999-999999999999"]
+      ["99999999-9999-4999-8999-999999999999"]
     );
     const n = Number((otherTenant.rows[0] as { n?: number }).n || 0);
     assert.equal(n, 0);

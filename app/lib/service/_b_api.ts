@@ -1,5 +1,6 @@
 import { demoJson } from "../demo/session";
-import { requireServiceTenant, serviceHttpResponse } from "./_b_contract_shim";
+import { requireServiceTenant } from "./auth";
+import { serviceHttpResponse } from "./db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

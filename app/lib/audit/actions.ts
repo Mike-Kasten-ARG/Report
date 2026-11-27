@@ -91,6 +91,11 @@ export const AUDIT_ACTIONS = {
   SERVICE_SERVICE_DELETE: "service.service.delete",
   SERVICE_MODEL_DELETE: "service.model.delete",
   SERVICE_IMPORT_COMMIT: "service.import.commit",
+  /** AskMike Service (part D) — estimate present/sign/decline and payment record. */
+  SERVICE_ESTIMATE_PRESENT: "service.estimate.present",
+  SERVICE_ESTIMATE_SIGN: "service.estimate.sign",
+  SERVICE_ESTIMATE_DECLINE: "service.estimate.decline",
+  SERVICE_PAYMENT_RECORD: "service.payment.record",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -181,6 +186,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "service.service.delete": "Service catalog item deleted",
   "service.model.delete": "Service equipment model deleted",
   "service.import.commit": "ServiceTitan import committed",
+  [AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT]: "Service estimate presented",
+  [AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN]: "Service estimate signed",
+  [AUDIT_ACTIONS.SERVICE_ESTIMATE_DECLINE]: "Service estimate declined",
+  [AUDIT_ACTIONS.SERVICE_PAYMENT_RECORD]: "Service payment recorded",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -269,6 +278,10 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.SERVICE_SERVICE_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_SERVICE_DELETE] },
   { value: AUDIT_ACTIONS.SERVICE_MODEL_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_MODEL_DELETE] },
   { value: AUDIT_ACTIONS.SERVICE_IMPORT_COMMIT, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_IMPORT_COMMIT] },
+  { value: AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT] },
+  { value: AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN] },
+  { value: AUDIT_ACTIONS.SERVICE_ESTIMATE_DECLINE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_ESTIMATE_DECLINE] },
+  { value: AUDIT_ACTIONS.SERVICE_PAYMENT_RECORD, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.SERVICE_PAYMENT_RECORD] },
 ];
 
 export function auditActionLabel(action: string) {

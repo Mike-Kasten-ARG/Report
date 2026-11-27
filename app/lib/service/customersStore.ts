@@ -3,19 +3,20 @@
  * Every statement is $n-bound and tenant-scoped. Never trust tenant_id from the body.
  */
 
+import { nextNumber } from "./db";
 import {
   isServiceMissingRelation,
   isServiceUuid,
   isServiceUniqueViolation,
-  nextNumber,
   requireUuid,
   runServiceSql,
   serviceClientError,
+  serviceSql,
   wrapServiceDb,
-} from "./_b_contract_shim";
+} from "./storeSql";
+import { CUSTOMER_TYPES, type CustomerType } from "./types";
 
-export const CUSTOMER_TYPES = ["Residential", "Commercial"] as const;
-export type CustomerType = (typeof CUSTOMER_TYPES)[number];
+export { CUSTOMER_TYPES, type CustomerType };
 
 export type ServiceCustomerListRow = {
   id: string;
@@ -564,23 +565,23 @@ export async function createCustomer(
   input: CustomerWriteInput
 ): Promise<ServiceCustomerDetail> {
   const name = requireName(input.name);
-  const payload = {
-    number: await nextNumber(tenantId, "customer"),
-    name: name,
-    customerType: parseCustomerType(input.customerType),
-    phone: textOrNull(input.phone, 40),
-    email: textOrNull(input.email, 120),
-    billingAddress: textOrNull(input.billingAddress, 300),
-    billingCity: textOrNull(input.billingCity, 80),
-    billingState: textOrNull(input.billingState, 40),
-    billingZip: textOrNull(input.billingZip, 20),
-    customerSince: intOrNull(input.customerSince),
-    notes: textOrNull(input.notes, 8000),
-    doNotService: boolish(input.doNotService),
-    externalRef: textOrNull(input.externalRef, 80),
-    createdBy: textOrNull(createdBy, 80),
-  };
   return wrapServiceDb(async function () {
+    const payload = {
+      number: await nextNumber(serviceSql(), tenantId, "customer"),
+      name: name,
+      customerType: parseCustomerType(input.customerType),
+      phone: textOrNull(input.phone, 40),
+      email: textOrNull(input.email, 120),
+      billingAddress: textOrNull(input.billingAddress, 300),
+      billingCity: textOrNull(input.billingCity, 80),
+      billingState: textOrNull(input.billingState, 40),
+      billingZip: textOrNull(input.billingZip, 20),
+      customerSince: intOrNull(input.customerSince),
+      notes: textOrNull(input.notes, 8000),
+      doNotService: boolish(input.doNotService),
+      externalRef: textOrNull(input.externalRef, 80),
+      createdBy: textOrNull(createdBy, 80),
+    };
     try {
       const q = createCustomerQuery(tenantId, payload);
       const rows = await runServiceSql(q.text, q.values);

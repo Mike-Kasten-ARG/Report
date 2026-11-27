@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import CustomersList from "../../components/service/customers/CustomersList";
-import { requireLiveSessionOrRedirect } from "../../lib/auth/requireProductPage";
 
 export const metadata: Metadata = {
   title: "Customers · AskMike Service",
@@ -9,8 +8,7 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function ServiceCustomersPage() {
-  await requireLiveSessionOrRedirect();
+export default function ServiceCustomersPage() {
   return (
     <div className="p-6">
       <CustomersList />

@@ -1,13 +1,25 @@
 "use client";
 
+/**
+ * SEAM (owner: B / Coder 2). C's job Overview imports this exact name and props.
+ * Keep the export name and the props shape.
+ */
+
 import { useCallback, useEffect, useState } from "react";
-import { formatMoney } from "../../lib/format/display";
+import { formatMoney } from "../../../lib/format/display";
 import {
   SERVICE_EQUIPMENT_API,
   SERVICE_PRICEBOOK_MODELS_API,
   serviceJobHref,
-} from "../../lib/service/_b_routes";
-import { btnGhost, btnPrimary, inputClass, ServiceError, tdClass, thClass, UiEmpty, UiLoading } from "./_ui";
+} from "../../../lib/service/routes";
+import { btnGhost, btnPrimary, inputClass, ServiceError, tdClass, thClass, UiEmpty, UiLoading } from "../_ui";
+
+export type EquipmentTableProps = {
+  locationId: string;
+  /** Job context: shows Quote repair / Quote replace buttons (D's quick-add API). */
+  jobId?: string | null;
+  onQuote?: (installedEquipmentId: string, mode: "full" | "repair") => void;
+};
 
 export type EquipmentRow = {
   id: string;
@@ -28,13 +40,7 @@ export type EquipmentRow = {
 
 type ModelOption = { id: string; sku: string; brand: string | null; name: string };
 
-export function EquipmentTable({
-  locationId,
-  customerId,
-}: {
-  locationId?: string;
-  customerId?: string;
-}) {
+export default function EquipmentTable({ locationId, jobId, onQuote }: EquipmentTableProps) {
   const [rows, setRows] = useState<EquipmentRow[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,7 +55,6 @@ export function EquipmentTable({
       setError(null);
       const params = new URLSearchParams();
       if (locationId) params.set("locationId", locationId);
-      if (customerId) params.set("customerId", customerId);
       Promise.all([
         fetch(SERVICE_EQUIPMENT_API + (params.toString() ? "?" + params.toString() : ""), { cache: "no-store" }),
         fetch(SERVICE_PRICEBOOK_MODELS_API, { cache: "no-store" }),
@@ -77,7 +82,7 @@ export function EquipmentTable({
           setLoading(false);
         });
     },
-    [locationId, customerId]
+    [locationId]
   );
 
   useEffect(
@@ -119,12 +124,20 @@ export function EquipmentTable({
   if (loading) return <UiLoading label="Loading equipment" />;
   if (error) return <ServiceError error={error} status={status} onRetry={load} />;
 
+  const showQuote = !!(jobId && onQuote);
+
   return (
-    <div>
+    <div data-testid="service-equipment-table">
       <div className="mb-3 flex items-center justify-between">
         <p className="text-sm text-m-text-muted">Installed equipment</p>
         {locationId ? (
-          <button type="button" className={btnPrimary} onClick={function () { setEditing({ locationId: locationId, installYear: new Date().getFullYear() }); }}>
+          <button
+            type="button"
+            className={btnPrimary}
+            onClick={function () {
+              setEditing({ locationId: locationId, installYear: new Date().getFullYear() });
+            }}
+          >
             Add equipment
           </button>
         ) : null}
@@ -185,7 +198,13 @@ export function EquipmentTable({
             <button type="button" className={btnPrimary} onClick={save}>
               Save
             </button>
-            <button type="button" className={btnGhost} onClick={function () { setEditing(null); }}>
+            <button
+              type="button"
+              className={btnGhost}
+              onClick={function () {
+                setEditing(null);
+              }}
+            >
               Cancel
             </button>
           </div>
@@ -228,7 +247,35 @@ export function EquipmentTable({
                     <td className={tdClass}>{row.serial || "—"}</td>
                     <td className={tdClass}>{row.replacePrice != null ? formatMoney(row.replacePrice) : "—"}</td>
                     <td className={tdClass}>
-                      <button type="button" className={btnGhost} onClick={function () { setEditing(row); }}>
+                      {showQuote ? (
+                        <>
+                          <button
+                            type="button"
+                            className={btnGhost}
+                            onClick={function () {
+                              if (onQuote) onQuote(row.id, "repair");
+                            }}
+                          >
+                            Quote repair
+                          </button>
+                          <button
+                            type="button"
+                            className={btnGhost + " ml-2"}
+                            onClick={function () {
+                              if (onQuote) onQuote(row.id, "full");
+                            }}
+                          >
+                            Quote replace
+                          </button>
+                        </>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={btnGhost}
+                        onClick={function () {
+                          setEditing(row);
+                        }}
+                      >
                         Edit
                       </button>
                       <button
@@ -278,5 +325,3 @@ export function EquipmentTable({
     </div>
   );
 }
-
-export default EquipmentTable;

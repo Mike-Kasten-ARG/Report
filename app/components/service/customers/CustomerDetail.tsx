@@ -9,8 +9,8 @@ import {
   SERVICE_LOCATIONS_API,
   serviceInvoiceHref,
   serviceJobHref,
-} from "../../../lib/service/_b_routes";
-import EquipmentTable from "../EquipmentTable";
+} from "../../../lib/service/routes";
+import EquipmentTable from "./EquipmentTable";
 import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiLoading } from "../_ui";
 
 type Location = {
@@ -204,7 +204,7 @@ export default function CustomerDetail({ customerId }: { customerId: string }) {
               </div>
               <button type="button" className={btnGhost} onClick={function () { setLocForm({ id: loc.id, label: loc.label, address: loc.address, city: loc.city || "", state: loc.state || "", zip: loc.zip || "" }); }}>Edit location</button>
             </div>
-            <EquipmentTable locationId={loc.id} customerId={customerId} />
+            <EquipmentTable locationId={loc.id} />
           </div>
         );
       })}

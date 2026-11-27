@@ -4,21 +4,23 @@ import { SessionProvider } from "next-auth/react";
 import React, { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import CollectionsShell from "./CollectionsShell";
+import ServiceShell from "./service/ServiceShell";
 import GroupDefaultReportControl from "./GroupDefaultReportControl";
 import Sidebar from "./Sidebar";
 import { ThemeProvider } from "./ThemeProvider";
 import { DemoModeHintProvider } from "../lib/demo/DemoModeHint";
 import { isPublicLegalPath } from "../lib/legal/publicPaths";
-import { isBareProductPath, isCollectionsPath } from "../lib/products";
+import { isBareProductPath, isCollectionsPath, isServicePath } from "../lib/products";
 import { sessionProviderMountKey } from "../lib/auth/selectTenantClientSession";
 
 /** Which AppShell chrome a route gets. Coming Soon products must be "sidebar". */
-export function appShellChrome(pathname: string): "bare" | "collections" | "sidebar" {
+export function appShellChrome(pathname: string): "bare" | "collections" | "service" | "sidebar" {
   const path = pathname || "";
   if (path.startsWith("/login") || isPublicLegalPath(path) || isBareProductPath(path)) {
     return "bare";
   }
   if (isCollectionsPath(path)) return "collections";
+  if (isServicePath(path)) return "service";
   return "sidebar";
 }
 
@@ -51,6 +53,7 @@ export default function AppShell({
   const chrome = appShellChrome(pathname);
   const isBareChrome = chrome === "bare";
   const isCollections = chrome === "collections";
+  const isService = chrome === "service";
   const onLoginForm = pathname === "/login";
   const mountKey = sessionProviderMountKey(pathname);
 
@@ -62,7 +65,9 @@ export default function AppShell({
           <div className="min-h-dvh bg-m-dark text-m-text">{children}</div>
         ) : (
           <div className="flex min-h-dvh">
-            <Suspense fallback={null}>{isCollections ? <CollectionsShell /> : <Sidebar />}</Suspense>
+            <Suspense fallback={null}>
+              {isCollections ? <CollectionsShell /> : isService ? <ServiceShell /> : <Sidebar />}
+            </Suspense>
             <main className="app-main flex-1 min-w-0 w-full lg:ml-64 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 bg-m-dark overflow-x-hidden overflow-y-auto">
               <Suspense fallback={null}>
                 <GroupDefaultReportControl />

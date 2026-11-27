@@ -7,7 +7,7 @@ import {
   SERVICE_PRICEBOOK_MODELS_API,
   SERVICE_PRICEBOOK_PARTS_API,
   SERVICE_PRICEBOOK_SERVICES_API,
-} from "../../../lib/service/_b_routes";
+} from "../../../lib/service/routes";
 import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiLoading } from "../_ui";
 
 type Tab = "models" | "parts" | "services";

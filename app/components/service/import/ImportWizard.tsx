@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  SERVICE_IMPORT_API,
-  SERVICE_IMPORT_COMMIT_API,
-  SERVICE_IMPORT_PREVIEW_API,
-} from "../../../lib/service/_b_routes";
+import { SERVICE_IMPORT_API } from "../../../lib/service/routes";
+
+const SERVICE_IMPORT_PREVIEW_API = SERVICE_IMPORT_API + "/preview";
+const SERVICE_IMPORT_COMMIT_API = SERVICE_IMPORT_API + "/commit";
 import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiEmpty, UiLoading } from "../_ui";
 
 type Entity = "customers" | "locations" | "equipment" | "pricebook_parts" | "pricebook_services" | "equipment_models";

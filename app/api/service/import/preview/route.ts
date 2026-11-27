@@ -1,5 +1,5 @@
 import { IMPORT_MAX_BYTES, bytesToCsvText, previewAndRecord, requireEntity } from "../../../../lib/service/importServiceTitan";
-import { serviceClientError } from "../../../../lib/service/_b_contract_shim";
+import { serviceClientError } from "../../../../lib/service/db";
 import { withServiceWrite, readJsonBody } from "../../../../lib/service/_b_api";
 
 export const dynamic = "force-dynamic";

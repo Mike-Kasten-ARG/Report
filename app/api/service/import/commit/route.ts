@@ -1,7 +1,7 @@
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
 import { withServiceWrite, readJsonBody } from "../../../../lib/service/_b_api";
 import { IMPORT_MAX_BYTES, bytesToCsvText, commitFromCsv, requireEntity } from "../../../../lib/service/importServiceTitan";
-import { serviceClientError } from "../../../../lib/service/_b_contract_shim";
+import { serviceClientError } from "../../../../lib/service/db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

@@ -4,7 +4,7 @@ import {
   assertServiceSqlBinds,
   fakeServiceSql,
   setServiceQueryForTests,
-} from "./_b_contract_shim";
+} from "./storeSql";
 import {
   createCustomerQuery,
   createEquipmentQuery,

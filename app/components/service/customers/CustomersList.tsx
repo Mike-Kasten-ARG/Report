@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney } from "../../../lib/format/display";
-import { SERVICE_CUSTOMERS_API, serviceCustomerHref } from "../../../lib/service/_b_routes";
+import { SERVICE_CUSTOMERS_API, serviceCustomerHref } from "../../../lib/service/routes";
 import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiEmpty, UiLoading } from "../_ui";
 
 type Row = {

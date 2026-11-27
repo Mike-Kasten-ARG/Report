@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./_b_contract_shim";
+import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./storeSql";
 import {
   IMPORT_MAX_ROWS,
   bytesToCsvText,

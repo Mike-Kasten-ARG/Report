@@ -3,11 +3,7 @@
  * Idempotent on external_ref / SKU. Excel .xlsx is rejected with a CSV instruction.
  */
 
-import {
-  runServiceSql,
-  serviceClientError,
-  wrapServiceDb,
-} from "./_b_contract_shim";
+import { runServiceSql, serviceClientError, wrapServiceDb } from "./storeSql";
 import {
   createCustomer,
   createEquipment,
@@ -433,8 +429,8 @@ export async function classifyRow(
       return existing ? { action: "update" } : { action: "insert" };
     }
     return { action: "skip", message: "Unknown import entity" };
-  } catch (e) {
-    return { action: "error", message: e instanceof Error ? e.message : "Bad row" };
+  } catch {
+    return { action: "error", message: "Bad row" };
   }
 }
 

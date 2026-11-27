@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import ImportWizard from "../../components/service/import/ImportWizard";
-import { requireLiveSessionOrRedirect } from "../../lib/auth/requireProductPage";
 
 export const metadata: Metadata = {
   title: "Import · AskMike Service",
@@ -9,8 +8,7 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function ServiceImportPage() {
-  await requireLiveSessionOrRedirect();
+export default function ServiceImportPage() {
   return (
     <div className="p-6">
       <ImportWizard />

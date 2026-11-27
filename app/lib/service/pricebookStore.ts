@@ -1,8 +1,9 @@
 /**
  * AskMike Service pricebook: parts (components), services, equipment models + BOM.
- * Display math for replace / all-parts-repaired is local until A's pricing.ts lands.
+ * Display math for replace / all-parts-repaired uses A's partLaborHours for lb vs each.
  */
 
+import { partLaborHours } from "./pricing";
 import {
   isServiceMissingRelation,
   isServiceUniqueViolation,
@@ -10,10 +11,10 @@ import {
   runServiceSql,
   serviceClientError,
   wrapServiceDb,
-} from "./_b_contract_shim";
+} from "./storeSql";
+import { PART_CATEGORIES, type PartCategory } from "./types";
 
-export const PART_CATEGORIES = ["Cooling", "Heating", "Electrical", "Plumbing", "Refrigerant", "Other"] as const;
-export type PartCategory = (typeof PART_CATEGORIES)[number];
+export { PART_CATEGORIES, type PartCategory };
 export const PART_UNITS = ["lb"] as const;
 
 export type ServicePricingSettings = {
@@ -156,7 +157,7 @@ export function partLinePrice(
   laborCost = 0
 ): { price: number; cost: number; hours: number } {
   const q = Number.isFinite(qty) && qty > 0 ? qty : 1;
-  const laborHrs = part.unit === "lb" ? part.laborHours : part.laborHours * q;
+  const laborHrs = partLaborHours(part, q);
   return {
     price: money(part.price * q + laborHrs * laborRate),
     cost: money((part.cost || 0) * q + laborHrs * laborCost),
@@ -433,7 +434,7 @@ export async function deletePart(tenantId: string, id: string): Promise<{ id: st
   const part = await getPart(tenantId, id);
   return wrapServiceDb(async function () {
     const blocked = await usageMessage("part", tenantId, part.id, part.name);
-    if (blocked) throw serviceClientError(409, blocked);
+    if (blocked) throw serviceClientError(409, "Cannot delete an item that is still used");
     const q = deletePartQuery(tenantId, part.id);
     const rows = await runServiceSql(q.text, q.values);
     if (!rows.length) throw serviceClientError(404, "Part not found");
@@ -595,7 +596,7 @@ export async function deleteServiceItem(tenantId: string, id: string): Promise<{
   const item = await getServiceItem(tenantId, id);
   return wrapServiceDb(async function () {
     const blocked = await usageMessage("service", tenantId, item.id, item.name);
-    if (blocked) throw serviceClientError(409, blocked);
+    if (blocked) throw serviceClientError(409, "Cannot delete an item that is still used");
     const q = deleteServiceQuery(tenantId, item.id);
     const rows = await runServiceSql(q.text, q.values);
     if (!rows.length) throw serviceClientError(404, "Service not found");
@@ -840,7 +841,7 @@ export async function deleteModel(tenantId: string, id: string): Promise<{ id: s
   const model = await getModel(tenantId, id);
   return wrapServiceDb(async function () {
     const blocked = await usageMessage("model", tenantId, model.id, model.name);
-    if (blocked) throw serviceClientError(409, blocked);
+    if (blocked) throw serviceClientError(409, "Cannot delete an item that is still used");
     await runServiceSql("DELETE FROM public.service_model_bom WHERE tenant_id = $1::uuid AND model_id = $2::uuid", [tenantId, model.id]);
     const q = deleteModelQuery(tenantId, model.id);
     const rows = await runServiceSql(q.text, q.values);

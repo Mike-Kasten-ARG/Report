@@ -13,6 +13,10 @@
  * requireMasterPage refuse the routes. Do not add those ids to PRODUCT_ACCESS_IDS.
  * Coming Soon uses chrome: "app" so AppShell keeps the module switcher and BI nav.
  * CRM B0 chrome: app/crm/layout.tsx. Accounts (Coder 3) / Contacts (Coder 4) nest under /crm.
+ * AskMike Service (/service, /api/service) ships hidden: `loginMasterOnly` until the sell
+ * switch, so middleware refuses non-Masters (pages → /, APIs → 403) with no middleware edit.
+ * Its tenant entitlement lives in public.service_tenant_access (not PRODUCT_ACCESS_IDS);
+ * see app/lib/service/productAccess.ts. Chrome "app" + isServicePath → ServiceShell.
  */
 
 import {
@@ -20,10 +24,12 @@ import {
   CRM_PRODUCT_NAME,
   CYCLE_COUNT_PRODUCT_NAME,
   PRODUCT_NAME,
+  SERVICE_PRODUCT_NAME,
   TRUCK_ROUTING_PRODUCT_NAME,
 } from "./brand";
 import { CYCLE_COUNT_HEADING, CYCLE_COUNT_HREF, TRUCK_ROUTING_HREF } from "./comingSoon";
 import { COLLECTIONS_HOME_HREF, COLLECTIONS_LANDING_HREF } from "./collections/routes";
+import { SERVICE_API, SERVICE_HREF } from "./service/routes";
 import {
   canAccessProduct,
   effectiveAllowedProducts,
@@ -93,6 +99,17 @@ export const PRODUCTS: Product[] = [
     chrome: "app",
   },
   {
+    // Hidden launch: Masters only. The sell switch (PR 8) moves this to a tenant entitlement.
+    id: "service",
+    label: SERVICE_PRODUCT_NAME,
+    href: SERVICE_HREF,
+    description: "Field service",
+    loginMasterOnly: true,
+    pathPrefixes: [SERVICE_HREF],
+    apiPrefixes: [SERVICE_API],
+    chrome: "app",
+  },
+  {
     id: "cycle-count",
     label: CYCLE_COUNT_PRODUCT_NAME,
     href: CYCLE_COUNT_HREF,
@@ -141,6 +158,10 @@ export function isCrmPath(pathname: string): boolean {
 
 export function isCollectionsPath(pathname: string): boolean {
   return productFromPath(pathname).id === "collections";
+}
+
+export function isServicePath(pathname: string): boolean {
+  return productFromPath(pathname).id === "service";
 }
 
 /** True for /crm, /collections, and their /api/* counterparts. */

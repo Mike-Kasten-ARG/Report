@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import PricebookScreen from "../../components/service/pricebook/PricebookScreen";
-import { requireLiveSessionOrRedirect } from "../../lib/auth/requireProductPage";
 
 export const metadata: Metadata = {
   title: "Pricebook · AskMike Service",
@@ -9,8 +8,7 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function ServicePricebookPage() {
-  await requireLiveSessionOrRedirect();
+export default function ServicePricebookPage() {
   return (
     <div className="p-6">
       <PricebookScreen />
