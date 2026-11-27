@@ -79,7 +79,7 @@ export default function JobEstimatesTab({
     load();
   }, [load]);
 
-  async function mutate(path: string, method: string, body?: unknown) {
+  async function mutate(path: string, method: string, body?: unknown, notifyParent = true) {
     const res = await fetch(path, {
       method: method,
       headers: { "content-type": "application/json" },
@@ -90,7 +90,7 @@ export default function JobEstimatesTab({
     });
     if (!res.ok) throw new Error(packed.error || "Request failed");
     if (packed.estimate) setEstimate(packed.estimate);
-    if (onChanged) onChanged();
+    if (notifyParent && onChanged) onChanged();
   }
 
   if (pickOne) return <PickOneTenantNotice title="Estimates" />;
@@ -125,7 +125,7 @@ export default function JobEstimatesTab({
           window.location.href = "/service/estimates/" + estimate.id + "/present";
         }}
         onRevise={function () {
-          mutate("/api/service/estimates/" + estimate.id + "/revise", "POST");
+          mutate("/api/service/estimates/" + estimate.id + "/revise", "POST", undefined, false);
         }}
         onDuplicate={function (optionId) {
           mutate("/api/service/estimates/" + estimate.id + "/options", "POST", { duplicateFrom: optionId });

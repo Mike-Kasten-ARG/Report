@@ -49,3 +49,14 @@ test("JobTabSkeleton is a busy status, not an action", function () {
   assert.doesNotMatch(text, /New estimate/);
   assert.doesNotMatch(text, /Create invoice/);
 });
+
+test("Revise refetches the tab only — mutate(..., false) skips onChanged", function () {
+  const text = src("estimates/JobEstimatesTab.tsx");
+  assert.match(text, /notifyParent = true/);
+  assert.match(text, /if \(notifyParent && onChanged\) onChanged\(\)/);
+  assert.match(
+    text,
+    /onRevise=\{function \(\) \{\s*mutate\("\/api\/service\/estimates\/" \+ estimate\.id \+ "\/revise", "POST", undefined, false\);/
+  );
+  assert.match(text, /onDuplicate=\{function \(optionId\) \{\s*mutate\(/);
+});
