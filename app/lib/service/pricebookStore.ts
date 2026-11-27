@@ -3,15 +3,17 @@
  * Display math for replace / all-parts-repaired uses A's partLaborHours for lb vs each.
  */
 
+import { likeEscape, parseHours, parseMoney, parseQty, parseWarrantyMonths } from "./b/parse";
 import { partLaborHours } from "./pricing";
 import {
   isServiceMissingRelation,
   isServiceUniqueViolation,
   requireUuid,
   runServiceSql,
+  runServiceTxn,
   serviceClientError,
   wrapServiceDb,
-} from "./storeSql";
+} from "./b/storeSql";
 import { PART_CATEGORIES, type PartCategory } from "./types";
 
 export { PART_CATEGORIES, type PartCategory };
@@ -96,13 +98,11 @@ function textOrNull(value: unknown, max = 500): string | null {
 }
 
 function money(value: unknown): number {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  return parseMoney(value);
 }
 
 function hours(value: unknown): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
+  return parseHours(value);
 }
 
 function boolish(value: unknown, fallback = true): boolean {
@@ -205,13 +205,13 @@ export async function getPricingSettings(tenantId: string): Promise<ServicePrici
 }
 
 export function listPartsQuery(tenantId: string, q?: string): { text: string; values: unknown[] } {
-  const search = text(q).slice(0, 120);
+  const search = likeEscape(text(q).slice(0, 120));
   return {
     text:
       "SELECT p.id, p.sku, p.name, p.category, p.unit, p.cost, p.price, p.labor_hours, p.warranty_months, p.active, p.external_ref, " +
       "COALESCE((SELECT string_agg(m.sku, ',' ORDER BY m.sku) FROM public.service_model_bom b JOIN public.service_equipment_models m ON m.id = b.model_id AND m.tenant_id = b.tenant_id WHERE b.tenant_id = p.tenant_id AND b.part_id = p.id AND m.deleted_at IS NULL), '') AS used_in " +
       "FROM public.service_parts p WHERE p.tenant_id = $1::uuid AND p.deleted_at IS NULL " +
-      "AND ($2::text = '' OR lower(p.name) LIKE '%' || lower($2::text) || '%' OR upper(p.sku) LIKE '%' || upper($2::text) || '%') " +
+      "AND ($2::text = '' OR lower(p.name) LIKE '%' || lower($2::text) || '%' ESCAPE '\\' OR upper(p.sku) LIKE '%' || upper($2::text) || '%' ESCAPE '\\') " +
       "ORDER BY lower(p.name) ASC",
     values: [tenantId, search],
   };
@@ -302,7 +302,7 @@ export async function createPart(tenantId: string, input: Record<string, unknown
     cost: money(input.cost),
     price: money(input.price),
     laborHours: hours(input.laborHours != null ? input.laborHours : input.labor_hours),
-    warrantyMonths: Number(input.warrantyMonths != null ? input.warrantyMonths : input.warranty_months) || 12,
+    warrantyMonths: parseWarrantyMonths(input.warrantyMonths != null ? input.warrantyMonths : input.warranty_months),
     active: boolish(input.active, true),
     externalRef: textOrNull(input.externalRef || input.external_ref, 80),
   };
@@ -382,7 +382,7 @@ export async function updatePart(tenantId: string, id: string, input: Record<str
     laborHours: input.laborHours !== undefined || input.labor_hours !== undefined ? hours(input.laborHours != null ? input.laborHours : input.labor_hours) : existing.laborHours,
     warrantyMonths:
       input.warrantyMonths !== undefined || input.warranty_months !== undefined
-        ? Number(input.warrantyMonths != null ? input.warrantyMonths : input.warranty_months) || 0
+        ? parseWarrantyMonths(input.warrantyMonths != null ? input.warrantyMonths : input.warranty_months, existing.warrantyMonths)
         : existing.warrantyMonths,
     active: input.active !== undefined ? boolish(input.active, true) : existing.active,
     externalRef: input.externalRef !== undefined || input.external_ref !== undefined ? textOrNull(input.externalRef || input.external_ref, 80) : existing.externalRef,
@@ -443,12 +443,12 @@ export async function deletePart(tenantId: string, id: string): Promise<{ id: st
 }
 
 export function listServicesQuery(tenantId: string, q?: string): { text: string; values: unknown[] } {
-  const search = text(q).slice(0, 120);
+  const search = likeEscape(text(q).slice(0, 120));
   return {
     text:
       "SELECT id, sku, name, cost, price, labor_hours, is_membership, active, external_ref FROM public.service_services " +
       "WHERE tenant_id = $1::uuid AND deleted_at IS NULL " +
-      "AND ($2::text = '' OR lower(name) LIKE '%' || lower($2::text) || '%' OR upper(sku) LIKE '%' || upper($2::text) || '%') " +
+      "AND ($2::text = '' OR lower(name) LIKE '%' || lower($2::text) || '%' ESCAPE '\\' OR upper(sku) LIKE '%' || upper($2::text) || '%' ESCAPE '\\') " +
       "ORDER BY lower(name) ASC",
     values: [tenantId, search],
   };
@@ -605,13 +605,13 @@ export async function deleteServiceItem(tenantId: string, id: string): Promise<{
 }
 
 export function listModelsQuery(tenantId: string, q?: string): { text: string; values: unknown[] } {
-  const search = text(q).slice(0, 120);
+  const search = likeEscape(text(q).slice(0, 120));
   return {
     text:
       "SELECT m.id, m.sku, m.brand, m.name, m.category, m.cost, m.price, m.install_hours, m.warranty_text, m.active, m.external_ref, " +
       "(SELECT COUNT(*)::int FROM public.service_model_bom b WHERE b.tenant_id = m.tenant_id AND b.model_id = m.id) AS component_count " +
       "FROM public.service_equipment_models m WHERE m.tenant_id = $1::uuid AND m.deleted_at IS NULL " +
-      "AND ($2::text = '' OR lower(m.name) LIKE '%' || lower($2::text) || '%' OR upper(m.sku) LIKE '%' || upper($2::text) || '%' OR lower(coalesce(m.brand,'')) LIKE '%' || lower($2::text) || '%') " +
+      "AND ($2::text = '' OR lower(m.name) LIKE '%' || lower($2::text) || '%' ESCAPE '\\' OR upper(m.sku) LIKE '%' || upper($2::text) || '%' ESCAPE '\\' OR lower(coalesce(m.brand,'')) LIKE '%' || lower($2::text) || '%' ESCAPE '\\') " +
       "ORDER BY lower(m.name) ASC",
     values: [tenantId, search],
   };
@@ -877,8 +877,7 @@ async function requirePartInTenant(tenantId: string, partId: string): Promise<vo
 export async function addBomLine(tenantId: string, modelId: string, partId: string, qty: number): Promise<ServiceEquipmentModel> {
   const model = await getModel(tenantId, modelId);
   const pid = requireUuid(partId, "Part is required");
-  const q = Number(qty);
-  if (!Number.isFinite(q) || q <= 0) throw serviceClientError(400, "Qty must be greater than 0");
+  const q = parseQty(qty);
   return wrapServiceDb(async function () {
     await requirePartInTenant(tenantId, pid);
     const sort = model.bom.length;
@@ -891,8 +890,7 @@ export async function addBomLine(tenantId: string, modelId: string, partId: stri
 export async function updateBomLine(tenantId: string, modelId: string, partId: string, qty: number): Promise<ServiceEquipmentModel> {
   const model = await getModel(tenantId, modelId);
   const pid = requireUuid(partId, "Part is required");
-  const q = Number(qty);
-  if (!Number.isFinite(q) || q <= 0) throw serviceClientError(400, "Qty must be greater than 0");
+  const q = parseQty(qty);
   const existing = model.bom.find(function (line) {
     return line.partId === pid;
   });
@@ -924,8 +922,10 @@ export async function swapBomPart(tenantId: string, modelId: string, fromPartId:
   if (!existing) throw serviceClientError(400, "Part is required");
   return wrapServiceDb(async function () {
     await requirePartInTenant(tenantId, toId);
-    await runServiceSql(deleteBomLineQuery(tenantId, model.id, fromId).text, deleteBomLineQuery(tenantId, model.id, fromId).values);
-    await runServiceSql(upsertBomQuery(tenantId, model.id, toId, existing.qty, existing.sortOrder).text, upsertBomQuery(tenantId, model.id, toId, existing.qty, existing.sortOrder).values);
+    await runServiceTxn([
+      deleteBomLineQuery(tenantId, model.id, fromId),
+      upsertBomQuery(tenantId, model.id, toId, existing.qty, existing.sortOrder),
+    ]);
     return getModel(tenantId, model.id);
   });
 }

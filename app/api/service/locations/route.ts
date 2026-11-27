@@ -1,4 +1,4 @@
-import { withServiceRead, withServiceWrite, readJsonBody } from "../../../lib/service/_b_api";
+import { withServiceRead, withServiceWrite, readJsonBody } from "../../../lib/service/b/api";
 import { createLocation, listLocations } from "../../../lib/service/customersStore";
 
 export const dynamic = "force-dynamic";

@@ -5,7 +5,7 @@ import { SERVICE_IMPORT_API } from "../../../lib/service/routes";
 
 const SERVICE_IMPORT_PREVIEW_API = SERVICE_IMPORT_API + "/preview";
 const SERVICE_IMPORT_COMMIT_API = SERVICE_IMPORT_API + "/commit";
-import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiEmpty, UiLoading } from "../_ui";
+import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiEmpty, UiLoading } from "../b/_ui";
 
 type Entity = "customers" | "locations" | "equipment" | "pricebook_parts" | "pricebook_services" | "equipment_models";
 type FieldDef = { key: string; label: string; required?: boolean };

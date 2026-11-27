@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { apiUiErrorText } from "../../lib/http/publicErrorMessage";
-import { UiEmpty, UiError, UiLoading } from "../UiStates";
+import { apiUiErrorText } from "../../../lib/http/publicErrorMessage";
+import { UiEmpty, UiError, UiLoading } from "../../UiStates";
 
 export { UiEmpty, UiError, UiLoading };
 
@@ -43,6 +43,8 @@ export const btnGhost =
   "inline-flex items-center justify-center rounded-md border border-m-border bg-m-card px-3 py-2 text-sm text-white hover:bg-white/5";
 export const inputClass =
   "w-full rounded-md border border-m-border bg-m-dark px-3 py-2 text-sm text-white placeholder:text-m-text-muted";
+export const inputNarrow =
+  "rounded-md border border-m-border bg-m-dark px-2 py-2 text-sm text-white placeholder:text-m-text-muted";
 export const tableClass = "min-w-full text-sm";
 export const thClass = "px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-m-text-muted";
 export const tdClass = "px-3 py-2 text-white/90";

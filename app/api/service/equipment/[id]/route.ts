@@ -1,5 +1,5 @@
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
-import { withServiceRead, withServiceWrite, readJsonBody } from "../../../../lib/service/_b_api";
+import { bodyField, withServiceRead, withServiceWrite, readJsonBody } from "../../../../lib/service/b/api";
 import { deleteEquipment, getEquipment, updateEquipment } from "../../../../lib/service/customersStore";
 
 export const dynamic = "force-dynamic";
@@ -16,14 +16,14 @@ export async function PATCH(request: Request, context: { params: { id: string } 
   return withServiceWrite(request, "service/equipment/id", async function (auth) {
     const body = await readJsonBody(request);
     const equipment = await updateEquipment(auth.tenantId, context.params.id, {
-      modelId: body.modelId || body.model_id,
+      modelId: bodyField(body, "modelId", "model_id"),
       description: body.description,
-      installYear: body.installYear || body.install_year,
+      installYear: bodyField(body, "installYear", "install_year"),
       serial: body.serial,
-      whereInstalled: body.whereInstalled || body.where_installed,
-      warrantyExpires: body.warrantyExpires || body.warranty_expires,
+      whereInstalled: bodyField(body, "whereInstalled", "where_installed"),
+      warrantyExpires: bodyField(body, "warrantyExpires", "warranty_expires"),
       notes: body.notes,
-      externalRef: body.externalRef || body.external_ref,
+      externalRef: bodyField(body, "externalRef", "external_ref"),
     });
     return { equipment: equipment };
   });

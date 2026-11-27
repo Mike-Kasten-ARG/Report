@@ -3,13 +3,18 @@
  * Idempotent on external_ref / SKU. Excel .xlsx is rejected with a CSV instruction.
  */
 
-import { runServiceSql, serviceClientError, wrapServiceDb } from "./storeSql";
+import { parseHours, parseMoney, parseYearOrNull, phoneDigits } from "./b/parse";
+import { ServiceClientError, runServiceSql, serviceClientError, wrapServiceDb } from "./b/storeSql";
 import {
   createCustomer,
   createEquipment,
   createLocation,
   findCustomerByExternalRef,
+  findCustomerByNameContact,
+  findDeletedCustomerByExternalRef,
   findEquipmentByExternalRef,
+  findEquipmentBySerial,
+  findLocationByAddress,
   findLocationByExternalRef,
   updateCustomer,
   updateEquipment,
@@ -204,7 +209,7 @@ export function parseCsv(text: string): { headers: string[]; rows: string[][] } 
       }
       continue;
     }
-    if (ch === '"') {
+    if (ch === '"' && field.length === 0) {
       inQuotes = true;
       continue;
     }
@@ -226,7 +231,7 @@ export function parseCsv(text: string): { headers: string[]; rows: string[][] } 
     field += ch;
   }
   if (inQuotes) {
-    throw serviceClientError(400, "CSV has no header row");
+    throw serviceClientError(400, "CSV is invalid");
   }
   row.push(field);
   if (row.length > 1 || (row.length === 1 && row[0] !== "")) rows.push(row);
@@ -357,12 +362,27 @@ function yearFromValue(raw: string): number | null {
   const s = String(raw || "").trim();
   if (!s) return null;
   const yearOnly = s.match(/^(\d{4})$/);
-  if (yearOnly) return Number(yearOnly[1]);
+  if (yearOnly) return parseYearOrNull(yearOnly[1]);
   const iso = s.match(/^(\d{4})[-/]/);
-  if (iso) return Number(iso[1]);
+  if (iso) return parseYearOrNull(iso[1]);
   const us = s.match(/(\d{4})/);
-  if (us) return Number(us[1]);
-  return null;
+  if (us) return parseYearOrNull(us[1]);
+  throw serviceClientError(400, "Invalid year");
+}
+
+function moneyFromValue(raw: string): number {
+  if (!String(raw || "").trim()) return 0;
+  return parseMoney(raw);
+}
+
+function hoursFromValue(raw: string): number {
+  if (!String(raw || "").trim()) return 0;
+  return parseHours(raw);
+}
+
+function importRowMessage(e: unknown, row: number): string {
+  if (e instanceof ServiceClientError) return e.publicMessage.slice(0, 200);
+  return "Bad row (" + row + ")";
 }
 
 function boolFromValue(raw: string): boolean {
@@ -377,9 +397,13 @@ export function requireEntity(value: unknown): ImportEntity {
 
 type LookupFns = {
   customerByRef: (ref: string) => Promise<{ id: string } | null>;
+  customerByDeletedRef: (ref: string) => Promise<{ id: string } | null>;
   customerByName: (name: string) => Promise<{ id: string } | null>;
+  customerByNameContact: (name: string, phone: string, email: string) => Promise<{ id: string } | null>;
   locationByRef: (ref: string) => Promise<{ id: string; customerId: string } | null>;
+  locationByAddress: (customerId: string, address: string, zip: string) => Promise<{ id: string } | null>;
   equipmentByRef: (ref: string) => Promise<{ id: string } | null>;
+  equipmentBySerial: (locationId: string, serial: string) => Promise<{ id: string } | null>;
   partBySku: (sku: string) => Promise<{ id: string } | null>;
   serviceBySku: (sku: string) => Promise<{ id: string } | null>;
   modelBySku: (sku: string) => Promise<{ id: string } | null>;
@@ -395,9 +419,15 @@ export async function classifyRow(
       if (!values.name) return { action: "error", message: "Name is required" };
       if (values.external_ref) {
         const existing = await lookups.customerByRef(values.external_ref);
-        return existing ? { action: "update" } : { action: "insert" };
+        if (existing) return { action: "update" };
+        const deleted = await lookups.customerByDeletedRef(values.external_ref);
+        return deleted ? { action: "update" } : { action: "insert" };
       }
-      return { action: "insert" };
+      if (!phoneDigits(values.phone) && !String(values.email || "").trim()) {
+        return { action: "skip", message: "needs id" };
+      }
+      const match = await lookups.customerByNameContact(values.name, values.phone || "", values.email || "");
+      return match ? { action: "update" } : { action: "insert" };
     }
     if (entity === "locations") {
       if (!values.address) return { action: "error", message: "Address is required" };
@@ -439,6 +469,18 @@ function liveLookups(tenantId: string): LookupFns {
   return {
     customerByRef: function (ref) {
       return findCustomerByExternalRef(tenantId, ref);
+    },
+    customerByDeletedRef: function (ref) {
+      return findDeletedCustomerByExternalRef(tenantId, ref);
+    },
+    customerByNameContact: function (name, phone, email) {
+      return findCustomerByNameContact(tenantId, name, phone, email);
+    },
+    locationByAddress: function (customerId, address, zip) {
+      return findLocationByAddress(tenantId, customerId, address, zip);
+    },
+    equipmentBySerial: function (locationId, serial) {
+      return findEquipmentBySerial(tenantId, locationId, serial);
     },
     customerByName: async function (name) {
       const key = name.trim().toLowerCase();
@@ -569,8 +611,44 @@ export async function recordImportBatch(input: {
   });
 }
 
-async function commitCustomerRow(tenantId: string, createdBy: string, values: Record<string, string>, lookups: LookupFns): Promise<"insert" | "update"> {
-  const existing = values.external_ref ? await lookups.customerByRef(values.external_ref) : null;
+async function upsertCustomerLocation(
+  tenantId: string,
+  customerId: string,
+  values: Record<string, string>,
+  lookups: LookupFns
+): Promise<"insert" | "update" | null> {
+  const locAddress = values.location_address || "";
+  if (!locAddress) return null;
+  const locRef = values.location_external_ref || "";
+  let locExisting: { id: string } | null = locRef ? await lookups.locationByRef(locRef) : null;
+  if (!locExisting) locExisting = await lookups.locationByAddress(customerId, locAddress, values.location_zip || "");
+  const locPayload = {
+    customerId: customerId,
+    label: values.location_label || "Home",
+    address: locAddress,
+    city: values.location_city,
+    state: values.location_state,
+    zip: values.location_zip,
+    externalRef: locRef || null,
+  };
+  if (locExisting) {
+    await updateLocation(tenantId, locExisting.id, locPayload);
+    return "update";
+  }
+  await createLocation(tenantId, locPayload);
+  return "insert";
+}
+
+async function commitCustomerRow(
+  tenantId: string,
+  createdBy: string,
+  values: Record<string, string>,
+  lookups: LookupFns
+): Promise<{ customer: "insert" | "update"; location: "insert" | "update" | null }> {
+  let existing = values.external_ref ? await lookups.customerByRef(values.external_ref) : null;
+  if (!existing && !values.external_ref) {
+    existing = await lookups.customerByNameContact(values.name, values.phone || "", values.email || "");
+  }
   const payload = {
     name: values.name,
     customerType: values.customer_type || "Residential",
@@ -593,25 +671,10 @@ async function commitCustomerRow(tenantId: string, createdBy: string, values: Re
   } else {
     const created = await createCustomer(tenantId, createdBy, payload);
     customerId = created.id;
-    action = "insert";
+    action = created.restored ? "update" : "insert";
   }
-  const locAddress = values.location_address || "";
-  if (locAddress) {
-    const locRef = values.location_external_ref || "";
-    const locExisting = locRef ? await lookups.locationByRef(locRef) : null;
-    const locPayload = {
-      customerId: customerId,
-      label: values.location_label || "Home",
-      address: locAddress,
-      city: values.location_city,
-      state: values.location_state,
-      zip: values.location_zip,
-      externalRef: locRef || null,
-    };
-    if (locExisting) await updateLocation(tenantId, locExisting.id, locPayload);
-    else await createLocation(tenantId, locPayload);
-  }
-  return action;
+  const location = await upsertCustomerLocation(tenantId, customerId, values, lookups);
+  return { customer: action, location: location };
 }
 
 async function commitLocationRow(tenantId: string, values: Record<string, string>, lookups: LookupFns): Promise<"insert" | "update" | "skip"> {
@@ -625,7 +688,8 @@ async function commitLocationRow(tenantId: string, values: Record<string, string
     customerId = c ? c.id : null;
   }
   if (!customerId) return "skip";
-  const existing = values.external_ref ? await lookups.locationByRef(values.external_ref) : null;
+  let existing: { id: string } | null = values.external_ref ? await lookups.locationByRef(values.external_ref) : null;
+  if (!existing) existing = await lookups.locationByAddress(customerId, values.address, values.zip || "");
   const payload = {
     customerId: customerId,
     label: values.label || "Home",
@@ -675,7 +739,8 @@ async function commitEquipmentRow(tenantId: string, values: Record<string, strin
     whereInstalled: values.where_installed,
     externalRef: values.external_ref || null,
   };
-  const existing = values.external_ref ? await lookups.equipmentByRef(values.external_ref) : null;
+  let existing = values.external_ref ? await lookups.equipmentByRef(values.external_ref) : null;
+  if (!existing && values.serial) existing = await lookups.equipmentBySerial(locationId, values.serial);
   if (existing) {
     await updateEquipment(tenantId, existing.id, payload);
     return "update";
@@ -697,9 +762,9 @@ async function commitPricebookRow(
       name: values.name,
       category: values.category,
       unit: values.unit,
-      cost: values.cost,
-      price: values.price,
-      laborHours: values.labor_hours,
+      cost: moneyFromValue(values.cost),
+      price: moneyFromValue(values.price),
+      laborHours: hoursFromValue(values.labor_hours),
       warrantyMonths: values.warranty_months,
       externalRef: values.external_ref || null,
     };
@@ -715,9 +780,9 @@ async function commitPricebookRow(
     const payload = {
       sku: values.sku,
       name: values.name,
-      cost: values.cost,
-      price: values.price,
-      laborHours: values.labor_hours,
+      cost: moneyFromValue(values.cost),
+      price: moneyFromValue(values.price),
+      laborHours: hoursFromValue(values.labor_hours),
       isMembership: boolFromValue(values.is_membership),
       externalRef: values.external_ref || null,
     };
@@ -734,9 +799,9 @@ async function commitPricebookRow(
     brand: values.brand,
     name: values.name,
     category: values.category,
-    cost: values.cost,
-    price: values.price,
-    installHours: values.install_hours,
+    cost: moneyFromValue(values.cost),
+    price: moneyFromValue(values.price),
+    installHours: hoursFromValue(values.install_hours),
     warrantyText: values.warranty_text,
     externalRef: values.external_ref || null,
   };
@@ -746,6 +811,39 @@ async function commitPricebookRow(
   }
   await createModel(tenantId, payload);
   return "insert";
+}
+
+function countAction(action: "insert" | "update" | "skip" | null, counts: { inserted: number; updated: number; skipped: number }) {
+  if (action === "insert") counts.inserted += 1;
+  else if (action === "update") counts.updated += 1;
+  else if (action === "skip") counts.skipped += 1;
+}
+
+export function updateImportBatchQuery(input: {
+  tenantId: string;
+  id: string;
+  inserted: number;
+  updated: number;
+  skipped: number;
+  errors: ImportRowError[];
+  status: "preview" | "committed" | "failed";
+  rowCount: number;
+}): { text: string; values: unknown[] } {
+  return {
+    text:
+      "UPDATE public.service_import_batches SET inserted = $3::int, updated = $4::int, skipped = $5::int, errors = $6::jsonb, status = $7::text, row_count = $8::int, committed_at = CASE WHEN $7::text = 'committed' THEN now() ELSE NULL END " +
+      "WHERE tenant_id = $1::uuid AND id = $2::uuid RETURNING id",
+    values: [
+      input.tenantId,
+      input.id,
+      input.inserted,
+      input.updated,
+      input.skipped,
+      JSON.stringify(input.errors.slice(0, 200)),
+      input.status,
+      input.rowCount,
+    ],
+  };
 }
 
 export async function commitImport(opts: {
@@ -761,54 +859,70 @@ export async function commitImport(opts: {
   if (opts.rows.length > IMPORT_MAX_ROWS) throw serviceClientError(400, "Too many rows");
   const lookups = liveLookups(opts.tenantId);
   const errors: ImportRowError[] = [];
-  let inserted = 0;
-  let updated = 0;
-  let skipped = 0;
-  for (let i = 0; i < opts.rows.length; i++) {
-    const rowNum = i + 2;
-    const values = mappedValues(opts.headers, opts.rows[i], opts.mapping);
-    const classified = await classifyRow(opts.entity, values, lookups);
-    if (classified.action === "error") {
-      skipped += 1;
-      errors.push({ row: rowNum, message: classified.message || "Bad row" });
-      continue;
-    }
-    try {
-      let action: "insert" | "update" | "skip" = "skip";
-      if (opts.entity === "customers") action = await commitCustomerRow(opts.tenantId, opts.createdBy, values, lookups);
-      else if (opts.entity === "locations") action = await commitLocationRow(opts.tenantId, values, lookups);
-      else if (opts.entity === "equipment") action = await commitEquipmentRow(opts.tenantId, values, lookups);
-      else action = await commitPricebookRow(opts.tenantId, opts.entity, values, lookups);
-      if (action === "insert") inserted += 1;
-      else if (action === "update") updated += 1;
-      else skipped += 1;
-    } catch (e) {
-      skipped += 1;
-      const message = e && typeof e === "object" && "message" in e ? String((e as { message?: unknown }).message || "Bad row") : "Bad row";
-      const safe =
-        message.indexOf("TODO(backend)") === 0 || /relation |permission denied|sql/i.test(message) ? "Bad row" : message;
-      errors.push({ row: rowNum, message: safe.slice(0, 200) });
-    }
-  }
+  const counts = { inserted: 0, updated: 0, skipped: 0 };
   const batchId = await recordImportBatch({
     tenantId: opts.tenantId,
     entity: opts.entity,
     filename: opts.filename,
     rowCount: opts.rows.length,
-    inserted: inserted,
-    updated: updated,
-    skipped: skipped,
-    errors: errors,
-    status: "committed",
+    inserted: 0,
+    updated: 0,
+    skipped: 0,
+    errors: [],
+    status: "preview",
     createdBy: opts.createdBy,
+  });
+  for (let i = 0; i < opts.rows.length; i++) {
+    const rowNum = i + 2;
+    const values = mappedValues(opts.headers, opts.rows[i], opts.mapping);
+    const classified = await classifyRow(opts.entity, values, lookups);
+    if (classified.action === "skip") {
+      counts.skipped += 1;
+      continue;
+    }
+    if (classified.action === "error") {
+      counts.skipped += 1;
+      errors.push({ row: rowNum, message: classified.message || "Bad row (" + rowNum + ")" });
+      continue;
+    }
+    try {
+      if (opts.entity === "customers") {
+        const result = await commitCustomerRow(opts.tenantId, opts.createdBy, values, lookups);
+        countAction(result.customer, counts);
+        countAction(result.location, counts);
+      } else if (opts.entity === "locations") {
+        countAction(await commitLocationRow(opts.tenantId, values, lookups), counts);
+      } else if (opts.entity === "equipment") {
+        countAction(await commitEquipmentRow(opts.tenantId, values, lookups), counts);
+      } else {
+        countAction(await commitPricebookRow(opts.tenantId, opts.entity, values, lookups), counts);
+      }
+    } catch (e) {
+      counts.skipped += 1;
+      errors.push({ row: rowNum, message: importRowMessage(e, rowNum) });
+    }
+  }
+  const status = errors.length && counts.inserted + counts.updated === 0 ? "failed" : "committed";
+  await wrapServiceDb(async function () {
+    const q = updateImportBatchQuery({
+      tenantId: opts.tenantId,
+      id: batchId,
+      inserted: counts.inserted,
+      updated: counts.updated,
+      skipped: counts.skipped,
+      errors: errors,
+      status: status,
+      rowCount: opts.rows.length,
+    });
+    await runServiceSql(q.text, q.values);
   });
   return {
     entity: opts.entity,
     filename: opts.filename,
     rowCount: opts.rows.length,
-    inserted: inserted,
-    updated: updated,
-    skipped: skipped,
+    inserted: counts.inserted,
+    updated: counts.updated,
+    skipped: counts.skipped,
     errors: errors,
     batchId: batchId,
   };
@@ -832,19 +946,7 @@ export async function previewAndRecord(opts: {
     rows: parsed.rows,
     mapping: mapping,
   });
-  const batchId = await recordImportBatch({
-    tenantId: opts.tenantId,
-    entity: opts.entity,
-    filename: opts.filename,
-    rowCount: preview.rowCount,
-    inserted: preview.wouldInsert,
-    updated: preview.wouldUpdate,
-    skipped: preview.wouldSkip,
-    errors: preview.errors,
-    status: "preview",
-    createdBy: opts.createdBy,
-  });
-  return { ...preview, batchId: batchId };
+  return { ...preview, batchId: "" };
 }
 
 export async function commitFromCsv(opts: {
@@ -871,7 +973,7 @@ export function listImportBatchesQuery(tenantId: string, limit: number): { text:
   return {
     text:
       "SELECT id, entity, filename, row_count, inserted, updated, skipped, errors, status, created_by, created_at, committed_at " +
-      "FROM public.service_import_batches WHERE tenant_id = $1::uuid ORDER BY created_at DESC LIMIT $2::int",
+      "FROM public.service_import_batches WHERE tenant_id = $1::uuid AND status = 'committed' ORDER BY created_at DESC LIMIT $2::int",
     values: [tenantId, limit],
   };
 }

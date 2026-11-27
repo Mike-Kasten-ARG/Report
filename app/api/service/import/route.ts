@@ -1,4 +1,4 @@
-import { withServiceRead } from "../../../lib/service/_b_api";
+import { withServiceRead } from "../../../lib/service/b/api";
 import { IMPORT_ENTITIES, IMPORT_FIELDS, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, listImportBatches } from "../../../lib/service/importServiceTitan";
 
 export const dynamic = "force-dynamic";

@@ -1,4 +1,4 @@
-import { withServiceWrite, readJsonBody } from "../../../../../../lib/service/_b_api";
+import { withServiceWrite, readJsonBody } from "../../../../../../lib/service/b/api";
 import { addBomLine, removeBomLine, swapBomPart, updateBomLine } from "../../../../../../lib/service/pricebookStore";
 
 export const dynamic = "force-dynamic";

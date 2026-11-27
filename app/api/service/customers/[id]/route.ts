@@ -1,5 +1,5 @@
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
-import { withServiceRead, withServiceWrite, readJsonBody } from "../../../../lib/service/_b_api";
+import { bodyField, withServiceRead, withServiceWrite, readJsonBody } from "../../../../lib/service/b/api";
 import { deleteCustomer, getCustomer, listEquipment, updateCustomer } from "../../../../lib/service/customersStore";
 
 export const dynamic = "force-dynamic";
@@ -18,17 +18,17 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     const body = await readJsonBody(request);
     const customer = await updateCustomer(auth.tenantId, context.params.id, {
       name: body.name,
-      customerType: body.customerType || body.customer_type || body.type,
+      customerType: bodyField(body, "customerType", "customer_type", "type"),
       phone: body.phone,
       email: body.email,
-      billingAddress: body.billingAddress || body.billing_address,
-      billingCity: body.billingCity || body.billing_city,
-      billingState: body.billingState || body.billing_state,
-      billingZip: body.billingZip || body.billing_zip,
-      customerSince: body.customerSince || body.customer_since,
+      billingAddress: bodyField(body, "billingAddress", "billing_address"),
+      billingCity: bodyField(body, "billingCity", "billing_city"),
+      billingState: bodyField(body, "billingState", "billing_state"),
+      billingZip: bodyField(body, "billingZip", "billing_zip"),
+      customerSince: bodyField(body, "customerSince", "customer_since"),
       notes: body.notes,
-      doNotService: body.doNotService || body.do_not_service,
-      externalRef: body.externalRef || body.external_ref,
+      doNotService: bodyField(body, "doNotService", "do_not_service"),
+      externalRef: bodyField(body, "externalRef", "external_ref"),
     });
     return { customer: customer };
   });

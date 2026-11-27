@@ -12,7 +12,7 @@ import {
   SERVICE_PRICEBOOK_MODELS_API,
   serviceJobHref,
 } from "../../../lib/service/routes";
-import { btnGhost, btnPrimary, inputClass, ServiceError, tdClass, thClass, UiEmpty, UiLoading } from "../_ui";
+import { btnGhost, btnPrimary, inputClass, ServiceError, tdClass, thClass, UiEmpty, UiLoading } from "../b/_ui";
 
 export type EquipmentTableProps = {
   locationId: string;
@@ -35,6 +35,7 @@ export type EquipmentRow = {
   serial: string | null;
   whereInstalled: string | null;
   jobs?: { id: string; number: number; jobType: string; summary: string; status: string }[];
+  locationJobs?: { id: string; number: number; jobType: string; summary: string; status: string }[];
   estimates?: { id: string; number: number; name: string; status: string; jobId: string }[];
 };
 
@@ -218,9 +219,9 @@ export default function EquipmentTable({ locationId, jobId, onQuote }: Equipment
             <thead className="bg-m-card">
               <tr>
                 <th className={thClass}>Equipment</th>
-                <th className={thClass}>Installed</th>
+                <th className={thClass + " hidden sm:table-cell"}>Installed</th>
                 <th className={thClass}>Serial</th>
-                <th className={thClass}>Replace</th>
+                <th className={thClass + " hidden sm:table-cell"}>Replace</th>
                 <th className={thClass}></th>
               </tr>
             </thead>
@@ -236,7 +237,7 @@ export default function EquipmentTable({ locationId, jobId, onQuote }: Equipment
                         {(row.whereInstalled || "—") + (row.modelSku ? " · " + row.modelSku : "")}
                       </div>
                     </td>
-                    <td className={tdClass}>
+                    <td className={tdClass + " hidden sm:table-cell"}>
                       {row.installYear || "—"}
                       {row.ageYears != null ? (
                         <span className={old ? " ml-2 text-alert-critical" : " ml-2 text-m-text-muted"}>
@@ -244,8 +245,8 @@ export default function EquipmentTable({ locationId, jobId, onQuote }: Equipment
                         </span>
                       ) : null}
                     </td>
-                    <td className={tdClass}>{row.serial || "—"}</td>
-                    <td className={tdClass}>{row.replacePrice != null ? formatMoney(row.replacePrice) : "—"}</td>
+                    <td className={tdClass + " max-w-[7rem] truncate sm:max-w-none"}>{row.serial || "—"}</td>
+                    <td className={tdClass + " hidden sm:table-cell"}>{row.replacePrice != null ? formatMoney(row.replacePrice) : "—"}</td>
                     <td className={tdClass}>
                       {showQuote ? (
                         <>
@@ -289,28 +290,49 @@ export default function EquipmentTable({ locationId, jobId, onQuote }: Equipment
                       </button>
                       {openHistory === row.id ? (
                         <div className="mt-2 text-xs text-m-text-muted">
-                          {(!row.jobs || !row.jobs.length) && (!row.estimates || !row.estimates.length) ? (
+                          {(!row.jobs || !row.jobs.length) && (!row.estimates || !row.estimates.length) && (!row.locationJobs || !row.locationJobs.length) ? (
                             <p>No job or estimate history for this unit yet.</p>
                           ) : (
-                            <ul className="space-y-1">
-                              {(row.jobs || []).map(function (job) {
-                                return (
-                                  <li key={job.id}>
-                                    <a className="text-m-accent" href={serviceJobHref(job.id)}>
-                                      Job #{job.number}
-                                    </a>{" "}
-                                    {job.jobType} · {job.status}
-                                  </li>
-                                );
-                              })}
-                              {(row.estimates || []).map(function (est) {
-                                return (
-                                  <li key={est.id}>
-                                    EST-{est.number} {est.name} · {est.status}
-                                  </li>
-                                );
-                              })}
-                            </ul>
+                            <div className="space-y-2">
+                              {(row.jobs || []).length || (row.estimates || []).length ? (
+                                <ul className="space-y-1">
+                                  {(row.jobs || []).map(function (job) {
+                                    return (
+                                      <li key={job.id}>
+                                        <a className="text-m-accent" href={serviceJobHref(job.id)}>
+                                          Job #{job.number}
+                                        </a>{" "}
+                                        {job.jobType} · {job.status}
+                                      </li>
+                                    );
+                                  })}
+                                  {(row.estimates || []).map(function (est) {
+                                    return (
+                                      <li key={est.id}>
+                                        EST-{est.number} {est.name} · {est.status}
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              ) : null}
+                              {(row.locationJobs || []).length ? (
+                                <div>
+                                  <p className="mb-1 font-medium text-white/80">Jobs at this location</p>
+                                  <ul className="space-y-1">
+                                    {(row.locationJobs || []).map(function (job) {
+                                      return (
+                                        <li key={job.id}>
+                                          <a className="text-m-accent" href={serviceJobHref(job.id)}>
+                                            Job #{job.number}
+                                          </a>{" "}
+                                          {job.jobType} · {job.status}
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                </div>
+                              ) : null}
+                            </div>
                           )}
                         </div>
                       ) : null}

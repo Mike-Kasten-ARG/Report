@@ -8,7 +8,7 @@ import {
   SERVICE_PRICEBOOK_PARTS_API,
   SERVICE_PRICEBOOK_SERVICES_API,
 } from "../../../lib/service/routes";
-import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiLoading } from "../_ui";
+import { btnGhost, btnPrimary, inputClass, inputNarrow, ServiceError, ServiceHeading, tdClass, thClass, UiLoading } from "../b/_ui";
 
 type Tab = "models" | "parts" | "services";
 type Settings = { laborRate: number; laborCost: number; taxRate: number; targetMargin: number };
@@ -94,11 +94,11 @@ export default function PricebookScreen() {
     load();
   }
 
-  if (loading) return <UiLoading label="Loading pricebook" />;
-  if (error) return <ServiceError title="Pricebook" error={error} status={status} onRetry={load} />;
+  if (loading && !parts.length && !models.length && !services.length) return <UiLoading label="Loading pricebook" />;
 
   return (
     <div>
+      {error ? <div className="mb-4"><ServiceError title="Pricebook" error={error} status={status} onRetry={load} /></div> : null}
       <ServiceHeading
         eyebrow="AskMike Service"
         title="Pricebook"
@@ -153,7 +153,7 @@ export default function PricebookScreen() {
                         <td className={tdClass}><input className={inputClass + " w-20"} defaultValue={row.installHours} onBlur={function (e) { saveModelField(row.id, "installHours", e.target.value); }} /></td>
                         <td className={tdClass}>{formatMoney(row.replaceTotal)}</td>
                         <td className={tdClass}>{formatMoney(row.allPartsRepaired)}{row.allPartsPctOfReplace != null ? <span className="ml-1 text-xs text-m-text-muted">{row.allPartsPctOfReplace}% of replacing</span> : null}</td>
-                        <td className={tdClass}><button type="button" className={btnGhost} onClick={async function () { await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id, "DELETE"); load(); }}>Delete</button></td>
+                        <td className={tdClass}><button type="button" className={btnGhost} onClick={async function () { if (!window.confirm("Delete this equipment model?")) return; await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id, "DELETE"); load(); }}>Delete</button></td>
                       </tr>
                       {openModel === row.id ? (
                         <tr key={row.id + "-bom"} className="border-t border-m-border bg-m-dark/40">
@@ -164,9 +164,9 @@ export default function PricebookScreen() {
                                 <div key={line.partId} className="mb-1 flex flex-wrap items-center gap-2 text-sm">
                                   <span className="text-white">{line.name}</span>
                                   <span className="text-m-text-muted">{line.sku}</span>
-                                  <input className={inputClass + " w-20"} defaultValue={line.qty} onBlur={async function (e) { await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { partId: line.partId, qty: Number(e.target.value) }); load(); }} />
+                                  <input className={inputNarrow + " w-20"} defaultValue={line.qty} onBlur={async function (e) { await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { partId: line.partId, qty: Number(e.target.value) }); load(); }} />
                                   <span>{formatMoney(line.repairPrice)}</span>
-                                  <select className={inputClass + " w-48"} defaultValue="" onChange={async function (e) { if (!e.target.value) return; await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { fromPartId: line.partId, toPartId: e.target.value }); load(); }}>
+                                  <select className={inputNarrow + " w-48"} defaultValue="" onChange={async function (e) { if (!e.target.value) return; await patchJson(SERVICE_PRICEBOOK_MODELS_API + "/" + row.id + "/bom", "PATCH", { fromPartId: line.partId, toPartId: e.target.value }); load(); }}>
                                     <option value="">Swap</option>
                                     {parts.map(function (p) { return <option key={p.id} value={p.id}>{p.name}</option>; })}
                                   </select>
@@ -227,7 +227,7 @@ export default function PricebookScreen() {
                       <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.price} onBlur={function (e) { savePartField(row.id, "price", e.target.value); }} /></td>
                       <td className={tdClass}><input className={inputClass + " w-20"} defaultValue={row.laborHours} onBlur={function (e) { savePartField(row.id, "laborHours", e.target.value); }} /></td>
                       <td className={tdClass}>{formatMoney(row.installedPrice)}</td>
-                      <td className={tdClass}><button type="button" className={btnGhost} onClick={async function () { await patchJson(SERVICE_PRICEBOOK_PARTS_API + "/" + row.id, "DELETE"); load(); }}>Delete</button></td>
+                      <td className={tdClass}><button type="button" className={btnGhost} onClick={async function () { if (!window.confirm("Delete this component?")) return; await patchJson(SERVICE_PRICEBOOK_PARTS_API + "/" + row.id, "DELETE"); load(); }}>Delete</button></td>
                     </tr>
                   );
                 })}
@@ -266,7 +266,7 @@ export default function PricebookScreen() {
                       <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.cost} onBlur={function (e) { saveServiceField(row.id, "cost", e.target.value); }} /></td>
                       <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.price} onBlur={function (e) { saveServiceField(row.id, "price", e.target.value); }} /></td>
                       <td className={tdClass}><input className={inputClass + " w-20"} defaultValue={row.laborHours} onBlur={function (e) { saveServiceField(row.id, "laborHours", e.target.value); }} /></td>
-                      <td className={tdClass}><button type="button" className={btnGhost} onClick={async function () { await patchJson(SERVICE_PRICEBOOK_SERVICES_API + "/" + row.id, "DELETE"); load(); }}>Delete</button></td>
+                      <td className={tdClass}><button type="button" className={btnGhost} onClick={async function () { if (!window.confirm("Delete this service?")) return; await patchJson(SERVICE_PRICEBOOK_SERVICES_API + "/" + row.id, "DELETE"); load(); }}>Delete</button></td>
                     </tr>
                   );
                 })}

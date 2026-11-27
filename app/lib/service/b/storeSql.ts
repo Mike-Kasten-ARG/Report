@@ -1,8 +1,9 @@
 /**
  * Stream B SQL helpers on top of A's db.ts.
- * Test injection, bind checks, UUID guards, and unique/FK remapping live here — not in A's files.
+ * Test injection, bind checks, UUID guards, unique/FK remap, and non-interactive txns.
  */
 
+import { getSql as getBiSql } from "../../db";
 import {
   ServiceClientError,
   ServiceSetupError,
@@ -10,26 +11,30 @@ import {
   isServiceSetupSqlError,
   serviceClientError,
   serviceSqlState,
+  setServiceSqlForTests as setASql,
   type ServiceSql,
-} from "./db";
+} from "../db";
 
 export type { ServiceSql };
-export { serviceClientError };
+export { ServiceClientError, serviceClientError };
 
-let override: ServiceSql | null = null;
+let usingTestSql = false;
 
 export function setServiceSqlForTests(sql: ServiceSql | null) {
-  override = sql;
+  usingTestSql = !!sql;
+  setASql(sql);
 }
 
 export function setServiceQueryForTests(
   fn: ((text: string, values: unknown[]) => Promise<unknown>) | null
 ) {
   if (!fn) {
-    override = null;
+    usingTestSql = false;
+    setASql(null);
     return;
   }
-  override = async function (query, params) {
+  usingTestSql = true;
+  setASql(async function (query, params) {
     const values = params || [];
     assertServiceSqlBinds(query, values);
     const raw = await fn(query, values);
@@ -38,20 +43,78 @@ export function setServiceQueryForTests(
       return (raw as { rows: Record<string, unknown>[] }).rows;
     }
     return [];
-  };
+  });
 }
 
 export function serviceSql(): ServiceSql {
-  return override || getSql();
+  return getSql();
 }
 
 export async function runServiceSql(text: string, values: unknown[]): Promise<Record<string, unknown>[]> {
-  if (override) assertServiceSqlBinds(text, values);
-  return serviceSql()(text, values);
+  if (usingTestSql) assertServiceSqlBinds(text, values);
+  return getSql()(text, values);
+}
+
+function asRows(raw: unknown): Record<string, unknown>[] {
+  if (Array.isArray(raw)) return raw as Record<string, unknown>[];
+  if (raw && typeof raw === "object" && Array.isArray((raw as { rows?: unknown }).rows)) {
+    return (raw as { rows: Record<string, unknown>[] }).rows;
+  }
+  return [];
+}
+
+export async function runServiceTxn(stmts: { text: string; values: unknown[] }[]): Promise<Record<string, unknown>[][]> {
+  for (let i = 0; i < stmts.length; i++) {
+    if (usingTestSql) assertServiceSqlBinds(stmts[i].text, stmts[i].values);
+  }
+  if (!usingTestSql) {
+    const raw = getBiSql() as {
+      (q: string, p?: unknown[]): Promise<unknown>;
+      transaction?: (queries: unknown[]) => Promise<unknown[]>;
+    };
+    if (typeof raw.transaction === "function") {
+      const qs = stmts.map(function (s) {
+        return raw(s.text, s.values);
+      });
+      const results = await raw.transaction(qs);
+      return results.map(asRows);
+    }
+  }
+  const sql = getSql();
+  await sql("BEGIN");
+  try {
+    const out: Record<string, unknown>[][] = [];
+    for (let i = 0; i < stmts.length; i++) {
+      out.push(await sql(stmts[i].text, stmts[i].values));
+    }
+    await sql("COMMIT");
+    return out;
+  } catch (e) {
+    try {
+      await sql("ROLLBACK");
+    } catch {
+      /* ignore */
+    }
+    throw e;
+  }
 }
 
 export function isServiceUniqueViolation(e: unknown): boolean {
   return serviceSqlState(e) === "23505";
+}
+
+export function uniqueConstraintName(e: unknown): string {
+  let cur: unknown = e;
+  for (let depth = 0; depth < 5 && cur && typeof cur === "object"; depth++) {
+    const row = cur as { constraint?: unknown; message?: unknown; cause?: unknown };
+    const name = String(row.constraint || "").trim();
+    if (name) return name;
+    const msg = String(row.message || "");
+    const m = msg.match(/unique constraint "([^"]+)"/i) || msg.match(/constraint "([^"]+)"/);
+    if (m) return m[1];
+    cur = row.cause;
+  }
+  return "";
 }
 
 export function isServiceForeignKeyViolation(e: unknown): boolean {
@@ -106,7 +169,6 @@ export function sqlPlaceholders(sql: string): number[] {
   });
 }
 
-/** Tests: every bound $n is referenced and typed ($n::uuid / ::text / …). */
 export function assertServiceSqlBinds(text: string, values: unknown[]): void {
   const used = sqlPlaceholders(text);
   const n = values.length;

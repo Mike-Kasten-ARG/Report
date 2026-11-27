@@ -13,7 +13,7 @@ import {
   SERVICE_PRICEBOOK_PARTS_API,
   SERVICE_PRICEBOOK_SERVICES_API,
 } from "../../../lib/service/routes";
-import { btnGhost, btnPrimary, inputClass, UiEmpty, UiLoading } from "../_ui";
+import { btnGhost, btnPrimary, inputClass, UiEmpty, UiLoading } from "../b/_ui";
 
 export type PricebookPick =
   | { kind: "assembly"; modelId: string; mode: "full" | "repair"; installedEquipmentId?: string | null }

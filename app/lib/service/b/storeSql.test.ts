@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SERVICE_HREF } from "./routes";
+import { SERVICE_HREF } from "../routes";
 import { assertServiceSqlBinds, sqlPlaceholders } from "./storeSql";
 
 test("service route constants stay under /service", function () {

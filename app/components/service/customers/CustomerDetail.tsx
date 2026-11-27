@@ -11,7 +11,7 @@ import {
   serviceJobHref,
 } from "../../../lib/service/routes";
 import EquipmentTable from "./EquipmentTable";
-import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiLoading } from "../_ui";
+import { btnGhost, btnPrimary, inputClass, ServiceError, ServiceHeading, tdClass, thClass, UiLoading } from "../b/_ui";
 
 type Location = {
   id: string;
@@ -170,45 +170,47 @@ export default function CustomerDetail({ customerId }: { customerId: string }) {
         </div>
       ) : null}
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
-        <div className="rounded-lg border border-m-border bg-m-card p-4">
-          <p className="text-xs uppercase tracking-wide text-m-text-muted">Contact</p>
-          <p className="mt-2 text-sm text-white">{data.phone || "—"}</p>
-          <p className="text-sm text-white">{data.email || "—"}</p>
-          <p className="mt-2 text-xs text-m-text-muted">{(data.locations || []).length} location{(data.locations || []).length === 1 ? "" : "s"}</p>
+        <div className="space-y-4 lg:col-span-2">
+          {(data.locations || []).map(function (loc) {
+            return (
+              <div key={loc.id} className="rounded-lg border border-m-border bg-m-card p-4">
+                <div className="mb-3 flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-lg font-medium text-white">{loc.label}{loc.isPrimary ? <span className="ml-2 text-xs text-m-accent">Primary</span> : null}</p>
+                    <p className="text-sm text-m-text-muted">{[loc.address, loc.city, loc.state, loc.zip].filter(Boolean).join(", ")}</p>
+                  </div>
+                  <button type="button" className={btnGhost} onClick={function () { setLocForm({ id: loc.id, label: loc.label, address: loc.address, city: loc.city || "", state: loc.state || "", zip: loc.zip || "" }); }}>Edit location</button>
+                </div>
+                <EquipmentTable locationId={loc.id} />
+              </div>
+            );
+          })}
+          <button type="button" className={btnPrimary} onClick={function () { setLocForm({ label: "Home", address: "", city: "", state: "", zip: "" }); }}>Add location</button>
         </div>
-        <div className="rounded-lg border border-m-border bg-m-card p-4 lg:col-span-2">
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-xs uppercase tracking-wide text-m-text-muted">Jobs</p>
+        <div className="space-y-4">
+          <div className="rounded-lg border border-m-border bg-m-card p-4">
+            <p className="text-xs uppercase tracking-wide text-m-text-muted">Contact</p>
+            <p className="mt-2 text-sm text-white">{data.phone || "—"}</p>
+            <p className="text-sm text-white">{data.email || "—"}</p>
+            <p className="mt-2 text-xs text-m-text-muted">{(data.locations || []).length} location{(data.locations || []).length === 1 ? "" : "s"}</p>
           </div>
-          {(data.jobs || []).length === 0 ? <p className="text-sm text-m-text-muted">No jobs yet.</p> : (
-            <ul className="space-y-1 text-sm">
-              {data.jobs.map(function (job) {
-                return (
-                  <li key={job.id}>
-                    <Link className="text-m-accent" href={serviceJobHref(job.id)}>Job #{job.number}</Link>
-                    <span className="text-white/80"> {job.jobType} · {job.summary} · {job.status}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <div className="rounded-lg border border-m-border bg-m-card p-4">
+            <p className="mb-2 text-xs uppercase tracking-wide text-m-text-muted">Jobs</p>
+            {(data.jobs || []).length === 0 ? <p className="text-sm text-m-text-muted">No jobs yet.</p> : (
+              <ul className="space-y-1 text-sm">
+                {data.jobs.map(function (job) {
+                  return (
+                    <li key={job.id}>
+                      <Link className="text-m-accent" href={serviceJobHref(job.id)}>Job #{job.number}</Link>
+                      <span className="text-white/80"> {job.jobType} · {job.summary} · {job.status}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </div>
       </div>
-      {(data.locations || []).map(function (loc) {
-        return (
-          <div key={loc.id} className="mb-6 rounded-lg border border-m-border bg-m-card p-4">
-            <div className="mb-3 flex items-start justify-between gap-2">
-              <div>
-                <p className="text-lg font-medium text-white">{loc.label}{loc.isPrimary ? <span className="ml-2 text-xs text-m-accent">Primary</span> : null}</p>
-                <p className="text-sm text-m-text-muted">{[loc.address, loc.city, loc.state, loc.zip].filter(Boolean).join(", ")}</p>
-              </div>
-              <button type="button" className={btnGhost} onClick={function () { setLocForm({ id: loc.id, label: loc.label, address: loc.address, city: loc.city || "", state: loc.state || "", zip: loc.zip || "" }); }}>Edit location</button>
-            </div>
-            <EquipmentTable locationId={loc.id} />
-          </div>
-        );
-      })}
-      <button type="button" className={btnPrimary + " mb-6"} onClick={function () { setLocForm({ label: "Home", address: "", city: "", state: "", zip: "" }); }}>Add location</button>
       {locForm ? (
         <div className="mb-6 grid gap-2 rounded-lg border border-m-border bg-m-card p-4 sm:grid-cols-2">
           <input className={inputClass} placeholder="Label" value={locForm.label} onChange={function (e) { setLocForm({ ...locForm, label: e.target.value }); }} />

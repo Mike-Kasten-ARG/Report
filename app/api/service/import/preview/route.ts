@@ -1,6 +1,6 @@
 import { IMPORT_MAX_BYTES, bytesToCsvText, previewAndRecord, requireEntity } from "../../../../lib/service/importServiceTitan";
 import { serviceClientError } from "../../../../lib/service/db";
-import { withServiceWrite, readJsonBody } from "../../../../lib/service/_b_api";
+import { assertContentLength, withServiceWrite, readJsonBody } from "../../../../lib/service/b/api";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,6 +11,7 @@ async function readImportPayload(request: Request): Promise<{
   csvText: string;
   mapping: Record<string, string | null | undefined>;
 }> {
+  assertContentLength(request, IMPORT_MAX_BYTES);
   const contentType = String(request.headers.get("content-type") || "");
   if (contentType.indexOf("multipart/form-data") >= 0) {
     const form = await request.formData();

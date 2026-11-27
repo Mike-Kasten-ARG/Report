@@ -1,17 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./storeSql";
-import {
-  IMPORT_MAX_ROWS,
-  bytesToCsvText,
-  classifyRow,
-  insertImportBatchQuery,
-  mappedValues,
-  parseCsv,
-  parseImportFile,
-  suggestMapping,
-  validateMapping,
-} from "./importServiceTitan";
+import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./b/storeSql";
+import { commitFromCsv, classifyRow, insertImportBatchQuery, mappedValues, parseCsv, parseImportFile, suggestMapping, validateMapping, IMPORT_MAX_ROWS, bytesToCsvText } from "./importServiceTitan";
+
+function lookups(over: Record<string, unknown> = {}): any {
+  return Object.assign(
+    {
+      customerByRef: async function () { return null; },
+      customerByDeletedRef: async function () { return null; },
+      customerByName: async function () { return null; },
+      customerByNameContact: async function () { return null; },
+      locationByRef: async function () { return null; },
+      locationByAddress: async function () { return null; },
+      equipmentByRef: async function () { return null; },
+      equipmentBySerial: async function () { return null; },
+      partBySku: async function () { return null; },
+      serviceBySku: async function () { return null; },
+      modelBySku: async function () { return null; },
+    },
+    over
+  );
+}
 
 test("parseCsv handles quoting, commas, and header variants", function () {
   const csv = 'Name,Phone,"Address, line"\n"Alvarez, Rosa","555-201-4410","418 Birchwood Ln"\nHarbor View Dental,555-340-7720,"90 Quay St, Suite 2"\n';
@@ -97,65 +106,75 @@ test("file size cap", function () {
 });
 
 test("bad rows classify as error; missing name/sku", async function () {
-  const lookups = {
-    customerByRef: async function () {
-      return null;
-    },
-    customerByName: async function () {
-      return null;
-    },
-    locationByRef: async function () {
-      return null;
-    },
-    equipmentByRef: async function () {
-      return null;
-    },
-    partBySku: async function () {
-      return null;
-    },
-    serviceBySku: async function () {
-      return null;
-    },
-    modelBySku: async function () {
-      return null;
-    },
-  };
-  const missingName = await classifyRow("customers", { name: "" }, lookups);
+  const missingName = await classifyRow("customers", { name: "" }, lookups());
   assert.equal(missingName.action, "error");
-  const missingSku = await classifyRow("pricebook_parts", { sku: "", name: "Cap" }, lookups);
+  const missingSku = await classifyRow("pricebook_parts", { sku: "", name: "Cap" }, lookups());
   assert.equal(missingSku.action, "error");
+  const needsId = await classifyRow("customers", { name: "No Id" }, lookups());
+  assert.equal(needsId.action, "skip");
+  assert.equal(needsId.message, "needs id");
 });
 
 test("dedupe classifies existing ST id / SKU as update", async function () {
-  const lookups = {
+  const fns = lookups({
     customerByRef: async function (ref: string) {
       return ref === "C1" ? { id: "cust-1" } : null;
     },
-    customerByName: async function () {
-      return null;
-    },
-    locationByRef: async function () {
-      return null;
-    },
-    equipmentByRef: async function () {
-      return null;
+    customerByDeletedRef: async function (ref: string) {
+      return ref === "C-DEL" ? { id: "cust-dead" } : null;
     },
     partBySku: async function (sku: string) {
       return sku.toUpperCase() === "CAP-455-440" ? { id: "part-1" } : null;
     },
-    serviceBySku: async function () {
-      return null;
-    },
-    modelBySku: async function () {
-      return null;
-    },
-  };
-  const customer = await classifyRow("customers", { name: "Rosa", external_ref: "C1" }, lookups);
+  });
+  const customer = await classifyRow("customers", { name: "Rosa", external_ref: "C1" }, fns);
   assert.equal(customer.action, "update");
-  const fresh = await classifyRow("customers", { name: "Rosa", external_ref: "C9" }, lookups);
+  const restored = await classifyRow("customers", { name: "Rosa", external_ref: "C-DEL" }, fns);
+  assert.equal(restored.action, "update");
+  const fresh = await classifyRow("customers", { name: "Rosa", external_ref: "C9" }, fns);
   assert.equal(fresh.action, "insert");
-  const part = await classifyRow("pricebook_parts", { sku: "CAP-455-440", name: "Cap" }, lookups);
+  const part = await classifyRow("pricebook_parts", { sku: "CAP-455-440", name: "Cap" }, fns);
   assert.equal(part.action, "update");
+});
+
+test("unclosed CSV quotes are invalid", function () {
+  assert.throws(
+    function () {
+      parseCsv('Name,Notes\n"open');
+    },
+    /CSV is invalid/
+  );
+});
+
+test("raw database errors never reach import results", async function () {
+  setServiceQueryForTests(
+    fakeServiceSql(function (text) {
+      if (/service_import_batches/.test(text)) return [{ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }];
+      if (/service_sequences/.test(text)) return [{ value: 1 }];
+      if (/INSERT INTO public\.service_customers/.test(text)) {
+        const err = new Error('password=hunter2 syntax error at or near "foo"');
+        (err as { code?: string }).code = "42601";
+        throw err;
+      }
+      return [];
+    })
+  );
+  try {
+    const result = await commitFromCsv({
+      tenantId: "11111111-1111-4111-8111-111111111111",
+      createdBy: "mike",
+      entity: "customers",
+      filename: "c.csv",
+      csvText: "Customer ID,Customer Name\nST-X,Leak Probe\n",
+      mapping: { external_ref: "Customer ID", name: "Customer Name" },
+    });
+    assert.equal(result.errors.length, 1);
+    assert.equal(result.errors[0].message, "Bad row (2)");
+    assert.equal(JSON.stringify(result.errors).indexOf("password"), -1);
+    assert.equal(JSON.stringify(result.errors).indexOf("syntax error"), -1);
+  } finally {
+    setServiceQueryForTests(null);
+  }
 });
 
 test("import batch insert SQL is fully typed", function () {

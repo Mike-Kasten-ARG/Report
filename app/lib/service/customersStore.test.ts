@@ -4,7 +4,7 @@ import {
   assertServiceSqlBinds,
   fakeServiceSql,
   setServiceQueryForTests,
-} from "./storeSql";
+} from "./b/storeSql";
 import {
   createCustomerQuery,
   createEquipmentQuery,
@@ -14,6 +14,8 @@ import {
   deleteLocationQuery,
   equipmentEstimatesQuery,
   equipmentJobsQuery,
+  equipmentLocationJobsQuery,
+  restoreCustomerQuery,
   getCustomerQuery,
   getEquipmentQuery,
   listCustomers,
@@ -46,7 +48,11 @@ test("customer/location/equipment SQL references every typed $n and scopes tenan
   check(listEquipmentQuery(TENANT, { locationId: LOC, customerId: CUST }));
   check(getEquipmentQuery(TENANT, EQ));
   check(equipmentJobsQuery(TENANT, EQ, LOC));
+  check(equipmentLocationJobsQuery(TENANT, LOC, EQ));
   check(equipmentEstimatesQuery(TENANT, EQ));
+  assert.match(equipmentJobsQuery(TENANT, EQ).text, /installed_equipment_id/);
+  assert.match(equipmentLocationJobsQuery(TENANT, LOC, EQ).text, /NOT EXISTS/);
+  assert.match(listCustomersQuery(TENANT, { q: "rosa%" }).text, /ESCAPE/);
   check(
     createCustomerQuery(TENANT, {
       number: 1001,
@@ -134,6 +140,31 @@ test("customer/location/equipment SQL references every typed $n and scopes tenan
     })
   );
   check(deleteEquipmentQuery(TENANT, EQ));
+  check(
+    restoreCustomerQuery(TENANT, CUST, {
+      name: "Rosa",
+      customerType: "Residential",
+      phone: null,
+      email: null,
+      billingAddress: null,
+      billingCity: null,
+      billingState: null,
+      billingZip: null,
+      customerSince: null,
+      notes: null,
+      doNotService: false,
+      externalRef: "ST-1",
+    })
+  );
+});
+
+test("garbage locationId does not list the whole tenant", function () {
+  assert.throws(
+    function () {
+      listEquipmentQuery(TENANT, { locationId: "not-a-uuid" });
+    },
+    /Location is required/
+  );
 });
 
 test("listCustomers fake sql is tenant-scoped and typed", async function () {

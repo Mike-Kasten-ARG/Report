@@ -105,7 +105,7 @@ test("A pages are dashboard/reports/settings, not placeholders", function () {
   assert.doesNotMatch(read("app/service/dashboard/page.tsx"), /ServicePlaceholder/);
   assert.doesNotMatch(read("app/service/reports/page.tsx"), /ServicePlaceholder/);
   assert.doesNotMatch(read("app/service/settings/page.tsx"), /ServicePlaceholder/);
-  assert.match(read("app/service/customers/page.tsx"), /ServicePlaceholder/);
+  assert.doesNotMatch(read("app/service/customers/page.tsx"), /ServicePlaceholder/);
 });
 
 test("routes + nav", function () {

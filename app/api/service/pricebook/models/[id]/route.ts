@@ -1,5 +1,5 @@
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../../lib/audit";
-import { withServiceRead, withServiceWrite, readJsonBody } from "../../../../../lib/service/_b_api";
+import { withServiceRead, withServiceWrite, readJsonBody } from "../../../../../lib/service/b/api";
 import { deleteModel, getModel, updateModel } from "../../../../../lib/service/pricebookStore";
 
 export const dynamic = "force-dynamic";

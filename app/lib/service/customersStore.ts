@@ -3,17 +3,21 @@
  * Every statement is $n-bound and tenant-scoped. Never trust tenant_id from the body.
  */
 
+import { AUDIT_ACTIONS, writeAuditEvent } from "../audit";
 import { nextNumber } from "./db";
+import { likeEscape, parseDateOrNull, parseYearOrNull, phoneDigits } from "./b/parse";
 import {
   isServiceMissingRelation,
-  isServiceUuid,
   isServiceUniqueViolation,
+  isServiceUuid,
   requireUuid,
   runServiceSql,
+  runServiceTxn,
   serviceClientError,
   serviceSql,
+  uniqueConstraintName,
   wrapServiceDb,
-} from "./storeSql";
+} from "./b/storeSql";
 import { CUSTOMER_TYPES, type CustomerType } from "./types";
 
 export { CUSTOMER_TYPES, type CustomerType };
@@ -83,6 +87,7 @@ export type ServiceInstalledEquipment = {
   notes: string | null;
   externalRef: string | null;
   jobs: ServiceEquipmentHistoryJob[];
+  locationJobs: ServiceEquipmentHistoryJob[];
   estimates: ServiceEquipmentHistoryEstimate[];
 };
 
@@ -96,6 +101,8 @@ export type ServiceCustomerDetail = ServiceCustomerListRow & {
   jobs: ServiceEquipmentHistoryJob[];
   invoices: { id: string; number: number; invoiceDate: string | null; total: number; status: string }[];
 };
+
+export type CustomerWriteResult = ServiceCustomerDetail & { restored?: boolean };
 
 export type CustomerWriteInput = {
   name?: unknown;
@@ -190,11 +197,7 @@ function requireAddress(value: unknown): string {
 }
 
 function isoDate(value: unknown): string | null {
-  if (value == null || value === "") return null;
-  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString().slice(0, 10);
-  const s = String(value).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  return null;
+  return parseDateOrNull(value);
 }
 
 function currentYear(): number {
@@ -223,13 +226,13 @@ const CUSTOMER_LIST_SQL =
   "FROM public.service_customers c " +
   "WHERE c.tenant_id = $1::uuid AND c.deleted_at IS NULL " +
   "AND ($2::text = '' OR c.customer_type = $2::text) " +
-  "AND ($3::text = '' OR lower(c.name) LIKE '%' || lower($3::text) || '%' OR coalesce(c.phone,'') LIKE '%' || $3::text || '%' OR coalesce(c.email,'') LIKE '%' || lower($3::text) || '%' OR EXISTS (SELECT 1 FROM public.service_locations loc WHERE loc.tenant_id = c.tenant_id AND loc.customer_id = c.id AND loc.deleted_at IS NULL AND (lower(loc.address) LIKE '%' || lower($3::text) || '%' OR lower(coalesce(loc.city,'')) LIKE '%' || lower($3::text) || '%'))) " +
+  "AND ($3::text = '' OR lower(c.name) LIKE '%' || lower($3::text) || '%' ESCAPE '\\' OR coalesce(c.phone,'') LIKE '%' || $3::text || '%' ESCAPE '\\' OR coalesce(c.email,'') LIKE '%' || lower($3::text) || '%' ESCAPE '\\' OR EXISTS (SELECT 1 FROM public.service_locations loc WHERE loc.tenant_id = c.tenant_id AND loc.customer_id = c.id AND loc.deleted_at IS NULL AND (lower(loc.address) LIKE '%' || lower($3::text) || '%' ESCAPE '\\' OR lower(coalesce(loc.city,'')) LIKE '%' || lower($3::text) || '%' ESCAPE '\\'))) " +
   "ORDER BY lower(c.name) ASC LIMIT $4::int";
 
 export function listCustomersQuery(tenantId: string, opts?: { q?: string; type?: string; limit?: number }): { text: string; values: unknown[] } {
   const typeFilter = String((opts && opts.type) || "").trim();
   const type = typeFilter && typeFilter.toLowerCase() !== "all" ? parseCustomerType(typeFilter) : "";
-  const q = text(opts && opts.q).slice(0, 120);
+  const q = likeEscape(text(opts && opts.q).slice(0, 120));
   let limit = Number(opts && opts.limit);
   if (!Number.isFinite(limit) || limit < 1) limit = 200;
   if (limit > 500) limit = 500;
@@ -322,6 +325,10 @@ export function listEquipmentQuery(
   tenantId: string,
   opts: { locationId?: string | null; customerId?: string | null }
 ): { text: string; values: unknown[] } {
+  const locationId = opts.locationId ? String(opts.locationId).trim() : "";
+  const customerId = opts.customerId ? String(opts.customerId).trim() : "";
+  if (locationId && !isServiceUuid(locationId)) throw serviceClientError(400, "Location is required");
+  if (customerId && !isServiceUuid(customerId)) throw serviceClientError(400, "Customer is required");
   return {
     text:
       "SELECT e.id, e.location_id, loc.customer_id, e.model_id, e.description, e.install_year, e.serial, e.where_installed, e.warranty_expires, e.notes, e.external_ref, " +
@@ -333,15 +340,16 @@ export function listEquipmentQuery(
       "AND ($2::uuid IS NULL OR e.location_id = $2::uuid) " +
       "AND ($3::uuid IS NULL OR loc.customer_id = $3::uuid) " +
       "ORDER BY loc.label ASC, e.created_at ASC",
-    values: [
-      tenantId,
-      opts.locationId && isServiceUuid(opts.locationId) ? opts.locationId : null,
-      opts.customerId && isServiceUuid(opts.customerId) ? opts.customerId : null,
-    ],
+    values: [tenantId, locationId || null, customerId || null],
   };
 }
 
-function mapEquipment(row: Record<string, unknown>, jobs: ServiceEquipmentHistoryJob[], estimates: ServiceEquipmentHistoryEstimate[]): ServiceInstalledEquipment {
+function mapEquipment(
+  row: Record<string, unknown>,
+  jobs: ServiceEquipmentHistoryJob[],
+  estimates: ServiceEquipmentHistoryEstimate[],
+  locationJobs: ServiceEquipmentHistoryJob[] = []
+): ServiceInstalledEquipment {
   const year = intOrNull(row.install_year);
   return {
     id: String(row.id),
@@ -361,23 +369,39 @@ function mapEquipment(row: Record<string, unknown>, jobs: ServiceEquipmentHistor
     notes: textOrNull(row.notes, 2000),
     externalRef: textOrNull(row.external_ref, 80),
     jobs: jobs,
+    locationJobs: locationJobs,
     estimates: estimates,
   };
 }
 
-export function equipmentJobsQuery(tenantId: string, equipmentId: string, locationId: string): { text: string; values: unknown[] } {
+export function equipmentJobsQuery(tenantId: string, equipmentId: string, _locationId?: string): { text: string; values: unknown[] } {
+  return {
+    text:
+      "SELECT DISTINCT j.id, j.number, j.job_type, j.summary, j.status " +
+      "FROM public.service_estimate_lines ln " +
+      "JOIN public.service_estimate_options opt ON opt.id = ln.option_id AND opt.tenant_id = ln.tenant_id " +
+      "JOIN public.service_estimates est ON est.id = opt.estimate_id AND est.tenant_id = ln.tenant_id AND est.deleted_at IS NULL " +
+      "JOIN public.service_jobs j ON j.id = est.job_id AND j.tenant_id = ln.tenant_id AND j.deleted_at IS NULL " +
+      "WHERE ln.tenant_id = $1::uuid AND ln.installed_equipment_id = $2::uuid " +
+      "ORDER BY j.number DESC LIMIT $3::int",
+    values: [tenantId, equipmentId, 50],
+  };
+}
+
+export function equipmentLocationJobsQuery(tenantId: string, locationId: string, equipmentId: string): { text: string; values: unknown[] } {
   return {
     text:
       "SELECT DISTINCT j.id, j.number, j.job_type, j.summary, j.status " +
       "FROM public.service_jobs j " +
-      "LEFT JOIN public.service_estimates est ON est.job_id = j.id AND est.tenant_id = j.tenant_id AND est.deleted_at IS NULL " +
-      "LEFT JOIN public.service_estimate_options opt ON opt.estimate_id = est.id AND opt.tenant_id = j.tenant_id " +
-      "LEFT JOIN public.service_estimate_lines ln ON ln.option_id = opt.id AND ln.tenant_id = j.tenant_id " +
-      "WHERE j.tenant_id = $1::uuid AND j.deleted_at IS NULL " +
-      "AND (j.location_id = $3::uuid) " +
-      "AND (ln.installed_equipment_id = $2::uuid OR j.location_id = $3::uuid) " +
+      "WHERE j.tenant_id = $1::uuid AND j.deleted_at IS NULL AND j.location_id = $2::uuid " +
+      "AND NOT EXISTS ( " +
+      "SELECT 1 FROM public.service_estimate_lines ln " +
+      "JOIN public.service_estimate_options opt ON opt.id = ln.option_id AND opt.tenant_id = ln.tenant_id " +
+      "JOIN public.service_estimates est ON est.id = opt.estimate_id AND est.tenant_id = ln.tenant_id AND est.deleted_at IS NULL " +
+      "WHERE ln.tenant_id = j.tenant_id AND est.job_id = j.id AND ln.installed_equipment_id = $3::uuid" +
+      ") " +
       "ORDER BY j.number DESC LIMIT $4::int",
-    values: [tenantId, equipmentId, locationId, 50],
+    values: [tenantId, locationId, equipmentId, 50],
   };
 }
 
@@ -394,25 +418,39 @@ export function equipmentEstimatesQuery(tenantId: string, equipmentId: string): 
   };
 }
 
+function mapHistoryJob(row: Record<string, unknown>): ServiceEquipmentHistoryJob {
+  return {
+    id: String(row.id),
+    number: Number(row.number) || 0,
+    jobType: text(row.job_type, "Repair"),
+    summary: text(row.summary),
+    status: text(row.status, "unassigned"),
+  };
+}
+
 async function loadEquipmentHistory(
   tenantId: string,
   equipmentId: string,
   locationId: string
-): Promise<{ jobs: ServiceEquipmentHistoryJob[]; estimates: ServiceEquipmentHistoryEstimate[] }> {
+): Promise<{
+  jobs: ServiceEquipmentHistoryJob[];
+  estimates: ServiceEquipmentHistoryEstimate[];
+  locationJobs: ServiceEquipmentHistoryJob[];
+}> {
   let jobs: ServiceEquipmentHistoryJob[] = [];
   let estimates: ServiceEquipmentHistoryEstimate[] = [];
+  let locationJobs: ServiceEquipmentHistoryJob[] = [];
   try {
-    const jq = equipmentJobsQuery(tenantId, equipmentId, locationId);
+    const jq = equipmentJobsQuery(tenantId, equipmentId);
     const jrows = await runServiceSql(jq.text, jq.values);
-    jobs = jrows.map(function (row) {
-      return {
-        id: String(row.id),
-        number: Number(row.number) || 0,
-        jobType: text(row.job_type, "Repair"),
-        summary: text(row.summary),
-        status: text(row.status, "unassigned"),
-      };
-    });
+    jobs = jrows.map(mapHistoryJob);
+  } catch (e) {
+    if (!isServiceMissingRelation(e)) throw e;
+  }
+  try {
+    const lq = equipmentLocationJobsQuery(tenantId, locationId, equipmentId);
+    const lrows = await runServiceSql(lq.text, lq.values);
+    locationJobs = lrows.map(mapHistoryJob);
   } catch (e) {
     if (!isServiceMissingRelation(e)) throw e;
   }
@@ -431,7 +469,7 @@ async function loadEquipmentHistory(
   } catch (e) {
     if (!isServiceMissingRelation(e)) throw e;
   }
-  return { jobs: jobs, estimates: estimates };
+  return { jobs: jobs, estimates: estimates, locationJobs: locationJobs };
 }
 
 export async function listEquipment(
@@ -446,12 +484,14 @@ export async function listEquipment(
       const row = rows[i];
       let jobs: ServiceEquipmentHistoryJob[] = [];
       let estimates: ServiceEquipmentHistoryEstimate[] = [];
+      let locationJobs: ServiceEquipmentHistoryJob[] = [];
       if (opts && opts.withHistory) {
         const hist = await loadEquipmentHistory(tenantId, String(row.id), String(row.location_id));
         jobs = hist.jobs;
         estimates = hist.estimates;
+        locationJobs = hist.locationJobs;
       }
-      out.push(mapEquipment(row, jobs, estimates));
+      out.push(mapEquipment(row, jobs, estimates, locationJobs));
     }
     return out;
   });
@@ -559,15 +599,90 @@ export function createCustomerQuery(
   };
 }
 
+export function restoreCustomerQuery(
+  tenantId: string,
+  id: string,
+  input: {
+    name: string;
+    customerType: CustomerType;
+    phone: string | null;
+    email: string | null;
+    billingAddress: string | null;
+    billingCity: string | null;
+    billingState: string | null;
+    billingZip: string | null;
+    customerSince: number | null;
+    notes: string | null;
+    doNotService: boolean;
+    externalRef: string | null;
+  }
+): { text: string; values: unknown[] } {
+  return {
+    text:
+      "UPDATE public.service_customers SET deleted_at = NULL, name = $3::text, customer_type = $4::text, phone = $5::text, email = $6::text, billing_address = $7::text, billing_city = $8::text, billing_state = $9::text, billing_zip = $10::text, customer_since = $11::int, notes = $12::text, do_not_service = $13::boolean, external_ref = $14::text, updated_at = now() " +
+      "WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NOT NULL RETURNING id",
+    values: [
+      tenantId,
+      id,
+      input.name,
+      input.customerType,
+      input.phone,
+      input.email,
+      input.billingAddress,
+      input.billingCity,
+      input.billingState,
+      input.billingZip,
+      input.customerSince,
+      input.notes,
+      input.doNotService,
+      input.externalRef,
+    ],
+  };
+}
+
+async function restoreSameTenantCustomer(
+  tenantId: string,
+  createdBy: string,
+  id: string,
+  payload: {
+    name: string;
+    customerType: CustomerType;
+    phone: string | null;
+    email: string | null;
+    billingAddress: string | null;
+    billingCity: string | null;
+    billingState: string | null;
+    billingZip: string | null;
+    customerSince: number | null;
+    notes: string | null;
+    doNotService: boolean;
+    externalRef: string | null;
+  }
+): Promise<CustomerWriteResult> {
+  const q = restoreCustomerQuery(tenantId, id, payload);
+  const rows = await runServiceSql(q.text, q.values);
+  if (!rows.length) throw serviceClientError(409, "That record already exists");
+  await writeAuditEvent({
+    tenantId: tenantId,
+    actorUsername: createdBy,
+    action: AUDIT_ACTIONS.SERVICE_CUSTOMER_RESTORE,
+    entityType: "service_customer",
+    entityId: id,
+    summary: "Restored service customer " + payload.name,
+    after: { id: id, externalRef: payload.externalRef },
+  });
+  const detail = await getCustomer(tenantId, id);
+  return Object.assign(detail, { restored: true });
+}
+
 export async function createCustomer(
   tenantId: string,
   createdBy: string,
   input: CustomerWriteInput
-): Promise<ServiceCustomerDetail> {
+): Promise<CustomerWriteResult> {
   const name = requireName(input.name);
   return wrapServiceDb(async function () {
-    const payload = {
-      number: await nextNumber(serviceSql(), tenantId, "customer"),
+    const fields = {
       name: name,
       customerType: parseCustomerType(input.customerType),
       phone: textOrNull(input.phone, 40),
@@ -576,11 +691,21 @@ export async function createCustomer(
       billingCity: textOrNull(input.billingCity, 80),
       billingState: textOrNull(input.billingState, 40),
       billingZip: textOrNull(input.billingZip, 20),
-      customerSince: intOrNull(input.customerSince),
+      customerSince: parseYearOrNull(input.customerSince),
       notes: textOrNull(input.notes, 8000),
       doNotService: boolish(input.doNotService),
       externalRef: textOrNull(input.externalRef, 80),
       createdBy: textOrNull(createdBy, 80),
+    };
+    if (fields.externalRef) {
+      const live = await findCustomerByExternalRef(tenantId, fields.externalRef);
+      if (live) throw serviceClientError(409, "That record already exists");
+      const dead = await findDeletedCustomerByExternalRef(tenantId, fields.externalRef);
+      if (dead) return restoreSameTenantCustomer(tenantId, createdBy, dead.id, fields);
+    }
+    const payload = {
+      number: await nextNumber(serviceSql(), tenantId, "customer"),
+      ...fields,
     };
     try {
       const q = createCustomerQuery(tenantId, payload);
@@ -588,6 +713,11 @@ export async function createCustomer(
       const id = String(rows[0] && rows[0].id);
       return getCustomer(tenantId, id);
     } catch (e) {
+      if (isServiceUniqueViolation(e) && uniqueConstraintName(e).indexOf("service_customers_ext_uq") >= 0) {
+        const dead = payload.externalRef ? await findDeletedCustomerByExternalRef(tenantId, payload.externalRef) : null;
+        if (dead) return restoreSameTenantCustomer(tenantId, createdBy, dead.id, payload);
+        throw serviceClientError(409, "That record already exists");
+      }
       if (isServiceUniqueViolation(e)) throw serviceClientError(409, "That record already exists");
       throw e;
     }
@@ -647,7 +777,7 @@ export async function updateCustomer(tenantId: string, id: string, input: Custom
     billingCity: input.billingCity !== undefined ? textOrNull(input.billingCity, 80) : existing.billingCity,
     billingState: input.billingState !== undefined ? textOrNull(input.billingState, 40) : existing.billingState,
     billingZip: input.billingZip !== undefined ? textOrNull(input.billingZip, 20) : existing.billingZip,
-    customerSince: input.customerSince !== undefined ? intOrNull(input.customerSince) : existing.customerSince,
+    customerSince: input.customerSince !== undefined ? parseYearOrNull(input.customerSince) : existing.customerSince,
     notes: input.notes !== undefined ? textOrNull(input.notes, 8000) : existing.notes,
     doNotService: input.doNotService !== undefined ? boolish(input.doNotService) : existing.doNotService,
     externalRef: input.externalRef !== undefined ? textOrNull(input.externalRef, 80) : existing.externalRef,
@@ -738,13 +868,7 @@ export async function createLocation(tenantId: string, input: LocationWriteInput
     );
     const isFirst = Number(existing[0] && existing[0].n) === 0;
     const isPrimary = isFirst || boolish(input.isPrimary);
-    if (isPrimary) {
-      await runServiceSql(
-        "UPDATE public.service_locations SET is_primary = FALSE, updated_at = now() WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND deleted_at IS NULL",
-        [tenantId, customerId]
-      );
-    }
-    const q = createLocationQuery(tenantId, {
+    const loc = createLocationQuery(tenantId, {
       customerId: customerId,
       label: label,
       address: address,
@@ -755,7 +879,16 @@ export async function createLocation(tenantId: string, input: LocationWriteInput
       isPrimary: isPrimary,
       externalRef: textOrNull(input.externalRef, 80),
     });
-    const rows = await runServiceSql(q.text, q.values);
+    const stmts: { text: string; values: unknown[] }[] = [];
+    if (isPrimary) {
+      stmts.push({
+        text: "UPDATE public.service_locations SET is_primary = FALSE, updated_at = now() WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND deleted_at IS NULL",
+        values: [tenantId, customerId],
+      });
+    }
+    stmts.push(loc);
+    const txn = await runServiceTxn(stmts);
+    const rows = txn[txn.length - 1];
     const list = await listLocations(tenantId, customerId);
     const found = list.find(function (row) {
       return row.id === String(rows[0].id);
@@ -916,10 +1049,10 @@ export async function createEquipment(tenantId: string, input: EquipmentWriteInp
       locationId: locationId,
       modelId: modelId,
       description: textOrNull(input.description, 300),
-      installYear: intOrNull(input.installYear),
+      installYear: parseYearOrNull(input.installYear),
       serial: textOrNull(input.serial, 80),
       whereInstalled: textOrNull(input.whereInstalled, 120),
-      warrantyExpires: isoDate(input.warrantyExpires),
+      warrantyExpires: parseDateOrNull(input.warrantyExpires),
       notes: textOrNull(input.notes, 2000),
       externalRef: textOrNull(input.externalRef, 80),
     });
@@ -953,7 +1086,7 @@ export async function getEquipment(tenantId: string, id: string): Promise<Servic
     const dedicated = await runServiceSql(q.text, q.values);
     if (!dedicated.length) throw serviceClientError(404, "Equipment not found");
     const hist = await loadEquipmentHistory(tenantId, equipmentId, String(dedicated[0].location_id));
-    return mapEquipment(dedicated[0], hist.jobs, hist.estimates);
+    return mapEquipment(dedicated[0], hist.jobs, hist.estimates, hist.locationJobs);
   });
 }
 
@@ -999,10 +1132,10 @@ export async function updateEquipment(tenantId: string, id: string, input: Equip
     const q = updateEquipmentQuery(tenantId, equipmentId, {
       modelId: modelId,
       description: input.description !== undefined ? textOrNull(input.description, 300) : existing.description,
-      installYear: input.installYear !== undefined ? intOrNull(input.installYear) : existing.installYear,
+      installYear: input.installYear !== undefined ? parseYearOrNull(input.installYear) : existing.installYear,
       serial: input.serial !== undefined ? textOrNull(input.serial, 80) : existing.serial,
       whereInstalled: input.whereInstalled !== undefined ? textOrNull(input.whereInstalled, 120) : existing.whereInstalled,
-      warrantyExpires: input.warrantyExpires !== undefined ? isoDate(input.warrantyExpires) : existing.warrantyExpires,
+      warrantyExpires: input.warrantyExpires !== undefined ? parseDateOrNull(input.warrantyExpires) : existing.warrantyExpires,
       notes: input.notes !== undefined ? textOrNull(input.notes, 2000) : existing.notes,
       externalRef: input.externalRef !== undefined ? textOrNull(input.externalRef, 80) : existing.externalRef,
     });
@@ -1035,6 +1168,67 @@ export async function findCustomerByExternalRef(tenantId: string, externalRef: s
   const rows = await runServiceSql(
     "SELECT id FROM public.service_customers WHERE tenant_id = $1::uuid AND external_ref = $2::text AND deleted_at IS NULL",
     [tenantId, ref]
+  );
+  return rows[0] ? { id: String(rows[0].id) } : null;
+}
+
+export async function findDeletedCustomerByExternalRef(tenantId: string, externalRef: string): Promise<{ id: string } | null> {
+  const ref = textOrNull(externalRef, 80);
+  if (!ref) return null;
+  const rows = await runServiceSql(
+    "SELECT id FROM public.service_customers WHERE tenant_id = $1::uuid AND external_ref = $2::text AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT $3::int",
+    [tenantId, ref, 1]
+  );
+  return rows[0] ? { id: String(rows[0].id) } : null;
+}
+
+export async function findCustomerByNameContact(
+  tenantId: string,
+  name: string,
+  phone: string | null,
+  email: string | null
+): Promise<{ id: string } | null> {
+  const nm = text(name);
+  const digits = phoneDigits(phone);
+  const em = text(email).toLowerCase();
+  if (!nm || (!digits && !em)) return null;
+  const rows = await runServiceSql(
+    "SELECT id FROM public.service_customers WHERE tenant_id = $1::uuid AND deleted_at IS NULL AND lower(trim(name)) = lower(trim($2::text)) " +
+      "AND (($3::text <> '' AND regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') = $3::text) OR ($4::text <> '' AND lower(coalesce(email, '')) = $4::text)) " +
+      "ORDER BY created_at ASC LIMIT $5::int",
+    [tenantId, nm, digits, em, 1]
+  );
+  return rows[0] ? { id: String(rows[0].id) } : null;
+}
+
+export async function findLocationByAddress(
+  tenantId: string,
+  customerId: string,
+  address: string,
+  zip: string | null
+): Promise<{ id: string } | null> {
+  const addr = text(address);
+  if (!addr) return null;
+  const rows = await runServiceSql(
+    "SELECT id FROM public.service_locations WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND deleted_at IS NULL " +
+      "AND lower(trim(address)) = lower(trim($3::text)) AND coalesce(trim(zip), '') = coalesce(trim($4::text), '') " +
+      "ORDER BY created_at ASC LIMIT $5::int",
+    [tenantId, customerId, addr, zip || "", 1]
+  );
+  return rows[0] ? { id: String(rows[0].id) } : null;
+}
+
+export async function findEquipmentBySerial(
+  tenantId: string,
+  locationId: string,
+  serial: string
+): Promise<{ id: string } | null> {
+  const sn = text(serial);
+  if (!sn) return null;
+  const rows = await runServiceSql(
+    "SELECT id FROM public.service_installed_equipment WHERE tenant_id = $1::uuid AND location_id = $2::uuid AND deleted_at IS NULL " +
+      "AND lower(trim(serial)) = lower(trim($3::text)) ORDER BY created_at ASC LIMIT $4::int",
+    [tenantId, locationId, sn, 1]
   );
   return rows[0] ? { id: String(rows[0].id) } : null;
 }

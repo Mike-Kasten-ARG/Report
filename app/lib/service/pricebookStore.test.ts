@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./storeSql";
+import { assertServiceSqlBinds, fakeServiceSql, setServiceQueryForTests } from "./b/storeSql";
 import {
   createModelQuery,
   createPartQuery,
