@@ -115,7 +115,37 @@ html[data-theme="light"] {
 
 .svc-board-scroll {
   overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
   -webkit-overflow-scrolling: touch;
+}
+
+.svc-hours-band {
+  background: color-mix(in srgb, var(--m-accent-hex, #0b57d0) 8%, transparent);
+}
+
+.svc-offhours {
+  background: color-mix(in srgb, var(--m-border-hex, #1e3348) 35%, transparent);
+}
+
+.svc-job-continues-before::before,
+.svc-job-continues-after::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  pointer-events: none;
+}
+
+.svc-job-continues-before::before {
+  left: 0;
+  background: linear-gradient(to right, var(--m-card-hex, #121a28), transparent);
+}
+
+.svc-job-continues-after::after {
+  right: 0;
+  background: linear-gradient(to left, var(--m-card-hex, #121a28), transparent);
 }
 
 .svc-tech-sticky {

@@ -1,5 +1,6 @@
 /**
- * Pure dispatch-board math (Part C). Snap/clamp/drop, DST-safe zoned datetimes
+ * Pure dispatch-board math (Part C). Snap/clamp/drop, off-hours grid widening
+ * (no clamping into the first/last working hour), DST-safe zoned datetimes
  * via Intl (no extra deps), overlap detection. Results must not depend on process.env.TZ.
  */
 
@@ -49,7 +50,11 @@ export function clampStart(hour: number, duration: number, dayStart: number, day
   return h;
 }
 
-/** Prototype: dayStart + round(((clientX − laneLeft − grab) / px) * 2) / 2, then clamp. */
+/**
+ * Prototype: laneOrigin + round(((clientX − laneLeft − grab) / px) * 2) / 2, then clamp
+ * to working hours. `laneStartHour` is the hour at the lane's left edge (the possibly
+ * widened grid); omit it to keep the origin at `dayStart`.
+ */
 export function dropToStartHour(
   clientX: number,
   laneLeft: number,
@@ -57,9 +62,11 @@ export function dropToStartHour(
   pxPerHour: number,
   dayStart: number,
   duration: number,
-  dayEnd: number
+  dayEnd: number,
+  laneStartHour?: number
 ): number {
-  const raw = dayStart + Math.round(((clientX - laneLeft - grabOffset) / pxPerHour) * 2) / 2;
+  const origin = laneStartHour == null ? dayStart : laneStartHour;
+  const raw = origin + Math.round(((clientX - laneLeft - grabOffset) / pxPerHour) * 2) / 2;
   return clampStart(raw, duration, dayStart, dayEnd);
 }
 
@@ -326,4 +333,135 @@ export function withDayDefaults(row?: Partial<TenantDaySettings> | null): Tenant
   const start = row && Number.isFinite(Number(row.dayStartHour)) ? Number(row.dayStartHour) : DEFAULT_DAY_START_HOUR;
   const end = row && Number.isFinite(Number(row.dayEndHour)) ? Number(row.dayEndHour) : DEFAULT_DAY_END_HOUR;
   return { timezone: tz, dayStartHour: start, dayEndHour: end };
+}
+
+export type VisibleJobSlice = {
+  startHour: number;
+  endHour: number;
+  continuesBefore: boolean;
+  continuesAfter: boolean;
+};
+
+export type BoardGridRange = {
+  gridStart: number;
+  gridEnd: number;
+};
+
+export type BoardLayoutJob = {
+  scheduledStart?: string | Date | null;
+  durationHours: number;
+  startHour?: number;
+};
+
+/**
+ * Wall-clock slice of a job on `dateYmd` in `tz`. Clips to local midnight–midnight.
+ * Cross-midnight work returns the on-this-day piece (22:00–24:00 / 00:00–02:00).
+ * Does not clamp into the tenant working-hours window.
+ */
+export function visibleJobSlice(
+  scheduledStart: string | Date | null | undefined,
+  durationHours: number,
+  dateYmd: string,
+  tz: string,
+  fallbackStartHour?: number
+): VisibleJobSlice | null {
+  let start: Date;
+  if (scheduledStart == null || scheduledStart === "") {
+    if (fallbackStartHour == null || !Number.isFinite(Number(fallbackStartHour))) return null;
+    start = zonedHourToInstant(dateYmd, Number(fallbackStartHour), tz);
+  } else {
+    start = scheduledStart instanceof Date ? scheduledStart : new Date(scheduledStart);
+  }
+  if (Number.isNaN(start.getTime())) return null;
+  const dur = Number(durationHours);
+  if (!Number.isFinite(dur) || dur <= 0) return null;
+  const end = new Date(start.getTime() + dur * 3600 * 1000);
+  const bounds = dayBoundsUtc(dateYmd, tz);
+  const visStart = Math.max(start.getTime(), bounds.start.getTime());
+  const visEnd = Math.min(end.getTime(), bounds.end.getTime());
+  if (visStart >= visEnd) return null;
+  const startHour = instantToZonedHour(new Date(visStart), tz);
+  let endHour = instantToZonedHour(new Date(visEnd), tz);
+  if (visEnd >= bounds.end.getTime()) endHour = 24;
+  return {
+    startHour: startHour,
+    endHour: endHour,
+    continuesBefore: start.getTime() < bounds.start.getTime(),
+    continuesAfter: end.getTime() > bounds.end.getTime(),
+  };
+}
+
+/**
+ * Widen the board to whole hours covering every displayed job, never narrower
+ * than the tenant working-hours window. Off-hours jobs extend the range;
+ * in-hours-only boards stay at dayStart–dayEnd.
+ */
+export function boardGridRange(
+  jobs: BoardLayoutJob[],
+  dateYmd: string,
+  tz: string,
+  dayStartHour: number,
+  dayEndHour: number
+): BoardGridRange {
+  let gridStart = dayStartHour;
+  let gridEnd = dayEndHour;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+    if (!slice) continue;
+    const s = Math.floor(slice.startHour + 1e-9);
+    const e = Math.ceil(slice.endHour - 1e-9);
+    if (s < gridStart) gridStart = s;
+    if (e > gridEnd) gridEnd = e;
+  }
+  if (gridStart < 0) gridStart = 0;
+  if (gridEnd > 24) gridEnd = 24;
+  if (gridEnd <= gridStart) return { gridStart: dayStartHour, gridEnd: dayEndHour };
+  return { gridStart: gridStart, gridEnd: gridEnd };
+}
+
+export function hourColumns(gridStart: number, gridEnd: number): number[] {
+  const hours: number[] = [];
+  for (let h = gridStart; h < gridEnd; h += 1) hours.push(h);
+  return hours;
+}
+
+/** Hour-column index of `hour` on a grid whose first column is `gridStart`. */
+export function hourColumnIndex(hour: number, gridStart: number): number {
+  return Math.floor(hour + 1e-9) - gridStart;
+}
+
+export function jobBlockLayout(
+  slice: VisibleJobSlice,
+  gridStart: number,
+  pxPerHour: number
+): { left: number; width: number } {
+  const left = (slice.startHour - gridStart) * pxPerHour + 2;
+  const width = (slice.endHour - slice.startHour) * pxPerHour - 4;
+  return { left: left, width: Math.max(width, 8) };
+}
+
+export function workingHoursBand(
+  dayStartHour: number,
+  dayEndHour: number,
+  gridStart: number,
+  pxPerHour: number
+): { left: number; width: number } {
+  return {
+    left: (dayStartHour - gridStart) * pxPerHour,
+    width: (dayEndHour - dayStartHour) * pxPerHour,
+  };
+}
+
+export function layoutJobOnBoard(
+  job: BoardLayoutJob,
+  dateYmd: string,
+  tz: string,
+  gridStart: number,
+  pxPerHour: number
+): { slice: VisibleJobSlice; left: number; width: number } | null {
+  const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+  if (!slice) return null;
+  const box = jobBlockLayout(slice, gridStart, pxPerHour);
+  return { slice: slice, left: box.left, width: box.width };
 }

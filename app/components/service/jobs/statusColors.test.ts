@@ -73,6 +73,31 @@ test("WCAG 4.5:1 for status colors on 10% tint including striped Light rows", fu
   assert.match(colorWithFallback("scheduled"), /#2b5a9c/);
 });
 
+test("hours-band and off-hours tints keep muted and body text at ≥4.5 for 11 schemes × 2 themes", function () {
+  assert.equal(COLOR_SCHEMES.length, 11);
+  for (let i = 0; i < COLOR_SCHEMES.length; i++) {
+    const scheme = COLOR_SCHEMES[i];
+    const modes: Array<"light" | "dark"> = ["light", "dark"];
+    for (let m = 0; m < modes.length; m++) {
+      const tokens = appearanceTokens(modes[m], scheme.tokens);
+      const hoursBand = mixHex(tokens.accent, tokens.card, 0.08);
+      const offHours = mixHex(tokens.border, tokens.card, 0.35);
+      const mutedOnBand = contrastRatio(tokens.muted, hoursBand);
+      const textOnBand = contrastRatio(tokens.text, hoursBand);
+      const mutedOnOff = contrastRatio(tokens.muted, offHours);
+      const textOnOff = contrastRatio(tokens.text, offHours);
+      assert.ok(mutedOnBand >= 4.5, scheme.id + " " + modes[m] + " muted on hours band " + mutedOnBand.toFixed(2));
+      assert.ok(textOnBand >= 4.5, scheme.id + " " + modes[m] + " text on hours band " + textOnBand.toFixed(2));
+      assert.ok(mutedOnOff >= 4.5, scheme.id + " " + modes[m] + " muted on off-hours " + mutedOnOff.toFixed(2));
+      assert.ok(textOnOff >= 4.5, scheme.id + " " + modes[m] + " text on off-hours " + textOnOff.toFixed(2));
+    }
+  }
+  assert.match(css, /--m-accent-hex, #0b57d0/);
+  assert.match(css, /--m-border-hex, #1e3348/);
+  assert.match(css, /--m-card-hex, #121a28/);
+  assert.doesNotMatch(css, /fill="var\(/);
+});
+
 test("accent-tint chips use theme text at ≥4.5 on 12% tint for 11 schemes × 2 themes", function () {
   assert.equal(COLOR_SCHEMES.length, 11);
   for (let i = 0; i < COLOR_SCHEMES.length; i++) {

@@ -9,6 +9,9 @@ export default function JobBlock({
   job,
   left,
   width,
+  displayStartHour,
+  continuesBefore,
+  continuesAfter,
   overlapping,
   draggable,
   roomy,
@@ -18,6 +21,9 @@ export default function JobBlock({
   job: BoardJobDto;
   left: number;
   width: number;
+  displayStartHour: number;
+  continuesBefore?: boolean;
+  continuesAfter?: boolean;
   overlapping?: boolean;
   draggable?: boolean;
   roomy?: boolean;
@@ -26,6 +32,17 @@ export default function JobBlock({
 }) {
   const style = jobBlockStyle(job.status);
   const wide = width > 150;
+  const fromPrev = !!continuesBefore;
+  const pastMidnight = !!continuesAfter;
+  let title = job.summary;
+  if (overlapping) title = "Overlap. " + title;
+  if (fromPrev) title = "Continues from previous day. " + title;
+  if (pastMidnight) title = "Continues past midnight. " + title;
+  const className =
+    "absolute flex flex-col overflow-hidden rounded-md px-1.5 py-1 text-left" +
+    (overlapping ? " svc-overlap" : "") +
+    (fromPrev ? " svc-job-continues-before" : "") +
+    (pastMidnight ? " svc-job-continues-after" : "");
   return (
     <button
       type="button"
@@ -37,7 +54,7 @@ export default function JobBlock({
       onClick={function () {
         onOpen(job.id);
       }}
-      className={"absolute flex flex-col overflow-hidden rounded-md px-1.5 py-1 text-left " + (overlapping ? "svc-overlap" : "")}
+      className={className}
       style={{
         left: left,
         width: Math.max(width, 8),
@@ -48,7 +65,7 @@ export default function JobBlock({
         color: style.color,
         cursor: draggable ? "grab" : "pointer",
       }}
-      title={overlapping ? "Overlap" : job.summary}
+      title={title}
     >
       <span className="flex min-w-0 items-center gap-1">
         <span className="min-w-0 flex-1 truncate text-xs font-bold leading-tight">
@@ -61,7 +78,9 @@ export default function JobBlock({
         ) : null}
       </span>
       <span className="block min-w-0 truncate text-[11px] leading-tight opacity-80">
-        {formatHour(job.startHour)} · {job.jobType}
+        {fromPrev ? "← " : ""}
+        {formatHour(displayStartHour)} · {job.jobType}
+        {pastMidnight ? " →" : ""}
       </span>
       {wide && roomy ? (
         <span className="mt-0.5 block min-w-0 truncate text-[11px] leading-tight opacity-70">{job.summary}</span>
