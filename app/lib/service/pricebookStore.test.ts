@@ -10,6 +10,11 @@ import {
   deletePartQuery,
   deleteServiceQuery,
   getPricingSettingsQuery,
+  getModel,
+  getModelQuery,
+  getPart,
+  getPartQuery,
+  listBomForTenantQuery,
   listBomQuery,
   listModels,
   listModelsQuery,
@@ -105,6 +110,9 @@ test("pricebook SQL references every typed $n", function () {
   check(deleteServiceQuery(TENANT, SVC));
   check(listModelsQuery(TENANT, "condenser"));
   check(listBomQuery(TENANT, MODEL));
+  check(listBomForTenantQuery(TENANT));
+  check(getPartQuery(TENANT, PART));
+  check(getModelQuery(TENANT, MODEL));
   check(
     createModelQuery(TENANT, {
       sku: "TC16-36",
@@ -151,6 +159,7 @@ test("listModels fake sql stays tenant-scoped", async function () {
       if (/service_model_bom/.test(text) && /JOIN public.service_parts/.test(text)) {
         return [
           {
+            model_id: MODEL,
             part_id: PART,
             qty: 1,
             sort_order: 0,
@@ -186,6 +195,141 @@ test("listModels fake sql stays tenant-scoped", async function () {
     assert.equal(models[0].replaceTotal, 5400 + 8 * 145);
     assert.equal(models[0].bom.length, 1);
     assert.equal(models[0].bom[0].repairPrice, 165 + 0.5 * 145);
+  } finally {
+    setServiceQueryForTests(null);
+  }
+});
+
+test("listModels uses one BOM query; getPart and getModel are single-record reads", async function () {
+  const MODEL_B = "88888888-8888-8888-8888-888888888888";
+  let bomTenantQueries = 0;
+  let bomByIdQueries = 0;
+  let partListQueries = 0;
+  let modelListQueries = 0;
+  setServiceQueryForTests(
+    fakeServiceSql(function (text) {
+      if (/service_settings/.test(text)) {
+        return [{ labor_rate: 145, labor_cost: 52, tax_rate: 0.07, target_margin: 0.5 }];
+      }
+      if (/FROM public.service_parts p WHERE p.tenant_id = \$1::uuid AND p.deleted_at IS NULL AND \(\$2::text/.test(text)) {
+        partListQueries += 1;
+        return [];
+      }
+      if (/FROM public.service_equipment_models m WHERE m.tenant_id = \$1::uuid AND m.deleted_at IS NULL AND/.test(text)) {
+        modelListQueries += 1;
+        return [
+          {
+            id: MODEL,
+            sku: "TC16-36",
+            brand: "ThermaCore",
+            name: "A",
+            category: "Air conditioning",
+            cost: 2150,
+            price: 5400,
+            install_hours: 8,
+            warranty_text: null,
+            active: true,
+            external_ref: null,
+            component_count: 1,
+          },
+          {
+            id: MODEL_B,
+            sku: "TC16-48",
+            brand: "ThermaCore",
+            name: "B",
+            category: "Air conditioning",
+            cost: 2400,
+            price: 6200,
+            install_hours: 9,
+            warranty_text: null,
+            active: true,
+            external_ref: null,
+            component_count: 0,
+          },
+        ];
+      }
+      if (/service_model_bom/.test(text) && /b.model_id = \$2::uuid/.test(text)) {
+        bomByIdQueries += 1;
+        return [
+          {
+            part_id: PART,
+            qty: 1,
+            sort_order: 0,
+            sku: "CAP-455-440",
+            name: "Dual run capacitor",
+            price: 165,
+            labor_hours: 0.5,
+            unit: null,
+          },
+        ];
+      }
+      if (/service_model_bom/.test(text) && /JOIN public.service_parts/.test(text)) {
+        bomTenantQueries += 1;
+        return [
+          {
+            model_id: MODEL,
+            part_id: PART,
+            qty: 1,
+            sort_order: 0,
+            sku: "CAP-455-440",
+            name: "Dual run capacitor",
+            price: 165,
+            labor_hours: 0.5,
+            unit: null,
+          },
+        ];
+      }
+      if (/FROM public.service_parts p WHERE p.tenant_id = \$1::uuid AND p.id = \$2::uuid/.test(text)) {
+        return [
+          {
+            id: PART,
+            sku: "CAP-455-440",
+            name: "Dual run capacitor",
+            category: "Electrical",
+            unit: null,
+            cost: 14,
+            price: 165,
+            labor_hours: 0.5,
+            warranty_months: 12,
+            active: true,
+            external_ref: null,
+            used_in: "",
+          },
+        ];
+      }
+      if (/FROM public.service_equipment_models m WHERE m.tenant_id = \$1::uuid AND m.id = \$2::uuid/.test(text)) {
+        return [
+          {
+            id: MODEL,
+            sku: "TC16-36",
+            brand: "ThermaCore",
+            name: "A",
+            category: "Air conditioning",
+            cost: 2150,
+            price: 5400,
+            install_hours: 8,
+            warranty_text: null,
+            active: true,
+            external_ref: null,
+            component_count: 1,
+          },
+        ];
+      }
+      throw new Error("unexpected sql: " + text);
+    })
+  );
+  try {
+    const models = await listModels(TENANT);
+    assert.equal(models.length, 2);
+    assert.equal(bomTenantQueries, 1);
+    assert.equal(bomByIdQueries, 0);
+    const part = await getPart(TENANT, PART);
+    assert.equal(part.id, PART);
+    assert.equal(partListQueries, 0);
+    const model = await getModel(TENANT, MODEL);
+    assert.equal(model.id, MODEL);
+    assert.equal(modelListQueries, 1);
+    assert.equal(bomByIdQueries, 1);
   } finally {
     setServiceQueryForTests(null);
   }

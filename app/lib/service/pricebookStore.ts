@@ -276,7 +276,8 @@ export function createPartQuery(
   return {
     text:
       "INSERT INTO public.service_parts (tenant_id, sku, name, category, unit, cost, price, labor_hours, warranty_months, active, external_ref) " +
-      "VALUES ($1::uuid, $2::text, $3::text, $4::text, $5::text, $6::numeric, $7::numeric, $8::numeric, $9::int, $10::boolean, $11::text) RETURNING id",
+      "VALUES ($1::uuid, $2::text, $3::text, $4::text, $5::text, $6::numeric, $7::numeric, $8::numeric, $9::int, $10::boolean, $11::text) " +
+      "RETURNING id, sku, name, category, unit, cost, price, labor_hours, warranty_months, active, external_ref, '' AS used_in",
     values: [
       tenantId,
       input.sku,
@@ -308,19 +309,26 @@ export async function createPart(tenantId: string, input: Record<string, unknown
   };
   return wrapServiceDb(async function () {
     try {
+      const settings = await getPricingSettings(tenantId);
       const q = createPartQuery(tenantId, payload);
       const rows = await runServiceSql(q.text, q.values);
-      const list = await listParts(tenantId);
-      const found = list.find(function (row) {
-        return row.id === String(rows[0].id);
-      });
-      if (!found) throw serviceClientError(404, "Part not found");
-      return found;
+      if (!rows[0]) throw serviceClientError(404, "Part not found");
+      return mapPart(rows[0], settings.laborRate, settings.laborCost);
     } catch (e) {
       if (isServiceUniqueViolation(e)) throw serviceClientError(409, "That SKU is already in use");
       throw e;
     }
   });
+}
+
+export function getPartQuery(tenantId: string, id: string): { text: string; values: unknown[] } {
+  return {
+    text:
+      "SELECT p.id, p.sku, p.name, p.category, p.unit, p.cost, p.price, p.labor_hours, p.warranty_months, p.active, p.external_ref, " +
+      "COALESCE((SELECT string_agg(m.sku, ',' ORDER BY m.sku) FROM public.service_model_bom b JOIN public.service_equipment_models m ON m.id = b.model_id AND m.tenant_id = b.tenant_id WHERE b.tenant_id = p.tenant_id AND b.part_id = p.id AND m.deleted_at IS NULL), '') AS used_in " +
+      "FROM public.service_parts p WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid AND p.deleted_at IS NULL",
+    values: [tenantId, id],
+  };
 }
 
 export function updatePartQuery(
@@ -362,12 +370,13 @@ export function updatePartQuery(
 
 export async function getPart(tenantId: string, id: string): Promise<ServicePart> {
   const partId = requireUuid(id, "Part not found");
-  const list = await listParts(tenantId);
-  const found = list.find(function (row) {
-    return row.id === partId;
+  return wrapServiceDb(async function () {
+    const settings = await getPricingSettings(tenantId);
+    const q = getPartQuery(tenantId, partId);
+    const rows = await runServiceSql(q.text, q.values);
+    if (!rows.length) throw serviceClientError(404, "Part not found");
+    return mapPart(rows[0], settings.laborRate, settings.laborCost);
   });
-  if (!found) throw serviceClientError(404, "Part not found");
-  return found;
 }
 
 export async function updatePart(tenantId: string, id: string, input: Record<string, unknown>): Promise<ServicePart> {
@@ -492,7 +501,8 @@ export function createServiceQuery(
   return {
     text:
       "INSERT INTO public.service_services (tenant_id, sku, name, cost, price, labor_hours, is_membership, active, external_ref) " +
-      "VALUES ($1::uuid, $2::text, $3::text, $4::numeric, $5::numeric, $6::numeric, $7::boolean, $8::boolean, $9::text) RETURNING id",
+      "VALUES ($1::uuid, $2::text, $3::text, $4::numeric, $5::numeric, $6::numeric, $7::boolean, $8::boolean, $9::text) " +
+      "RETURNING id, sku, name, cost, price, labor_hours, is_membership, active, external_ref",
     values: [tenantId, input.sku, input.name, input.cost, input.price, input.laborHours, input.isMembership, input.active, input.externalRef],
   };
 }
@@ -512,12 +522,8 @@ export async function createServiceItem(tenantId: string, input: Record<string, 
     try {
       const q = createServiceQuery(tenantId, payload);
       const rows = await runServiceSql(q.text, q.values);
-      const list = await listServices(tenantId);
-      const found = list.find(function (row) {
-        return row.id === String(rows[0].id);
-      });
-      if (!found) throw serviceClientError(404, "Service not found");
-      return found;
+      if (!rows[0]) throw serviceClientError(404, "Service not found");
+      return mapService(rows[0]);
     } catch (e) {
       if (isServiceUniqueViolation(e)) throw serviceClientError(409, "That SKU is already in use");
       throw e;
@@ -547,14 +553,23 @@ export function updateServiceQuery(
   };
 }
 
+export function getServiceQuery(tenantId: string, id: string): { text: string; values: unknown[] } {
+  return {
+    text:
+      "SELECT id, sku, name, cost, price, labor_hours, is_membership, active, external_ref FROM public.service_services " +
+      "WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL",
+    values: [tenantId, id],
+  };
+}
+
 export async function getServiceItem(tenantId: string, id: string): Promise<ServiceServiceItem> {
   const serviceId = requireUuid(id, "Service not found");
-  const list = await listServices(tenantId);
-  const found = list.find(function (row) {
-    return row.id === serviceId;
+  return wrapServiceDb(async function () {
+    const q = getServiceQuery(tenantId, serviceId);
+    const rows = await runServiceSql(q.text, q.values);
+    if (!rows.length) throw serviceClientError(404, "Service not found");
+    return mapService(rows[0]);
   });
-  if (!found) throw serviceClientError(404, "Service not found");
-  return found;
 }
 
 export async function updateServiceItem(tenantId: string, id: string, input: Record<string, unknown>): Promise<ServiceServiceItem> {
@@ -627,6 +642,26 @@ export function listBomQuery(tenantId: string, modelId: string): { text: string;
   };
 }
 
+export function listBomForTenantQuery(tenantId: string): { text: string; values: unknown[] } {
+  return {
+    text:
+      "SELECT b.model_id, b.part_id, b.qty, b.sort_order, p.sku, p.name, p.price, p.labor_hours, p.unit " +
+      "FROM public.service_model_bom b JOIN public.service_parts p ON p.id = b.part_id AND p.tenant_id = b.tenant_id " +
+      "WHERE b.tenant_id = $1::uuid AND p.deleted_at IS NULL ORDER BY b.model_id ASC, b.sort_order ASC, p.sku ASC",
+    values: [tenantId],
+  };
+}
+
+export function getModelQuery(tenantId: string, id: string): { text: string; values: unknown[] } {
+  return {
+    text:
+      "SELECT m.id, m.sku, m.brand, m.name, m.category, m.cost, m.price, m.install_hours, m.warranty_text, m.active, m.external_ref, " +
+      "(SELECT COUNT(*)::int FROM public.service_model_bom b WHERE b.tenant_id = m.tenant_id AND b.model_id = m.id) AS component_count " +
+      "FROM public.service_equipment_models m WHERE m.tenant_id = $1::uuid AND m.id = $2::uuid AND m.deleted_at IS NULL",
+    values: [tenantId, id],
+  };
+}
+
 function mapBom(row: Record<string, unknown>, laborRate: number): ServiceBomLine {
   const unit = String(row.unit || "") === "lb" ? "lb" : null;
   const qty = hours(row.qty) || 1;
@@ -683,27 +718,36 @@ export async function listModels(tenantId: string, q?: string): Promise<ServiceE
     const settings = await getPricingSettings(tenantId);
     const query = listModelsQuery(tenantId, q);
     const rows = await runServiceSql(query.text, query.values);
-    const out: ServiceEquipmentModel[] = [];
-    for (let i = 0; i < rows.length; i++) {
-      const bq = listBomQuery(tenantId, String(rows[i].id));
+    const bomByModel: Record<string, ServiceBomLine[]> = {};
+    if (rows.length) {
+      const bq = listBomForTenantQuery(tenantId);
       const bomRows = await runServiceSql(bq.text, bq.values);
-      const bom = bomRows.map(function (row) {
-        return mapBom(row, settings.laborRate);
-      });
-      out.push(decorateModel(rows[i], bom, settings.laborRate, settings.laborCost));
+      for (let i = 0; i < bomRows.length; i++) {
+        const modelId = String(bomRows[i].model_id);
+        if (!bomByModel[modelId]) bomByModel[modelId] = [];
+        bomByModel[modelId].push(mapBom(bomRows[i], settings.laborRate));
+      }
     }
-    return out;
+    return rows.map(function (row) {
+      return decorateModel(row, bomByModel[String(row.id)] || [], settings.laborRate, settings.laborCost);
+    });
   });
 }
 
 export async function getModel(tenantId: string, id: string): Promise<ServiceEquipmentModel> {
   const modelId = requireUuid(id, "Model not found");
-  const list = await listModels(tenantId);
-  const found = list.find(function (row) {
-    return row.id === modelId;
+  return wrapServiceDb(async function () {
+    const settings = await getPricingSettings(tenantId);
+    const q = getModelQuery(tenantId, modelId);
+    const rows = await runServiceSql(q.text, q.values);
+    if (!rows.length) throw serviceClientError(404, "Model not found");
+    const bq = listBomQuery(tenantId, modelId);
+    const bomRows = await runServiceSql(bq.text, bq.values);
+    const bom = bomRows.map(function (row) {
+      return mapBom(row, settings.laborRate);
+    });
+    return decorateModel(rows[0], bom, settings.laborRate, settings.laborCost);
   });
-  if (!found) throw serviceClientError(404, "Model not found");
-  return found;
 }
 
 export function createModelQuery(
@@ -857,7 +901,7 @@ export function upsertBomQuery(tenantId: string, modelId: string, partId: string
   return {
     text:
       "INSERT INTO public.service_model_bom (tenant_id, model_id, part_id, qty, sort_order) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::numeric, $5::int) " +
-      "ON CONFLICT (model_id, part_id) DO UPDATE SET qty = EXCLUDED.qty, sort_order = EXCLUDED.sort_order, tenant_id = EXCLUDED.tenant_id",
+      "ON CONFLICT (model_id, part_id) DO UPDATE SET qty = EXCLUDED.qty, sort_order = EXCLUDED.sort_order",
     values: [tenantId, modelId, partId, qty, sortOrder],
   };
 }
