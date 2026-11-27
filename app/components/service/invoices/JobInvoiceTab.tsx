@@ -1,0 +1,106 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import PickOneTenantNotice from "../../PickOneTenantNotice";
+import { formatMoney, type EstimateDetailDto, type InvoiceDetailDto } from "../../../lib/service/_d_contract_shims";
+import { isPickOneTenantError } from "../../../lib/tenantScopeConstants";
+import { fixtureEstimate, fixtureInvoice } from "../../../lib/service/_d_fixtures";
+import InvoiceDoc from "./InvoiceDoc";
+import RecordPayment from "./RecordPayment";
+
+export default function JobInvoiceTab({ jobId, fixture }: { jobId: string; fixture?: boolean }) {
+  const [invoice, setInvoice] = useState<InvoiceDetailDto | null>(fixture ? fixtureInvoice(true) : null);
+  const [sold, setSold] = useState<EstimateDetailDto | null>(fixture ? fixtureEstimate("sold") : null);
+  const [pickOne, setPickOne] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async function () {
+    if (fixture) return;
+    const invRes = await fetch("/api/service/invoices?jobId=" + encodeURIComponent(jobId));
+    const invBody = await invRes.json().catch(function () {
+      return {};
+    });
+    if (invRes.status === 400 && isPickOneTenantError(invBody)) {
+      setPickOne(true);
+      return;
+    }
+    if (!invRes.ok) {
+      setError(invBody.error || "Could not load invoice");
+      return;
+    }
+    const rows = invBody.invoices || [];
+    if (rows[0]) {
+      const detail = await fetch("/api/service/invoices/" + encodeURIComponent(rows[0].id));
+      const packed = await detail.json();
+      setInvoice(packed.invoice || null);
+      return;
+    }
+    const estRes = await fetch("/api/service/estimates?jobId=" + encodeURIComponent(jobId));
+    const estBody = await estRes.json().catch(function () {
+      return {};
+    });
+    const soldRow = (estBody.estimates || []).find(function (row: { status: string }) {
+      return row.status === "sold";
+    });
+    if (soldRow) {
+      const detail = await fetch("/api/service/estimates/" + encodeURIComponent(soldRow.id));
+      const packed = await detail.json();
+      setSold(packed.estimate || null);
+    }
+  }, [fixture, jobId]);
+
+  useEffect(function () {
+    load();
+  }, [load]);
+
+  if (pickOne) return <PickOneTenantNotice title="Invoice" />;
+  if (error) return <p className="text-sm text-rose-300">{error}</p>;
+  if (invoice) {
+    return (
+      <div>
+        <InvoiceDoc invoice={invoice} jobHref={"/service/jobs/" + jobId} />
+        <RecordPayment
+          invoice={invoice}
+          onRecord={async function (input) {
+            const res = await fetch("/api/service/payments", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ invoiceId: invoice.id, ...input }),
+            });
+            const packed = await res.json();
+            if (!res.ok) throw new Error(packed.error || "Payment failed");
+            setInvoice(packed.invoice);
+          }}
+        />
+      </div>
+    );
+  }
+  if (sold) {
+    const option = sold.options.find(function (o) {
+      return o.id === sold.soldOptionId;
+    });
+    return (
+      <div className="rounded-xl border border-m-border bg-m-card p-6">
+        <p>
+          {option ? option.name : "An option"} was approved by {sold.signedBy} for {option ? formatMoney(option.totals.total) : ""}.
+        </p>
+        <button
+          type="button"
+          className="mt-4 rounded-lg bg-m-accent px-4 py-2 text-sm font-medium text-m-on-accent"
+          onClick={async function () {
+            const res = await fetch("/api/service/invoices", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ estimateId: sold.id }),
+            });
+            const packed = await res.json();
+            if (packed.invoice) setInvoice(packed.invoice);
+          }}
+        >
+          Create invoice
+        </button>
+      </div>
+    );
+  }
+  return <p className="text-sm text-m-text-muted">No sold estimate on this job yet.</p>;
+}

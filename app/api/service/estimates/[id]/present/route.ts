@@ -1,0 +1,22 @@
+import { auditService, withServiceWrite } from "../../../_d";
+import { presentEstimate } from "../../../../../lib/service/estimatesStore";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function POST(request: Request, ctx: { params: { id: string } }) {
+  return withServiceWrite(request, "service/estimates/present", async function (auth) {
+    const estimate = await presentEstimate(auth.tenantId, ctx.params.id);
+    await auditService(
+      request,
+      auth.tenantId,
+      auth.username,
+      "service.estimate.present",
+      "service_estimate",
+      estimate.id,
+      "Presented EST-" + estimate.number,
+      { status: estimate.status, presentedAt: estimate.presentedAt }
+    );
+    return { estimate: estimate };
+  });
+}

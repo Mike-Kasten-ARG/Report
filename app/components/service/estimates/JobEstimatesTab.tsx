@@ -1,0 +1,149 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import PickOneTenantNotice from "../../PickOneTenantNotice";
+import {
+  type CompanySettings,
+  type EstimateDetailDto,
+  type PricingCatalog,
+} from "../../../lib/service/_d_contract_shims";
+import { isPickOneTenantError } from "../../../lib/tenantScopeConstants";
+import { fixtureEstimate, FIXTURE_CATALOG, FIXTURE_SETTINGS } from "../../../lib/service/_d_fixtures";
+import EstimateEditor from "./EstimateEditor";
+import PricebookAddModal from "./PricebookAddModal";
+
+export default function JobEstimatesTab({
+  jobId,
+  fixture,
+}: {
+  jobId: string;
+  fixture?: boolean;
+}) {
+  const [estimate, setEstimate] = useState<EstimateDetailDto | null>(fixture ? fixtureEstimate("presented") : null);
+  const [catalog, setCatalog] = useState<PricingCatalog>(FIXTURE_CATALOG);
+  const [settings, setSettings] = useState<CompanySettings>(FIXTURE_SETTINGS);
+  const [pickOne, setPickOne] = useState(false);
+  const [error, setError] = useState("");
+  const [picker, setPicker] = useState(false);
+
+  const load = useCallback(async function () {
+    if (fixture) {
+      setEstimate(fixtureEstimate("presented"));
+      return;
+    }
+    const res = await fetch("/api/service/estimates?jobId=" + encodeURIComponent(jobId));
+    const body = await res.json().catch(function () {
+      return {};
+    });
+    if (res.status === 400 && isPickOneTenantError(body)) {
+      setPickOne(true);
+      return;
+    }
+    if (!res.ok) {
+      setError(body.error || "Could not load estimates");
+      return;
+    }
+    const rows = body.estimates || [];
+    if (!rows.length) {
+      setEstimate(null);
+      return;
+    }
+    const detail = await fetch("/api/service/estimates/" + encodeURIComponent(rows[0].id));
+    const packed = await detail.json();
+    if (packed.estimate) setEstimate(packed.estimate);
+    if (packed.catalog) setCatalog(packed.catalog);
+    if (packed.settings) setSettings(packed.settings);
+  }, [fixture, jobId]);
+
+  useEffect(function () {
+    load();
+  }, [load]);
+
+  async function mutate(path: string, method: string, body?: unknown) {
+    const res = await fetch(path, {
+      method: method,
+      headers: { "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const packed = await res.json().catch(function () {
+      return {};
+    });
+    if (!res.ok) throw new Error(packed.error || "Request failed");
+    if (packed.estimate) setEstimate(packed.estimate);
+  }
+
+  if (pickOne) return <PickOneTenantNotice title="Estimates" />;
+  if (error) return <p className="text-sm text-rose-300">{error}</p>;
+  if (!estimate) {
+    return (
+      <div className="rounded-xl border border-dashed border-m-border p-8 text-center">
+        <p className="text-m-text-muted">No estimates on this job yet.</p>
+        <button
+          type="button"
+          className="mt-3 rounded-lg bg-m-accent px-3 py-1.5 text-sm text-m-on-accent"
+          onClick={async function () {
+            await mutate("/api/service/estimates", "POST", { jobId: jobId, name: "Estimate" });
+          }}
+        >
+          New estimate
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <EstimateEditor
+        estimate={estimate}
+        catalog={catalog}
+        settings={settings}
+        onSelectPresent={function () {
+          window.location.href = "/service/estimates/" + estimate.id + "/present";
+        }}
+        onDuplicate={function (optionId) {
+          mutate("/api/service/estimates/" + estimate.id + "/options", "POST", { duplicateFrom: optionId });
+        }}
+        onAddOption={function () {
+          mutate("/api/service/estimates/" + estimate.id + "/options", "POST", {});
+        }}
+        onRename={function (name) {
+          mutate("/api/service/estimates/" + estimate.id, "PATCH", { name: name });
+        }}
+        onDiscount={function (optionId, pct) {
+          mutate("/api/service/estimates/" + estimate.id + "/options/" + optionId, "PATCH", { discountPct: pct });
+        }}
+        onMode={function (lineId, mode) {
+          mutate("/api/service/estimates/" + estimate.id + "/lines/" + lineId, "PATCH", { mode: mode });
+        }}
+        onParts={function (lineId, parts) {
+          mutate("/api/service/estimates/" + estimate.id + "/lines/" + lineId + "/parts", "PUT", { parts: parts });
+        }}
+        onRemoveLine={function (lineId) {
+          mutate("/api/service/estimates/" + estimate.id + "/lines/" + lineId, "DELETE");
+        }}
+        onAddFromPricebook={function () {
+          setPicker(true);
+        }}
+      />
+      {picker ? (
+        <PricebookAddModal
+          catalog={catalog}
+          onClose={function () {
+            setPicker(false);
+          }}
+          onAdd={function (item) {
+            const option = estimate.options[0];
+            if (!option) return;
+            mutate("/api/service/estimates/" + estimate.id + "/options/" + option.id + "/lines", "POST", {
+              kind: item.kind,
+              partId: item.kind === "part" ? item.id : null,
+              serviceId: item.kind === "service" ? item.id : null,
+              qty: 1,
+            });
+            setPicker(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

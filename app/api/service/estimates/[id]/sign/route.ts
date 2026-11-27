@@ -1,0 +1,28 @@
+import { auditService, readJson, withServiceWrite } from "../../../_d";
+import { signEstimate } from "../../../../../lib/service/estimatesStore";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function POST(request: Request, ctx: { params: { id: string } }) {
+  return withServiceWrite(request, "service/estimates/sign", async function (auth) {
+    const body = await readJson(request);
+    const estimate = await signEstimate(auth.tenantId, ctx.params.id, {
+      optionId: String(body.optionId || body.soldOptionId || ""),
+      signedBy: String(body.signedBy || body.signature || ""),
+      agreed: body.agreed === true || body.agreed === "true" || body.agreed === 1,
+      ip: auth.ip,
+    });
+    await auditService(
+      request,
+      auth.tenantId,
+      auth.username,
+      "service.estimate.sign",
+      "service_estimate",
+      estimate.id,
+      "Signed EST-" + estimate.number + " by " + estimate.signedBy,
+      { signedBy: estimate.signedBy, signedAt: estimate.signedAt, signatureIp: estimate.signatureIp }
+    );
+    return { estimate: estimate };
+  });
+}
