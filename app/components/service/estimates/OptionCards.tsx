@@ -1,11 +1,11 @@
 "use client";
 
+import type { PricingSettings } from "../../../lib/service/pricing";
 import {
   formatHours,
   formatMoney,
   type EstimateOptionDto,
-  type PricingSettings,
-} from "../../../lib/service/_d_contract_shims";
+} from "../../../lib/service/dView";
 import { MarginChip } from "../chips";
 
 export default function OptionCards({

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import "../../../../components/service/print.css";
 import InvoiceDoc from "../../../../components/service/invoices/InvoiceDoc";
-import { type InvoiceDetailDto } from "../../../../lib/service/_d_contract_shims";
+import { type InvoiceDetailDto } from "../../../../lib/service/dView";
 import { fixtureInvoice } from "../../../../lib/service/_d_fixtures";
 
 export default function PrintInvoicePage() {

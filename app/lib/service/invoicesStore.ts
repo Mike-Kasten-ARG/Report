@@ -3,22 +3,19 @@
  * Invoice lines come from the sold option's server-side snapshot.
  */
 
+import { invoiceFromSnappedLines, roundMoney, snappedLinesFromStored } from "./pricing";
+import { serviceClientError } from "./db";
+import type { InvoiceStatus } from "./types";
 import {
-  invoiceDocTotals,
-  invoiceFromSnappedLines,
-  parsePaymentMethod,
   PAYMENT_METHOD_LABEL,
-  roundMoney,
-  serviceClientError,
-  snappedLinesFromStored,
+  parsePaymentMethod,
   type InvoiceDetailDto,
   type InvoiceLineDto,
   type InvoiceListRow,
-  type InvoiceStatus,
   type PaymentDto,
-} from "./_d_contract_shims";
+} from "./dView";
 import { getEstimate, loadSettings } from "./estimatesStore";
-import { getSql, iso, newServiceId, nextNumber, num, text, ymd } from "./_d_server";
+import { getSql, iso, newServiceId, nextNumber, num, text, ymd } from "./dSql";
 
 function asInvoiceStatus(value: unknown): InvoiceStatus {
   const raw = String(value || "");
@@ -145,34 +142,34 @@ export async function createInvoiceFromSoldEstimate(
   });
   if (!sold) throw serviceClientError(400, "sold option is required");
   const settings = await loadSettings(tenantId);
-  const drafts = invoiceFromSnappedLines(
+  const draft = invoiceFromSnappedLines(
     snappedLinesFromStored(
       sold.lines.map(function (line) {
         return {
+          kind: line.kind,
+          mode: line.mode,
           snapTitle: line.snapTitle,
           snapDetail: line.snapDetail,
           snapPrice: line.snapPrice,
           snapCost: line.snapCost,
           snapMaterials: line.snapMaterials,
           snapHours: line.snapHours,
-          kind: line.kind,
-          mode: line.mode,
         };
       })
     ),
     sold.discountPct,
     settings.taxRate
   );
-  const totals = invoiceDocTotals(drafts, settings.taxRate);
+  const drafts = draft.lines;
   const id = newServiceId();
   const number = await nextNumber(sql, tenantId, "invoice");
   const invoiceDate = ymd(input.invoiceDate) || ymd(new Date()) || "1970-01-01";
   const job = estimate.job;
   if (!job) throw serviceClientError(404, "Job not found");
-  await sql("INSERT INTO public.service_invoices (\n id, tenant_id, number, job_id, customer_id, location_id, estimate_id, option_name,\n invoice_date, status, subtotal, taxable, tax_rate, tax, total, paid_total, created_by\n ) VALUES (\n $1::uuid, $2::uuid, $3, $4::uuid, $5::uuid,\n $6::uuid, $7::uuid, $8, $9::date, $10,\n $11, $12, $13,\n $14, $15, $16, $17\n )", [id, tenantId, number, estimate.jobId, job.customerId, job.locationId, estimateId, sold.name, invoiceDate, "unpaid", roundMoney(totals.subtotal), roundMoney(totals.taxable), settings.taxRate, roundMoney(totals.tax), roundMoney(totals.total), 0, text(input.createdBy) || null]);
+  await sql("INSERT INTO public.service_invoices (\n id, tenant_id, number, job_id, customer_id, location_id, estimate_id, option_name,\n invoice_date, status, subtotal, taxable, tax_rate, tax, total, paid_total, created_by\n ) VALUES (\n $1::uuid, $2::uuid, $3, $4::uuid, $5::uuid,\n $6::uuid, $7::uuid, $8, $9::date, $10,\n $11, $12, $13,\n $14, $15, $16, $17\n )", [id, tenantId, number, estimate.jobId, job.customerId, job.locationId, estimateId, sold.name, invoiceDate, "unpaid", roundMoney(draft.subtotal), roundMoney(draft.taxable), settings.taxRate, roundMoney(draft.tax), roundMoney(draft.total), 0, text(input.createdBy) || null]);
   for (let i = 0; i < drafts.length; i++) {
     const lineId = newServiceId();
-    await sql("INSERT INTO public.service_invoice_lines (id, tenant_id, invoice_id, description, qty, amount, taxable, sort_order)\n VALUES (\n $1::uuid, $2::uuid, $3::uuid, $4, $5,\n $6, $7, $8\n )", [lineId, tenantId, id, drafts[i].description, drafts[i].qty, roundMoney(drafts[i].amount), roundMoney(drafts[i].taxable), i]);
+    await sql("INSERT INTO public.service_invoice_lines (id, tenant_id, invoice_id, description, qty, amount, taxable, sort_order)\n VALUES (\n $1::uuid, $2::uuid, $3::uuid, $4, $5,\n $6, $7, $8\n )", [lineId, tenantId, id, drafts[i].description, drafts[i].qty, roundMoney(drafts[i].amount), roundMoney(drafts[i].taxable), drafts[i].sortOrder]);
   }
   await sql("UPDATE public.service_jobs\n SET status = $1, updated_at = now()\n WHERE tenant_id = $2::uuid AND id = $3::uuid\n AND status IN ('done','working','dispatched','scheduled')", ["invoiced", tenantId, estimate.jobId]);
   return getInvoice(tenantId, id);

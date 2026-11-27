@@ -5,7 +5,8 @@ import { useParams } from "next/navigation";
 import InvoiceDoc from "../../../components/service/invoices/InvoiceDoc";
 import RecordPayment from "../../../components/service/invoices/RecordPayment";
 import ServiceDChrome from "../../../components/service/ServiceDChrome";
-import { serviceInvoicePrintHref, type InvoiceDetailDto } from "../../../lib/service/_d_contract_shims";
+import { serviceInvoicePrintHref } from "../../../lib/service/routes";
+import type { InvoiceDetailDto } from "../../../lib/service/dView";
 import { fixtureInvoice } from "../../../lib/service/_d_fixtures";
 
 export default function InvoiceDetailPage() {

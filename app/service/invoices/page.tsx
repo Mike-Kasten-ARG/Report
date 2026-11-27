@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import PickOneTenantNotice from "../../components/PickOneTenantNotice";
 import { InvoiceStatusChip } from "../../components/service/chips";
 import ServiceDChrome from "../../components/service/ServiceDChrome";
-import { formatMoney, serviceInvoiceHref, type InvoiceListRow } from "../../lib/service/_d_contract_shims";
+import { serviceInvoiceHref } from "../../lib/service/routes";
+import { formatMoney, type InvoiceListRow } from "../../lib/service/dView";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import { fixtureInvoiceList } from "../../lib/service/_d_fixtures";
 

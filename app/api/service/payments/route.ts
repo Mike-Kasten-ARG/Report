@@ -1,5 +1,5 @@
 import { auditService, readJson, withServiceWrite } from "../_d";
-import { AUDIT_ACTIONS } from "../../../lib/service/_d_contract_shims";
+import { AUDIT_ACTIONS } from "../../../lib/audit/actions";
 import { recordPayment } from "../../../lib/service/invoicesStore";
 
 export const dynamic = "force-dynamic";

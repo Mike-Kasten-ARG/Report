@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import PickOneTenantNotice from "../../components/PickOneTenantNotice";
 import { EstimateStatusChip } from "../../components/service/chips";
 import ServiceDChrome from "../../components/service/ServiceDChrome";
-import { formatMoney, type EstimateListRow } from "../../lib/service/_d_contract_shims";
+import { formatMoney, type EstimateListRow } from "../../lib/service/dView";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import { fixtureEstimateList } from "../../lib/service/_d_fixtures";
 

@@ -1,23 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { AUDIT_ACTIONS } from "../audit";
 import {
-  AUDIT_ACTIONS,
   DEFAULT_PRICING_SETTINGS,
   invoiceFromSnappedLines,
-  linePrice,
+  lineAmounts,
   monthlyPayment,
   optionTotals,
-  PAYMENT_METHODS,
-  parsePaymentMethod,
   repairVsReplaceAdvice,
   snapshotOption,
-  type PricedLine,
-  type PricingCatalog,
-} from "./_d_contract_shims";
+  type EstimateLineInput,
+  type Pricebook,
+} from "./pricing";
+import { PAYMENT_METHODS, parsePaymentMethod } from "./dView";
 
 const settings = DEFAULT_PRICING_SETTINGS;
 
-const catalog: PricingCatalog = {
+const catalog: Pricebook = {
   parts: {
     "P-CAP-455": {
       id: "P-CAP-455",
@@ -86,7 +85,6 @@ const catalog: PricingCatalog = {
       warrantyText: "10-yr parts, 2-yr labor",
     },
   },
-  bom: {},
   services: {
     "S-DIAG": { id: "S-DIAG", sku: "SVC-DIAG", name: "Diagnostic service call", cost: 0, price: 89, laborHours: 1 },
     "S-PERMIT": { id: "S-PERMIT", sku: "SVC-PRMT", name: "Permit and inspection", cost: 95, price: 150, laborHours: 0 },
@@ -105,7 +103,7 @@ function money(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-const repairLines: PricedLine[] = [
+const repairLines: EstimateLineInput[] = [
   { kind: "service", serviceId: "S-DIAG", qty: 1 },
   {
     kind: "assembly",
@@ -115,7 +113,7 @@ const repairLines: PricedLine[] = [
   },
 ];
 
-const majorLines: PricedLine[] = [
+const majorLines: EstimateLineInput[] = [
   { kind: "service", serviceId: "S-DIAG", qty: 1 },
   {
     kind: "assembly",
@@ -125,50 +123,56 @@ const majorLines: PricedLine[] = [
   },
 ];
 
-const replaceLines: PricedLine[] = [
+const replaceLines: EstimateLineInput[] = [
   { kind: "assembly", modelId: "EQ-AC36", mode: "full", parts: {} },
   { kind: "service", serviceId: "S-PERMIT", qty: 1 },
   { kind: "service", serviceId: "S-HAUL", qty: 1 },
 ];
 
 test("EST-3101 Repair totals $1,323.55 at 145/52/7%", function () {
-  const totals = optionTotals({ lines: repairLines, discountPct: 0 }, catalog, settings);
+  const totals = optionTotals(repairLines, 0, catalog, settings);
   assert.equal(money(totals.total), 1323.55);
-  assert.equal(money(totals.hrs), 3.5);
+  assert.equal(money(totals.hours), 3.5);
 });
 
 test("EST-3101 Major repair totals $4,291.40", function () {
-  const totals = optionTotals({ lines: majorLines, discountPct: 0 }, catalog, settings);
+  const totals = optionTotals(majorLines, 0, catalog, settings);
   assert.equal(money(totals.total), 4291.4);
 });
 
 test("EST-3101 Replace totals $6,852.35 with 5% discount", function () {
-  const totals = optionTotals({ lines: replaceLines, discountPct: 5 }, catalog, settings);
+  const totals = optionTotals(replaceLines, 5, catalog, settings);
   assert.equal(money(totals.total), 6852.35);
 });
 
 test("refrigerant labor hours stay flat across pounds", function () {
-  const one = linePrice({ kind: "part", partId: "P-R410", qty: 1 }, catalog, settings);
-  const eight = linePrice({ kind: "part", partId: "P-R410", qty: 8 }, catalog, settings);
-  assert.equal(one.hrs, 0.5);
-  assert.equal(eight.hrs, 0.5);
+  const one = lineAmounts({ kind: "part", partId: "P-R410", qty: 1 }, catalog, settings);
+  const eight = lineAmounts({ kind: "part", partId: "P-R410", qty: 8 }, catalog, settings);
+  assert.equal(one.hours, 0.5);
+  assert.equal(eight.hours, 0.5);
   assert.equal(money(eight.price - one.price), 95 * 7);
 });
 
 test("repair-vs-replace leans replace when ratio >= 50% or age×cost > $5000", function () {
-  const advice = repairVsReplaceAdvice(
-    { kind: "assembly", modelId: "EQ-AC36", mode: "repair", parts: { "P-CMP-3T": 1 } },
+  const repair = optionTotals(
+    [{ kind: "assembly", modelId: "EQ-AC36", mode: "repair", parts: { "P-CMP-3T": 1 } }],
+    0,
     catalog,
-    settings,
-    2014,
-    2026
+    settings
   );
+  const replace = optionTotals([{ kind: "assembly", modelId: "EQ-AC36", mode: "full" }], 0, catalog, settings);
+  const advice = repairVsReplaceAdvice({
+    repairPrice: repair.total,
+    replacePrice: replace.total,
+    installYear: 2014,
+    currentYear: 2026,
+  });
   assert.ok(advice);
-  assert.equal(advice && advice.leanReplace, true);
+  assert.equal(advice && advice.leansReplace, true);
 });
 
 test("example monthly payment is total × r / (1 − (1+r)^−n)", function () {
-  const monthly = monthlyPayment(1323.55, settings);
+  const monthly = monthlyPayment(1323.55, settings.financeApr, settings.financeTermMonths);
   assert.ok(monthly > 27 && monthly < 29);
 });
 
@@ -188,13 +192,22 @@ test("AUDIT_ACTIONS D names match A's service.estimate.* / service.payment.recor
 
 test("snapshotOption then invoiceFromSnappedLines keeps Repair $1,323.55", function () {
   const snap = snapshotOption(repairLines, 0, catalog, settings);
-  const drafts = invoiceFromSnappedLines(snap.lines, 0, settings.taxRate);
-  let amount = 0;
-  let taxable = 0;
-  for (let i = 0; i < drafts.length; i++) {
-    amount += drafts[i].amount;
-    taxable += drafts[i].taxable;
-  }
-  const total = amount + taxable * settings.taxRate;
-  assert.equal(money(total), 1323.55);
+  const draft = invoiceFromSnappedLines(
+    snap.lines.map(function (line) {
+      return {
+        title: line.snapTitle,
+        detail: line.snapDetail,
+        amounts: {
+          price: line.snapPrice,
+          cost: line.snapCost,
+          materials: line.snapMaterials,
+          hours: line.snapHours,
+        },
+        isRepairAssembly: true,
+      };
+    }),
+    0,
+    settings.taxRate
+  );
+  assert.equal(money(draft.total), 1323.55);
 });

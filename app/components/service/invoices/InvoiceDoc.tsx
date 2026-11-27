@@ -1,4 +1,4 @@
-import { formatMoney, type InvoiceDetailDto } from "../../../lib/service/_d_contract_shims";
+import { formatMoney, type InvoiceDetailDto } from "../../../lib/service/dView";
 import { InvoiceStatusChip } from "../chips";
 
 export default function InvoiceDoc({

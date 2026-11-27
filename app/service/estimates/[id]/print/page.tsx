@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import "../../../../components/service/print.css";
 import PresentView from "../../../../components/service/estimates/PresentView";
-import { type CompanySettings, type EstimateDetailDto } from "../../../../lib/service/_d_contract_shims";
+import { type CompanySettings, type EstimateDetailDto } from "../../../../lib/service/dView";
 import { fixtureEstimate, FIXTURE_SETTINGS } from "../../../../lib/service/_d_fixtures";
 
 export default function PrintEstimatePage() {

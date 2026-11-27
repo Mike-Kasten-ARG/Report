@@ -6,7 +6,7 @@ import {
   type CompanySettings,
   type EstimateDetailDto,
   type PricingCatalog,
-} from "../../../lib/service/_d_contract_shims";
+} from "../../../lib/service/dView";
 import { isPickOneTenantError } from "../../../lib/tenantScopeConstants";
 import { fixtureEstimate, FIXTURE_CATALOG, FIXTURE_SETTINGS } from "../../../lib/service/_d_fixtures";
 import EstimateEditor from "./EstimateEditor";

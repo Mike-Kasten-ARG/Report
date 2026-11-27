@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { serviceEstimatePresentHref } from "../../../lib/service/routes";
 import {
   formatMoney,
-  serviceEstimatePresentHref,
   type CompanySettings,
   type EstimateDetailDto,
   type PricingCatalog,
-} from "../../../lib/service/_d_contract_shims";
+} from "../../../lib/service/dView";
 import { EstimateStatusChip } from "../chips";
 import AssemblyLine from "./AssemblyLine";
 import OptionCards from "./OptionCards";

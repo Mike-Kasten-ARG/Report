@@ -1,15 +1,15 @@
 "use client";
 
+import { repairVsReplaceAdvice } from "../../../lib/service/pricing";
 import {
   formatMoney,
   fullReplacePrice,
   repairPartsPrice,
-  repairVsReplaceAdvice,
   type CatalogPart,
   type CompanySettings,
   type EstimateLineDto,
   type PricingCatalog,
-} from "../../../lib/service/_d_contract_shims";
+} from "../../../lib/service/dView";
 
 export default function AssemblyLine({
   line,
@@ -33,12 +33,16 @@ export default function AssemblyLine({
   const model = line.modelId ? catalog.models[line.modelId] : null;
   const replace = model ? fullReplacePrice(model, settings) : null;
   const repair = repairPartsPrice(line.parts, catalog, settings);
-  const advice = repairVsReplaceAdvice(
-    { kind: "assembly", modelId: line.modelId, mode: "repair", parts: line.parts },
-    catalog,
-    settings,
-    installYear ?? null
-  );
+  const advice = repairVsReplaceAdvice({
+    repairPrice: repair.price,
+    replacePrice: replace ? replace.price : 0,
+    installYear: installYear ?? null,
+    currentYear: 2026,
+  });
+  const ageNote =
+    advice && advice.ageYears != null && advice.ageTimesRepair != null
+      ? advice.ageYears + " yr × repair = " + formatMoney(advice.ageTimesRepair)
+      : null;
   const bom = (line.modelId && catalog.bom[line.modelId]) || [];
   const extraIds = Object.keys(line.parts || {}).filter(function (id) {
     return !bom.some(function (entry) {
@@ -120,13 +124,13 @@ export default function AssemblyLine({
       {line.mode === "repair" && advice ? (
         <div
           className={`mt-3 rounded-lg px-3 py-2 text-sm ${
-            advice.leanReplace ? "bg-amber-500/10 text-amber-100" : "bg-emerald-500/10 text-emerald-100"
+            advice.leansReplace ? "bg-amber-500/10 text-amber-100" : "bg-emerald-500/10 text-emerald-100"
           }`}
         >
           <p>
             Repair is <strong>{Math.round(advice.ratio * 1000) / 10}%</strong> of replacing.
           </p>
-          {advice.ageNote ? <p className="mt-1 text-xs opacity-90">{advice.ageNote}</p> : null}
+          {ageNote ? <p className="mt-1 text-xs opacity-90">{ageNote}</p> : null}
         </div>
       ) : null}
       {line.mode === "repair" ? (

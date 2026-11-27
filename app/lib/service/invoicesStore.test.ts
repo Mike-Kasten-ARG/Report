@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { D_IDS, openServicePglite, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
-import { setServiceSqlForTests } from "./_d_server";
+import { setServiceSqlForTests } from "./dSql";
 import { signEstimate, snapshotEstimatePrices } from "./estimatesStore";
 import { createInvoiceFromSoldEstimate, getInvoice, recordPayment } from "./invoicesStore";
 

@@ -3,7 +3,8 @@ import { afterEach, before, mock, test } from "node:test";
 import { NextResponse } from "next/server";
 import { D_IDS, openServicePglite, seedEst3101Catalog, seedEst3101Draft } from "../../../lib/service/_d_pglite";
 import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../../../lib/tenantScopeConstants";
-import { setRequireServiceTenantForTests, setServiceSqlForTests } from "../../../lib/service/_d_server";
+import { setRequireServiceTenantForTests } from "../../../lib/service/dAuth";
+import { setServiceSqlForTests } from "../../../lib/service/dSql";
 
 mock.module(new URL("../../../lib/demo/session.ts", import.meta.url).href, {
   namedExports: {
@@ -24,6 +25,12 @@ mock.module(new URL("../../../lib/audit/index.ts", import.meta.url).href, {
         actorUsername: tenant && tenant.username,
         tenantId: tenant && tenant.tenantId,
       };
+    },
+    AUDIT_ACTIONS: {
+      SERVICE_ESTIMATE_PRESENT: "service.estimate.present",
+      SERVICE_ESTIMATE_SIGN: "service.estimate.sign",
+      SERVICE_ESTIMATE_DECLINE: "service.estimate.decline",
+      SERVICE_PAYMENT_RECORD: "service.payment.record",
     },
   },
 });

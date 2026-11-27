@@ -7,7 +7,7 @@ import {
   PAYMENT_METHODS,
   type InvoiceDetailDto,
   type PaymentMethodDb,
-} from "../../../lib/service/_d_contract_shims";
+} from "../../../lib/service/dView";
 
 const METHODS: PaymentMethodDb[] = PAYMENT_METHODS.slice();
 

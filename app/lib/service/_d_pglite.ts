@@ -1,9 +1,12 @@
 /**
- * PGlite adapter for stream D tests. Never talks to Neon / DATABASE_URL.
+ * PGlite adapter for stream D tests. Applies A's owner-setup.sql after a stub
+ * tenants table (FK target). Never talks to Neon / DATABASE_URL.
  */
 
-import { SERVICE_D_TEST_DDL } from "./_d_ddl";
-import type { ServiceSql } from "./_d_server";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ServiceSql } from "./db";
 
 type PgLiteLike = {
   exec: (sql: string) => Promise<unknown>;
@@ -17,10 +20,16 @@ export function neonSqlFromPglite(db: PgLiteLike): ServiceSql {
   };
 }
 
+function ownerSetupSql(): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  return readFileSync(join(here, "owner-setup.sql"), "utf8");
+}
+
 export async function openServicePglite(): Promise<{ db: PgLiteLike; sql: ServiceSql }> {
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite() as unknown as PgLiteLike;
-  await db.exec(SERVICE_D_TEST_DDL);
+  await db.exec("CREATE ROLE authenticator; CREATE TABLE IF NOT EXISTS public.tenants (id uuid PRIMARY KEY, name text);");
+  await db.exec(ownerSetupSql());
   return { db: db, sql: neonSqlFromPglite(db) };
 }
 

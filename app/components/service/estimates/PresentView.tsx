@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { monthlyPayment } from "../../../lib/service/pricing";
 import {
   formatMoney,
-  monthlyPayment,
   type CompanySettings,
   type EstimateDetailDto,
-} from "../../../lib/service/_d_contract_shims";
+} from "../../../lib/service/dView";
 
 export default function PresentView({
   estimate,
@@ -70,7 +70,7 @@ export default function PresentView({
         </p>
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           {estimate.options.map(function (option) {
-            const monthly = monthlyPayment(option.totals.total, settings);
+            const monthly = monthlyPayment(option.totals.total, settings.financeApr ?? settings.apr, settings.financeTermMonths ?? settings.termMonths);
             const selected = chosen === option.id;
             const hasReplace = option.lines.some(function (line) {
               return line.kind === "assembly" && line.mode === "full";

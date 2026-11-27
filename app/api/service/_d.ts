@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { demoJson } from "../../lib/demo/session";
-import { requireServiceTenant, serviceHttpResponse } from "../../lib/service/_d_server";
+import { serviceHttpResponse } from "../../lib/service/db";
+import { requireServiceTenant } from "../../lib/service/dAuth";
 import { writeAuditEvent, auditActorFromTenant } from "../../lib/audit";
 
 export { demoJson, requireServiceTenant, serviceHttpResponse };

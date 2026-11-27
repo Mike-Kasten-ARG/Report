@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { formatMoney, type PricingCatalog } from "../../../lib/service/_d_contract_shims";
+import { formatMoney, type PricingCatalog } from "../../../lib/service/dView";
 
 export default function PricebookAddModal({
   catalog,
@@ -19,11 +19,11 @@ export default function PricebookAddModal({
       const out: Array<{ kind: "part" | "service"; id: string; sku: string; name: string; price: number }> = [];
       Object.keys(catalog.parts).forEach(function (id) {
         const p = catalog.parts[id];
-        out.push({ kind: "part", id: id, sku: p.sku, name: p.name, price: p.price });
+        out.push({ kind: "part", id: id, sku: p.sku || "", name: p.name, price: p.price });
       });
       Object.keys(catalog.services).forEach(function (id) {
         const s = catalog.services[id];
-        out.push({ kind: "service", id: id, sku: s.sku, name: s.name, price: s.price });
+        out.push({ kind: "service", id: id, sku: s.sku || "", name: s.name, price: s.price });
       });
       return out.filter(function (row) {
         if (!needle) return true;

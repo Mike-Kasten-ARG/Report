@@ -9,12 +9,8 @@ import InvoiceDoc from "../../components/service/invoices/InvoiceDoc";
 import RecordPayment from "../../components/service/invoices/RecordPayment";
 import { EstimateStatusChip, InvoiceStatusChip } from "../../components/service/chips";
 import ServiceDChrome from "../../components/service/ServiceDChrome";
-import {
-  formatMoney,
-  serviceInvoiceHref,
-  type EstimateListRow,
-  type InvoiceListRow,
-} from "../../lib/service/_d_contract_shims";
+import { serviceInvoiceHref } from "../../lib/service/routes";
+import { formatMoney, type EstimateListRow, type InvoiceListRow } from "../../lib/service/dView";
 import { fixtureEstimate, fixtureEstimateList, fixtureInvoice, fixtureInvoiceList, FIXTURE_SETTINGS } from "../../lib/service/_d_fixtures";
 
 /**

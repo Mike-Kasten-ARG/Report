@@ -1,11 +1,10 @@
+import { marginTone, type PricingSettings } from "../../lib/service/pricing";
 import {
   ESTIMATE_STATUS_LABEL,
   INVOICE_STATUS_LABEL,
-  marginTone,
   type EstimateStatus,
   type InvoiceStatus,
-  type PricingSettings,
-} from "../../lib/service/_d_contract_shims";
+} from "../../lib/service/dView";
 
 export function EstimateStatusChip({ status }: { status: EstimateStatus }) {
   const tone =
@@ -36,7 +35,7 @@ export function InvoiceStatusChip({ status }: { status: InvoiceStatus }) {
 }
 
 export function MarginChip({ margin, settings }: { margin: number; settings: PricingSettings }) {
-  const tone = marginTone(margin, settings);
+  const tone = marginTone(margin, settings.targetMargin);
   const cls = tone === "good" ? "text-emerald-300" : tone === "warn" ? "text-amber-300" : "text-rose-300";
   return <span className={`text-xs font-medium ${cls}`}>{Math.round(margin * 1000) / 10}% margin</span>;
 }

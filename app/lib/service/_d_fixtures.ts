@@ -5,19 +5,24 @@
 
 import {
   DEFAULT_PRICING_SETTINGS,
+  lineAmounts,
   lineDescription,
-  linePrice,
   monthlyPayment,
   optionMixLabel,
   optionTotals,
+  type EstimateLineInput,
+} from "./pricing";
+import {
+  amountsToPrice,
+  totalsWithHrs,
+  toPricebook,
   type CompanySettings,
   type EstimateDetailDto,
   type EstimateListRow,
   type InvoiceDetailDto,
   type InvoiceListRow,
-  type PricedLine,
   type PricingCatalog,
-} from "./_d_contract_shims";
+} from "./dView";
 
 export const FIXTURE_SETTINGS: CompanySettings = {
   ...DEFAULT_PRICING_SETTINGS,
@@ -29,6 +34,8 @@ export const FIXTURE_SETTINGS: CompanySettings = {
   estimateTerms: "Workmanship guaranteed. Prices good for 30 days.",
   invoiceTerms: "Due upon completion.",
   timezone: "America/New_York",
+  apr: DEFAULT_PRICING_SETTINGS.financeApr || 0.0999,
+  termMonths: DEFAULT_PRICING_SETTINGS.financeTermMonths || 60,
 };
 
 export const FIXTURE_CATALOG: PricingCatalog = {
@@ -41,7 +48,6 @@ export const FIXTURE_CATALOG: PricingCatalog = {
       price: 165,
       laborHours: 0.5,
       unit: null,
-      category: "Electrical",
     },
     con: {
       id: "con",
@@ -51,7 +57,6 @@ export const FIXTURE_CATALOG: PricingCatalog = {
       price: 175,
       laborHours: 0.5,
       unit: null,
-      category: "Electrical",
     },
     cfm: {
       id: "cfm",
@@ -61,7 +66,6 @@ export const FIXTURE_CATALOG: PricingCatalog = {
       price: 285,
       laborHours: 1,
       unit: null,
-      category: "Cooling",
     },
     r410: {
       id: "r410",
@@ -71,7 +75,6 @@ export const FIXTURE_CATALOG: PricingCatalog = {
       price: 95,
       laborHours: 0.5,
       unit: "lb",
-      category: "Refrigerant",
     },
     cmp: {
       id: "cmp",
@@ -81,7 +84,6 @@ export const FIXTURE_CATALOG: PricingCatalog = {
       price: 1450,
       laborHours: 4,
       unit: null,
-      category: "Cooling",
     },
     fd: {
       id: "fd",
@@ -91,7 +93,6 @@ export const FIXTURE_CATALOG: PricingCatalog = {
       price: 110,
       laborHours: 0.75,
       unit: null,
-      category: "Cooling",
     },
   },
   models: {
@@ -130,27 +131,42 @@ export const FIXTURE_CATALOG: PricingCatalog = {
   },
 };
 
+function asInput(
+  line: EstimateLineInput & { id: string; installedEquipmentId?: string | null; qty?: number; parts?: Record<string, number> }
+): EstimateLineInput {
+  if (line.kind === "assembly") {
+    return { kind: "assembly", modelId: line.modelId, mode: line.mode, parts: line.parts || {} };
+  }
+  if (line.kind === "part") {
+    return { kind: "part", partId: line.partId, qty: line.qty || 1 };
+  }
+  return { kind: "service", serviceId: line.serviceId, qty: line.qty || 1 };
+}
+
 function optionFrom(
   id: string,
   name: string,
   discountPct: number,
-  lines: Array<PricedLine & { id: string; installedEquipmentId?: string | null }>,
+  lines: Array<EstimateLineInput & { id: string; installedEquipmentId?: string | null; qty?: number; parts?: Record<string, number> }>,
   locked: boolean
 ) {
   const catalog = FIXTURE_CATALOG;
   const settings = FIXTURE_SETTINGS;
+  const pb = toPricebook(catalog);
+  const inputs = lines.map(asInput);
   const dtos = lines.map(function (line, index) {
-    const price = linePrice(line, catalog, settings);
-    const copy = lineDescription(line, catalog);
+    const input = asInput(line);
+    const price = amountsToPrice(lineAmounts(input, pb, settings));
+    const copy = lineDescription(input, pb);
     return {
       id: line.id,
       optionId: id,
       kind: line.kind,
-      modelId: line.modelId || null,
+      modelId: line.kind === "assembly" ? line.modelId : null,
       installedEquipmentId: line.installedEquipmentId || null,
-      mode: line.mode || null,
-      partId: line.partId || null,
-      serviceId: line.serviceId || null,
+      mode: line.kind === "assembly" ? line.mode : null,
+      partId: line.kind === "part" ? line.partId : null,
+      serviceId: line.kind === "service" ? line.serviceId : null,
       qty: line.qty || 1,
       sortOrder: index,
       parts: line.parts || {},
@@ -165,7 +181,7 @@ function optionFrom(
       snapHours: price.hrs,
     };
   });
-  const totals = optionTotals({ lines: lines, discountPct: discountPct }, catalog, settings);
+  const totals = totalsWithHrs(optionTotals(inputs, discountPct, pb, settings));
   return {
     id: id,
     estimateId: "est-3101",
@@ -174,7 +190,7 @@ function optionFrom(
     sortOrder: 0,
     lines: dtos,
     totals: totals,
-    mix: optionMixLabel(lines),
+    mix: optionMixLabel(inputs),
     locked: locked,
     snappedAt: "2026-11-20T15:00:00.000Z",
   };
@@ -475,5 +491,5 @@ export function fixtureInvoiceList(): InvoiceListRow[] {
 }
 
 export function fixtureMonthly(total: number): number {
-  return monthlyPayment(total, FIXTURE_SETTINGS);
+  return monthlyPayment(total, FIXTURE_SETTINGS.financeApr, FIXTURE_SETTINGS.financeTermMonths);
 }

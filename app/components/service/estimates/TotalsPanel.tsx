@@ -1,12 +1,7 @@
 "use client";
 
-import {
-  formatHours,
-  formatMoney,
-  marginTone,
-  type EstimateOptionDto,
-  type PricingSettings,
-} from "../../../lib/service/_d_contract_shims";
+import { marginTone, type PricingSettings } from "../../../lib/service/pricing";
+import { formatHours, formatMoney, type EstimateOptionDto } from "../../../lib/service/dView";
 
 export default function TotalsPanel({
   option,
@@ -23,7 +18,7 @@ export default function TotalsPanel({
     return <aside className="rounded-xl border border-m-border bg-m-card p-4 text-sm text-m-text-muted">Select an option.</aside>;
   }
   const t = option.totals;
-  const tone = marginTone(t.margin, settings);
+  const tone = marginTone(t.margin, settings.targetMargin);
   const bar = Math.max(0, Math.min(100, t.margin * 100));
   return (
     <aside className="rounded-xl border border-m-border bg-m-card p-4">

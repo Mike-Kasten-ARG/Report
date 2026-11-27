@@ -4,48 +4,42 @@
  */
 
 import {
-  clampDiscount,
   DEFAULT_PRICING_SETTINGS,
-  estimateLocked,
-  invoiceFromOption,
+  clampDiscountPct,
+  lineAmounts,
   lineDescription,
-  linePrice,
   optionMixLabel,
   optionTotals,
-  pricesAreSnapped,
+  optionTotalsFromAmounts,
   roundMoney,
-  serviceClientError,
   snapshotOption,
-  type AssemblyMode,
-  type CatalogModel,
-  type CatalogPart,
-  type CatalogService,
+  type EstimateLineInput,
+  type OptionTotals,
+  type PricebookModel,
+  type PricebookPart,
+  type PricebookService,
+  type PricingSettings,
+} from "./pricing";
+import type { AssemblyMode, EstimateLineKind, EstimateStatus } from "./types";
+import { serviceClientError } from "./db";
+import {
+  amountsToPrice,
+  estimateLocked,
+  pricesAreSnapped,
+  toPricebook,
+  totalsWithHrs,
   type CompanySettings,
   type EstimateDetailDto,
   type EstimateJobContext,
   type EstimateLineDto,
-  type EstimateLineKind,
   type EstimateListRow,
   type EstimateOptionDto,
-  type EstimateStatus,
   type InstalledEquipmentDto,
   type LineCopy,
   type LinePrice,
-  type OptionTotals,
-  type PricedLine,
   type PricingCatalog,
-  type PricingSettings,
-} from "./_d_contract_shims";
-import {
-  getSql,
-  iso,
-  jsonParse,
-  newServiceId,
-  nextNumber,
-  num,
-  text,
-  ymd,
-} from "./_d_server";
+} from "./dView";
+import { getSql, iso, jsonParse, newServiceId, nextNumber, num, text, ymd } from "./dSql";
 
 function asStatus(value: unknown): EstimateStatus {
   const raw = String(value || "");
@@ -81,8 +75,10 @@ export async function loadSettings(tenantId: string): Promise<CompanySettings> {
     laborCost: num(row.labor_cost, DEFAULT_PRICING_SETTINGS.laborCost),
     taxRate: num(row.tax_rate, DEFAULT_PRICING_SETTINGS.taxRate),
     targetMargin: num(row.target_margin, DEFAULT_PRICING_SETTINGS.targetMargin),
-    apr: num(row.finance_apr, DEFAULT_PRICING_SETTINGS.apr),
-    termMonths: num(row.finance_term_months, DEFAULT_PRICING_SETTINGS.termMonths) || 60,
+    financeApr: num(row.finance_apr, DEFAULT_PRICING_SETTINGS.financeApr || 0.0999),
+    financeTermMonths: num(row.finance_term_months, DEFAULT_PRICING_SETTINGS.financeTermMonths || 60) || 60,
+    apr: num(row.finance_apr, DEFAULT_PRICING_SETTINGS.financeApr || 0.0999),
+    termMonths: num(row.finance_term_months, DEFAULT_PRICING_SETTINGS.financeTermMonths || 60) || 60,
     timezone: text(row.timezone, "America/New_York"),
     estimateTerms: text(row.estimate_terms) || null,
     invoiceTerms: text(row.invoice_terms) || null,
@@ -92,7 +88,7 @@ export async function loadSettings(tenantId: string): Promise<CompanySettings> {
 async function loadTenantName(tenantId: string): Promise<string> {
   try {
     const sql = getSql();
-    const rows = await sql("SELECT name FROM public.tenants WHERE id = $1::uuid AND deleted_at IS NULL LIMIT 1", [tenantId]);
+    const rows = await sql("SELECT name FROM public.tenants WHERE id = $1::uuid LIMIT 1", [tenantId]);
     return text(rows[0] && rows[0].name);
   } catch {
     return "";
@@ -104,7 +100,7 @@ export async function loadCatalog(tenantId: string): Promise<PricingCatalog> {
   const partRows = await sql("SELECT id, sku, name, cost, price, labor_hours, unit, category, warranty_months\n FROM public.service_parts\n WHERE tenant_id = $1::uuid AND deleted_at IS NULL", [tenantId]);
   const modelRows = await sql("SELECT id, sku, brand, name, cost, price, install_hours, warranty_text\n FROM public.service_equipment_models\n WHERE tenant_id = $1::uuid AND deleted_at IS NULL", [tenantId]);
   const serviceRows = await sql("SELECT id, sku, name, cost, price, labor_hours\n FROM public.service_services\n WHERE tenant_id = $1::uuid AND deleted_at IS NULL", [tenantId]);
-  const parts: Record<string, CatalogPart> = {};
+  const parts: Record<string, PricebookPart> = {};
   for (let i = 0; i < partRows.length; i++) {
     const r = partRows[i];
     const id = String(r.id);
@@ -116,11 +112,9 @@ export async function loadCatalog(tenantId: string): Promise<PricingCatalog> {
       price: num(r.price),
       laborHours: num(r.labor_hours),
       unit: text(r.unit) === "lb" ? "lb" : null,
-      category: text(r.category) || undefined,
-      warrantyMonths: r.warranty_months == null ? undefined : num(r.warranty_months),
     };
   }
-  const models: Record<string, CatalogModel> = {};
+  const models: Record<string, PricebookModel> = {};
   for (let i = 0; i < modelRows.length; i++) {
     const r = modelRows[i];
     const id = String(r.id);
@@ -135,7 +129,7 @@ export async function loadCatalog(tenantId: string): Promise<PricingCatalog> {
       warrantyText: text(r.warranty_text) || null,
     };
   }
-  const services: Record<string, CatalogService> = {};
+  const services: Record<string, PricebookService> = {};
   for (let i = 0; i < serviceRows.length; i++) {
     const r = serviceRows[i];
     const id = String(r.id);
@@ -181,16 +175,32 @@ async function loadLinePartsMap(
   return out;
 }
 
-function pricedFromRow(row: Record<string, unknown>, parts: Record<string, number>): PricedLine {
-  return {
-    kind: asKind(row.kind),
-    modelId: row.model_id ? String(row.model_id) : null,
-    partId: row.part_id ? String(row.part_id) : null,
-    serviceId: row.service_id ? String(row.service_id) : null,
-    mode: row.mode ? asMode(row.mode) : null,
-    parts: parts,
-    qty: num(row.qty, 1),
-  };
+function pricedFromRow(row: Record<string, unknown>, parts: Record<string, number>): EstimateLineInput & {
+  modelId?: string | null;
+  partId?: string | null;
+  serviceId?: string | null;
+  mode?: AssemblyMode | null;
+  parts?: Record<string, number> | null;
+  qty?: number | null;
+} {
+  const kind = asKind(row.kind);
+  const mode = row.mode ? asMode(row.mode) : null;
+  if (kind === "assembly") {
+    return {
+      kind: "assembly",
+      modelId: row.model_id ? String(row.model_id) : "",
+      mode: mode === "full" ? "full" : "repair",
+      parts: parts,
+    };
+  }
+  if (kind === "part") {
+    return { kind: "part", partId: row.part_id ? String(row.part_id) : "", qty: num(row.qty, 1) };
+  }
+  return { kind: "service", serviceId: row.service_id ? String(row.service_id) : "", qty: num(row.qty, 1) };
+}
+
+function asLineInput(line: EstimateLineInput): EstimateLineInput {
+  return line;
 }
 
 function lineDtoFromRow(
@@ -202,8 +212,10 @@ function lineDtoFromRow(
   useSnap: boolean
 ): EstimateLineDto {
   const pricedLine = pricedFromRow(row, parts);
-  const live = linePrice(pricedLine, catalog, settings);
-  const liveCopy = lineDescription(pricedLine, catalog);
+  const pb = toPricebook(catalog);
+  const liveAmt = lineAmounts(asLineInput(pricedLine), pb, settings);
+  const live = amountsToPrice(liveAmt);
+  const liveCopy = lineDescription(asLineInput(pricedLine), pb);
   const snapPrice = row.snap_price == null ? null : num(row.snap_price);
   const price: LinePrice =
     useSnap && snapPrice != null
@@ -223,11 +235,11 @@ function lineDtoFromRow(
     id: String(row.id),
     optionId: String(row.option_id),
     kind: pricedLine.kind,
-    modelId: pricedLine.modelId || null,
+    modelId: pricedLine.kind === "assembly" ? pricedLine.modelId || null : null,
     installedEquipmentId: row.installed_equipment_id ? String(row.installed_equipment_id) : null,
-    mode: pricedLine.mode || null,
-    partId: pricedLine.partId || null,
-    serviceId: pricedLine.serviceId || null,
+    mode: pricedLine.kind === "assembly" ? pricedLine.mode : null,
+    partId: pricedLine.kind === "part" ? pricedLine.partId : null,
+    serviceId: pricedLine.kind === "service" ? pricedLine.serviceId : null,
     qty: num(row.qty, 1),
     sortOrder: num(row.sort_order),
     parts: parts,
@@ -248,52 +260,49 @@ function optionTotalsFromLines(
   catalog: PricingCatalog,
   settings: PricingSettings,
   useSnap: boolean
-): OptionTotals {
+): OptionTotals & { hrs: number } {
   if (useSnap && option.snappedAt) {
-    let subtotal = 0;
-    let cost = 0;
-    let materials = 0;
-    let hrs = 0;
-    for (let i = 0; i < option.lines.length; i++) {
-      const p = option.lines[i].price;
-      subtotal += p.price;
-      cost += p.cost;
-      materials += p.materials;
-      hrs += p.hrs;
-    }
-    const discount = subtotal * (option.discountPct / 100);
-    const net = subtotal - discount;
-    const tax = materials * (1 - option.discountPct / 100) * settings.taxRate;
+    return totalsWithHrs(
+      optionTotalsFromAmounts(
+        option.lines.map(function (line) {
+          return { price: line.price.price, cost: line.price.cost, materials: line.price.materials, hours: line.price.hrs };
+        }),
+        option.discountPct,
+        settings
+      )
+    );
+  }
+  return totalsWithHrs(
+    optionTotals(
+      option.lines.map(dtoToInput),
+      option.discountPct,
+      toPricebook(catalog),
+      settings
+    )
+  );
+}
+
+function dtoToInput(line: {
+  kind: string;
+  modelId?: string | null;
+  partId?: string | null;
+  serviceId?: string | null;
+  mode?: string | null;
+  parts?: Record<string, number> | null;
+  qty?: number | null;
+}): EstimateLineInput {
+  if (line.kind === "assembly") {
     return {
-      subtotal: subtotal,
-      discount: discount,
-      net: net,
-      tax: tax,
-      total: net + tax,
-      cost: cost,
-      profit: net - cost,
-      margin: net > 0 ? (net - cost) / net : 0,
-      hrs: hrs,
+      kind: "assembly",
+      modelId: String(line.modelId || ""),
+      mode: line.mode === "full" ? "full" : "repair",
+      parts: line.parts || {},
     };
   }
-  return optionTotals(
-    {
-      discountPct: option.discountPct,
-      lines: option.lines.map(function (line) {
-        return {
-          kind: line.kind,
-          modelId: line.modelId,
-          partId: line.partId,
-          serviceId: line.serviceId,
-          mode: line.mode,
-          parts: line.parts,
-          qty: line.qty,
-        };
-      }),
-    },
-    catalog,
-    settings
-  );
+  if (line.kind === "part") {
+    return { kind: "part", partId: String(line.partId || ""), qty: line.qty || 1 };
+  }
+  return { kind: "service", serviceId: String(line.serviceId || ""), qty: line.qty || 1 };
 }
 
 export async function listEstimates(tenantId: string, jobId?: string | null): Promise<EstimateListRow[]> {
@@ -343,18 +352,6 @@ export async function listEstimates(tenantId: string, jobId?: string | null): Pr
     });
     const status = asStatus(statusRow && statusRow.status);
     const useSnap = pricesAreSnapped(status, iso(r.snapped_at));
-    const lines = (linesByOption[String(r.id)] || []).map(function (line) {
-      return useSnap
-        ? lineDtoFromRow(
-            optionLineRow(line, r),
-            line.parts,
-            catalog,
-            settings,
-            estimateLocked(status),
-            true
-          )
-        : line;
-    });
     const liveLines = linesByOption[String(r.id)] || [];
     const dtoLines = useSnap ? hydrateSnapLines(liveLines, true) : liveLines;
     const totals = optionTotalsFromLines(
@@ -382,7 +379,7 @@ export async function listEstimates(tenantId: string, jobId?: string | null): Pr
       sortOrder: num(r.sort_order),
       lines: dtoLines,
       totals: totals,
-      mix: optionMixLabel(dtoLines),
+      mix: optionMixLabel(dtoLines.map(dtoToInput)),
       locked: estimateLocked(status),
       snappedAt: iso(r.snapped_at),
     };
@@ -422,28 +419,6 @@ export async function listEstimates(tenantId: string, jobId?: string | null): Pr
       createdAt: iso(r.created_at) || "",
     };
   });
-}
-
-function optionLineRow(line: EstimateLineDto, optionRow: Record<string, unknown>): Record<string, unknown> {
-  return {
-    id: line.id,
-    option_id: line.optionId,
-    kind: line.kind,
-    model_id: line.modelId,
-    installed_equipment_id: line.installedEquipmentId,
-    mode: line.mode,
-    part_id: line.partId,
-    service_id: line.serviceId,
-    qty: line.qty,
-    sort_order: line.sortOrder,
-    snap_title: line.snapTitle,
-    snap_detail: line.snapDetail,
-    snap_price: line.snapPrice,
-    snap_cost: line.snapCost,
-    snap_materials: line.snapMaterials,
-    snap_hours: line.snapHours,
-    snapped_at: optionRow.snapped_at,
-  };
 }
 
 function hydrateSnapLines(lines: EstimateLineDto[], locked: boolean): EstimateLineDto[] {
@@ -533,7 +508,7 @@ export async function getEstimate(tenantId: string, estimateId: string): Promise
       sortOrder: num(r.sort_order),
       lines: lines,
       totals: totals,
-      mix: optionMixLabel(lines),
+      mix: optionMixLabel(lines.map(dtoToInput)),
       locked: estimateLocked(status),
       snappedAt: iso(r.snapped_at),
     };
@@ -688,7 +663,7 @@ export async function updateOption(
   const rows = await sql("SELECT id FROM public.service_estimate_options\n WHERE tenant_id = $1::uuid AND estimate_id = $2::uuid AND id = $3::uuid\n LIMIT 1", [tenantId, estimateId, optionId]);
   if (!rows[0]) throw serviceClientError(404, "Option not found");
   const name = input.name != null ? text(input.name, "Option") : null;
-  const discount = input.discountPct != null ? clampDiscount(input.discountPct) : null;
+  const discount = input.discountPct != null ? clampDiscountPct(input.discountPct) : null;
   if (name != null && discount != null) {
     await sql("UPDATE public.service_estimate_options\n SET name = $1, discount_pct = $2, updated_at = now()\n WHERE tenant_id = $3::uuid AND id = $4::uuid", [name, discount, tenantId, optionId]);
   } else if (name != null) {
@@ -825,17 +800,17 @@ export async function snapshotEstimatePrices(tenantId: string, estimateId: strin
         return String(r.id);
       })
     );
-    const pricedLines: PricedLine[] = [];
+    const pricedLines: EstimateLineInput[] = [];
     for (let i = 0; i < lineRows.length; i++) {
-      pricedLines.push(pricedFromRow(lineRows[i], partsMap[String(lineRows[i].id)] || {}));
+      pricedLines.push(asLineInput(pricedFromRow(lineRows[i], partsMap[String(lineRows[i].id)] || {})));
     }
-    const snap = snapshotOption(pricedLines, num(option.discount_pct), catalog, settings);
+    const snap = snapshotOption(pricedLines, num(option.discount_pct), toPricebook(catalog), settings);
     for (let i = 0; i < lineRows.length; i++) {
       const line = lineRows[i];
       const snapped = snap.lines[i];
-      await sql("UPDATE public.service_estimate_lines\n SET snap_title = $1,\n snap_detail = $2::jsonb,\n snap_price = $3,\n snap_cost = $4,\n snap_materials = $5,\n snap_hours = $6,\n updated_at = now()\n WHERE tenant_id = $7::uuid AND id = $8::uuid", [snapped.title, JSON.stringify(snapped.detail), roundMoney(snapped.price), roundMoney(snapped.cost), roundMoney(snapped.materials), roundMoney(snapped.hrs), tenantId, String(line.id)]);
+      await sql("UPDATE public.service_estimate_lines\n SET snap_title = $1,\n snap_detail = $2::jsonb,\n snap_price = $3,\n snap_cost = $4,\n snap_materials = $5,\n snap_hours = $6,\n updated_at = now()\n WHERE tenant_id = $7::uuid AND id = $8::uuid", [snapped.snapTitle, JSON.stringify(snapped.snapDetail), roundMoney(snapped.snapPrice), roundMoney(snapped.snapCost), roundMoney(snapped.snapMaterials), roundMoney(snapped.snapHours), tenantId, String(line.id)]);
     }
-    await sql("UPDATE public.service_estimate_options\n SET snap_subtotal = $1,\n snap_discount = $2,\n snap_tax = $3,\n snap_total = $4,\n snap_cost = $5,\n snap_hours = $6,\n snapped_at = $7::timestamptz,\n updated_at = now()\n WHERE tenant_id = $8::uuid AND id = $9::uuid", [roundMoney(snap.totals.subtotal), roundMoney(snap.totals.discount), roundMoney(snap.totals.tax), roundMoney(snap.totals.total), roundMoney(snap.totals.cost), roundMoney(snap.totals.hrs), nowIso, tenantId, String(option.id)]);
+    await sql("UPDATE public.service_estimate_options\n SET snap_subtotal = $1,\n snap_discount = $2,\n snap_tax = $3,\n snap_total = $4,\n snap_cost = $5,\n snap_hours = $6,\n snapped_at = $7::timestamptz,\n updated_at = now()\n WHERE tenant_id = $8::uuid AND id = $9::uuid", [roundMoney(snap.option.snapSubtotal), roundMoney(snap.option.snapDiscount), roundMoney(snap.option.snapTax), roundMoney(snap.option.snapTotal), roundMoney(snap.option.snapCost), roundMoney(snap.option.snapHours), nowIso, tenantId, String(option.id)]);
   }
 }
 
@@ -923,4 +898,4 @@ export async function quickAddEstimate(
   });
 }
 
-export { invoiceFromOption, ymd };
+export { ymd };

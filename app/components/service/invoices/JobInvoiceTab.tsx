@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PickOneTenantNotice from "../../PickOneTenantNotice";
-import { formatMoney, type EstimateDetailDto, type InvoiceDetailDto } from "../../../lib/service/_d_contract_shims";
+import { formatMoney, type EstimateDetailDto, type InvoiceDetailDto } from "../../../lib/service/dView";
 import { isPickOneTenantError } from "../../../lib/tenantScopeConstants";
 import { fixtureEstimate, fixtureInvoice } from "../../../lib/service/_d_fixtures";
 import InvoiceDoc from "./InvoiceDoc";
