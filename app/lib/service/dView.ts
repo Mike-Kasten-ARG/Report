@@ -218,6 +218,8 @@ export type InvoiceDetailDto = {
   balance: number;
   paidOn: string | null;
   signedBy: string | null;
+  /** True while service_invoices.external_ref is null (A's ERP seam; no live post). */
+  pendingSync: boolean;
   lines: InvoiceLineDto[];
   payments: PaymentDto[];
   company: CompanySettings;
@@ -235,6 +237,7 @@ export type InvoiceListRow = {
   paidTotal: number;
   balance: number;
   status: InvoiceStatus;
+  pendingSync: boolean;
 };
 
 export function toPricebook(catalog: PricingCatalog): Pricebook {
@@ -259,12 +262,18 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
 };
 
 export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
-  draft: "Draft",
+  draft: "Pending sync",
   unpaid: "Unpaid",
   partial: "Partial",
   paid: "Paid",
   void: "Void",
 };
+
+/** A's `external_ref` is NULL until a nightly ERP batch writes the remote id. */
+export function invoicePendingSync(status: InvoiceStatus, externalRef: unknown): boolean {
+  if (status === "void") return false;
+  return externalRef == null || String(externalRef).trim() === "";
+}
 
 /** UI "Card (external)" and legacy card-external both store DB `card`. */
 export function parsePaymentMethod(value: unknown): PaymentMethod | null {

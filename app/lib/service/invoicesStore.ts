@@ -8,6 +8,7 @@ import { serviceClientError, serviceTenantSql } from "./db";
 import type { InvoiceStatus } from "./types";
 import {
   PAYMENT_METHOD_LABEL,
+  invoicePendingSync,
   parsePaymentMethod,
   type InvoiceDetailDto,
   type InvoiceLineDto,
@@ -17,6 +18,7 @@ import {
 import { loadSettings } from "./estimatesStore";
 import {
   SERVICE_SEQUENCE_START,
+  casTimestamp,
   getSql,
   iso,
   newServiceId,
@@ -69,13 +71,13 @@ export async function listInvoices(tenantId: string, jobId?: string | null): Pro
   const jobFilter = jobId ? requireUuid(jobId, "Job not found") : null;
   const rows = jobFilter
     ? await sql(
-        "SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status,\n j.number AS job_number, c.name AS customer_name\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n WHERE " +
+        "SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status, i.external_ref,\n j.number AS job_number, c.name AS customer_name\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n WHERE " +
           serviceTenantSql("i", "$1") +
           " AND i.job_id = $2::uuid AND i.voided_at IS NULL\n ORDER BY i.number DESC",
         [tenantId, jobFilter]
       )
     : await sql(
-        "SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status,\n j.number AS job_number, c.name AS customer_name\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n WHERE " +
+        "SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status, i.external_ref,\n j.number AS job_number, c.name AS customer_name\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n WHERE " +
           serviceTenantSql("i", "$1") +
           " AND i.voided_at IS NULL\n ORDER BY i.number DESC",
         [tenantId]
@@ -95,6 +97,7 @@ export async function listInvoices(tenantId: string, jobId?: string | null): Pro
       paidTotal: paid,
       balance: roundMoney(total - paid),
       status: asInvoiceStatus(r.status),
+      pendingSync: invoicePendingSync(asInvoiceStatus(r.status), r.external_ref),
     };
   });
 }
@@ -163,6 +166,7 @@ export async function getInvoice(tenantId: string, invoiceId: string): Promise<I
     balance: roundMoney(total - paidTotal),
     paidOn: ymd(i.paid_on),
     signedBy: text(i.signed_by) || null,
+    pendingSync: invoicePendingSync(asInvoiceStatus(i.status), i.external_ref),
     lines: lines,
     payments: payments,
     company: company,
@@ -220,7 +224,7 @@ export async function createInvoiceFromSoldEstimate(
   const estimateId = requireUuidParam(input.estimateId, "estimateId is required");
   const sql = getSql();
   const header = await sql(
-    "SELECT e.id, e.status, e.updated_at, e.job_id, e.sold_option_id,\n o.name AS option_name, o.discount_pct,\n o.snap_subtotal, o.snap_discount, o.snap_tax, o.snap_total\n FROM public.service_estimates e\n LEFT JOIN public.service_estimate_options o ON o.id = e.sold_option_id AND o.tenant_id = e.tenant_id\n WHERE " +
+    "SELECT e.id, e.status, e.updated_at::text AS updated_at, e.job_id, e.sold_option_id,\n o.name AS option_name, o.discount_pct,\n o.snap_subtotal, o.snap_discount, o.snap_tax, o.snap_total\n FROM public.service_estimates e\n LEFT JOIN public.service_estimate_options o ON o.id = e.sold_option_id AND o.tenant_id = e.tenant_id\n WHERE " +
       serviceTenantSql("e", "$1") +
       " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
     [tenantId, estimateId]
@@ -264,13 +268,12 @@ export async function createInvoiceFromSoldEstimate(
       "seq AS (\n INSERT INTO public.service_sequences (tenant_id, kind, next_value)\n SELECT lock.tenant_id, 'invoice', $4::bigint + 1 FROM lock\n ON CONFLICT (tenant_id, kind) DO UPDATE SET next_value = public.service_sequences.next_value + 1\n RETURNING next_value - 1 AS value, tenant_id\n),\n" +
       "inv AS (\n INSERT INTO public.service_invoices (\n id, tenant_id, number, job_id, customer_id, location_id, estimate_id, option_name,\n invoice_date, status, subtotal, taxable, tax_rate, tax, total, paid_total, created_by\n ) SELECT $5::uuid, lock.tenant_id, seq.value, lock.job_id, j.customer_id, j.location_id, lock.id, $6,\n $7::date, 'unpaid', $8, $9, $10, $11, $12, 0, $13\n FROM lock\n JOIN seq ON seq.tenant_id = lock.tenant_id\n JOIN public.service_jobs j ON j.id = lock.job_id AND j.tenant_id = lock.tenant_id\n RETURNING id, tenant_id, job_id\n),\n" +
       "lines AS (\n INSERT INTO public.service_invoice_lines (id, tenant_id, invoice_id, description, qty, amount, taxable, sort_order)\n SELECT x.id, inv.tenant_id, inv.id, x.description, x.qty, x.amount, x.taxable, x.sort_order\n FROM inv, jsonb_to_recordset($14::jsonb) AS x(id uuid, description text, qty numeric, amount numeric, taxable numeric, sort_order int)\n RETURNING id\n),\n" +
-      "old_job AS (\n SELECT j.id, j.status, j.tenant_id FROM public.service_jobs j\n JOIN inv ON inv.job_id = j.id AND inv.tenant_id = j.tenant_id\n WHERE j.status IN ('scheduled','dispatched','working','done')\n),\n" +
-      "job AS (\n UPDATE public.service_jobs j\n SET status = 'invoiced', updated_at = now()\n FROM inv\n WHERE j.id = inv.job_id AND j.tenant_id = inv.tenant_id\n AND j.status IN ('scheduled','dispatched','working','done')\n RETURNING j.id\n),\n" +
-      "ev AS (\n INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, actor)\n SELECT old_job.tenant_id, old_job.id, 'status:invoiced', old_job.status, 'invoiced', $13\n FROM old_job\n RETURNING id\n)\n SELECT inv.id FROM inv",
+      "job AS (\n UPDATE public.service_jobs j\n SET status = 'invoiced', updated_at = clock_timestamp()\n FROM inv, public.service_jobs prev\n WHERE j.id = inv.job_id AND j.tenant_id = inv.tenant_id\n AND prev.ctid = j.ctid\n AND prev.status IN ('scheduled','dispatched','working','done')\n RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value\n),\n" +
+      "ev AS (\n INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, actor)\n SELECT job.tenant_id, job.id, 'status:invoiced', job.from_value, job.to_value, $13\n FROM job\n RETURNING id\n)\n SELECT inv.id FROM inv",
     [
       tenantId,
       estimateId,
-      header[0].updated_at,
+      casTimestamp(header[0].updated_at),
       start,
       id,
       text(header[0].option_name) || null,

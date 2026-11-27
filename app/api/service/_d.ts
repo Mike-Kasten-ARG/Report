@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { demoJson } from "../../lib/demo/session";
 import { serviceHttpResponse } from "../../lib/service/db";
 import { requireServiceTenant } from "../../lib/service/dAuth";
+import type { ServiceRole } from "../../lib/service/types";
 import { writeAuditEvent, auditActorFromTenant } from "../../lib/audit";
 
 export { demoJson, requireServiceTenant, serviceHttpResponse };
@@ -17,7 +18,14 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 export async function withServiceWrite<T>(
   request: Request,
   logLabel: string,
-  fn: (ctx: { tenantId: string; username: string; userId: string; ip: string | null }) => Promise<T>
+  fn: (ctx: {
+    tenantId: string;
+    username: string;
+    userId: string;
+    ip: string | null;
+    serviceRole: ServiceRole;
+    isMaster: boolean;
+  }) => Promise<T>
 ): Promise<NextResponse> {
   try {
     const scoped = await requireServiceTenant(request);
@@ -30,6 +38,8 @@ export async function withServiceWrite<T>(
       username: scoped.username,
       userId: scoped.userId,
       ip: ip,
+      serviceRole: scoped.serviceRole,
+      isMaster: scoped.isMaster,
     });
     return demoJson(data);
   } catch (e: unknown) {

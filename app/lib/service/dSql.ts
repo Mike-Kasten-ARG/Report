@@ -79,6 +79,15 @@ export function ymd(value: unknown): string | null {
   return dateOrNull(value);
 }
 
+/**
+ * Bind a Postgres timestamptz as text so CAS compares µs, not a JS Date (ms).
+ * SELECT the column as `updated_at::text` and pass that string here.
+ */
+export function casTimestamp(value: unknown): string {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  throw serviceClientError(409, "Estimate was updated by another request");
+}
+
 export function newServiceId(): string {
   const cryptoObj = typeof globalThis !== "undefined" ? (globalThis as { crypto?: Crypto }).crypto : undefined;
   if (cryptoObj && typeof cryptoObj.randomUUID === "function") return cryptoObj.randomUUID();
