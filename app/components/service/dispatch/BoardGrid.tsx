@@ -198,6 +198,46 @@ export default function BoardGrid({
 
   return (
     <div className="svc-board-frame relative min-w-0 max-w-full">
+      {before || after ? (
+        <div className="svc-offhours-cue-strip" data-svc-offhours-cue-strip="true">
+          {showBeforeCue && before ? (
+            <button
+              type="button"
+              className="svc-offhours-cue svc-offhours-cue-before"
+              data-svc-offhours-cue="before"
+              aria-label={offHoursCueAriaLabel("before", before.count, before.bandHour)}
+              onClick={onBeforeCueClick}
+            >
+              <span className="svc-offhours-cue-wide">
+                <CueFace side="before" count={before.count} bandHour={before.bandHour} compact={false} />
+              </span>
+              <span className="svc-offhours-cue-narrow">
+                <CueFace side="before" count={before.count} bandHour={before.bandHour} compact={true} />
+              </span>
+            </button>
+          ) : (
+            <span className="svc-offhours-cue-slot" aria-hidden="true" />
+          )}
+          {showAfterCue && after ? (
+            <button
+              type="button"
+              className="svc-offhours-cue svc-offhours-cue-after"
+              data-svc-offhours-cue="after"
+              aria-label={offHoursCueAriaLabel("after", after.count, after.bandHour)}
+              onClick={onAfterCueClick}
+            >
+              <span className="svc-offhours-cue-wide">
+                <CueFace side="after" count={after.count} bandHour={after.bandHour} compact={false} />
+              </span>
+              <span className="svc-offhours-cue-narrow">
+                <CueFace side="after" count={after.count} bandHour={after.bandHour} compact={true} />
+              </span>
+            </button>
+          ) : (
+            <span className="svc-offhours-cue-slot" aria-hidden="true" />
+          )}
+        </div>
+      ) : null}
       <div
         ref={scrollRef}
         tabIndex={-1}
@@ -261,39 +301,6 @@ export default function BoardGrid({
           </div>
         </div>
       </div>
-      {showBeforeCue && before ? (
-        <button
-          type="button"
-          className="svc-offhours-cue svc-offhours-cue-before"
-          data-svc-offhours-cue="before"
-          aria-label={offHoursCueAriaLabel("before", before.count, before.bandHour)}
-          style={{ left: TECH_COL_PX + 8 }}
-          onClick={onBeforeCueClick}
-        >
-          <span className="svc-offhours-cue-wide">
-            <CueFace side="before" count={before.count} bandHour={before.bandHour} compact={false} />
-          </span>
-          <span className="svc-offhours-cue-narrow">
-            <CueFace side="before" count={before.count} bandHour={before.bandHour} compact={true} />
-          </span>
-        </button>
-      ) : null}
-      {showAfterCue && after ? (
-        <button
-          type="button"
-          className="svc-offhours-cue svc-offhours-cue-after"
-          data-svc-offhours-cue="after"
-          aria-label={offHoursCueAriaLabel("after", after.count, after.bandHour)}
-          onClick={onAfterCueClick}
-        >
-          <span className="svc-offhours-cue-wide">
-            <CueFace side="after" count={after.count} bandHour={after.bandHour} compact={false} />
-          </span>
-          <span className="svc-offhours-cue-narrow">
-            <CueFace side="after" count={after.count} bandHour={after.bandHour} compact={true} />
-          </span>
-        </button>
-      ) : null}
     </div>
   );
 }

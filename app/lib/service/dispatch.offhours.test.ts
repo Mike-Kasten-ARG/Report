@@ -26,6 +26,7 @@ import {
   scrollLeftToHour,
   scrollLeftToShowEnd,
   shouldApplyInitialScroll,
+  sliceIntersectsWorkingBand,
   TECH_COL_PX,
   visibleJobSlice,
   withDayDefaults,
@@ -290,6 +291,18 @@ test("boardInitialScrollLeft opens early-only days at 0 and mixed days at the ba
   const mixedGrid = boardGridRange(mixed, DAY, TZ, 7, 19);
   assert.equal(mixedGrid.gridStart, 1);
   assert.equal(boardInitialScrollLeft(mixed, DAY, TZ, mixedGrid.gridStart, 7, 19, PX), 6 * PX);
+
+  assert.equal(sliceIntersectsWorkingBand(19, 21, 7, 19), false);
+  assert.equal(sliceIntersectsWorkingBand(6, 7, 7, 19), false);
+  assert.equal(sliceIntersectsWorkingBand(7, 9, 7, 19), true);
+  const startsAtEnd = jobAt(DAY, 19, 2);
+  const startsAtEndGrid = boardGridRange([startsAtEnd], DAY, TZ, 7, 19);
+  assert.equal(boardInitialScrollLeft([startsAtEnd], DAY, TZ, startsAtEndGrid.gridStart, 7, 19, PX), 0);
+  const sixToSeven = jobAt(DAY, 6, 1);
+  const sixGrid = boardGridRange([sixToSeven], DAY, TZ, 7, 19);
+  assert.equal(sixGrid.gridStart, 6);
+  assert.equal(boardInitialScrollLeft([sixToSeven], DAY, TZ, sixGrid.gridStart, 7, 19, PX), 0);
+  assert.notEqual(initialScrollLeft(sixGrid.gridStart, 7, PX), 0);
 });
 
 test("shouldApplyInitialScroll keeps same-day refetch and resets on date change", function () {
@@ -328,6 +341,20 @@ test("before/after hour cues count assigned jobs and format header hours", funct
   assert.equal(twoEarly.targetStartHour, 1);
   assert.equal(twoEarly.targetJobId, "earliest");
   assert.equal(offHoursCueLabel("before", twoEarly.count, 7), "← 2 jobs before 7 AM");
+
+  const twoLate = afterHoursCue(
+    [
+      { ...jobAt(DAY, 21, 3), id: "long-end" },
+      { ...jobAt(DAY, 22, 1), id: "later-start" },
+    ],
+    DAY,
+    TZ,
+    19
+  );
+  assert.ok(twoLate);
+  assert.equal(twoLate.count, 2);
+  assert.equal(twoLate.targetEndHour, 24);
+  assert.equal(twoLate.targetJobId, "long-end");
 
   const late = afterHoursCue([{ ...jobAt(DAY, 21, 2), id: "nine-pm" }], DAY, TZ, 19);
   assert.ok(late);
@@ -433,13 +460,22 @@ test("BoardGrid applies opening scroll via shouldApplyInitialScroll and a view-k
   assert.match(src, /requestAnimationFrame/);
   assert.match(src, /prefers-reduced-motion: reduce/);
   assert.match(src, /aria-hidden="true"/);
-  assert.match(src, /left:\s*TECH_COL_PX\s*\+\s*8/);
   assert.match(blockSrc, /data-job-id=\{job\.id\}/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /\.svc-offhours-cue:focus-visible/);
   assert.match(css, /outline:\s*2px solid var\(--m-text-hex, #102033\)/);
-  assert.match(css, /\.svc-offhours-cue-before \{\s*left:\s*198px;/);
-  assert.match(css, /\.svc-offhours-cue \{\s*[^}]*top:\s*44px;/);
+  const stripIdx = src.indexOf('data-svc-offhours-cue-strip="true"');
+  const scrollIdx = src.indexOf('data-svc-board-scroll="true"');
+  const beforeIdx = src.indexOf('data-svc-offhours-cue="before"');
+  const afterIdx = src.indexOf('data-svc-offhours-cue="after"');
+  assert.ok(stripIdx >= 0, "cue strip marker");
+  assert.ok(stripIdx < scrollIdx, "cue strip is above the scroller");
+  assert.ok(beforeIdx > stripIdx && beforeIdx < scrollIdx, "before cue is in the strip, not the grid");
+  assert.ok(afterIdx > stripIdx && afterIdx < scrollIdx, "after cue is in the strip, not the grid");
+  assert.match(css, /\.svc-offhours-cue-strip \{/);
+  assert.match(css, /min-height:\s*40px/);
+  assert.match(css, /\.svc-offhours-cue \{\s*[^}]*position:\s*static/);
+  assert.doesNotMatch(css, /\.svc-offhours-cue \{\s*[^}]*position:\s*absolute/);
 });
 
 test("TechRow and BoardGrid pass gridStart into layoutJobOnBoard and workingHoursBand", function () {

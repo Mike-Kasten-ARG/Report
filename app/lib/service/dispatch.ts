@@ -491,6 +491,16 @@ export function shouldApplyInitialScroll(prevKey: string | null, nextKey: string
   return prevKey !== nextKey;
 }
 
+/** True when the slice overlaps the open interval [dayStart, dayEnd). Exact 19:00 starts and 07:00 ends are out. */
+export function sliceIntersectsWorkingBand(
+  startHour: number,
+  endHour: number,
+  dayStartHour: number,
+  dayEndHour: number
+): boolean {
+  return startHour < dayEndHour && endHour > dayStartHour;
+}
+
 /** Opening scroll. Early-only days (no slice inside the working band) stay at 0. */
 export function boardInitialScrollLeft(
   jobs: BoardLayoutJob[],
@@ -506,7 +516,7 @@ export function boardInitialScrollLeft(
     const job = jobs[i];
     const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
     if (!slice) continue;
-    if (slice.startHour < dayEndHour && slice.endHour > dayStartHour) {
+    if (sliceIntersectsWorkingBand(slice.startHour, slice.endHour, dayStartHour, dayEndHour)) {
       inBand = true;
       break;
     }

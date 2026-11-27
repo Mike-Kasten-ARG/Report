@@ -124,10 +124,25 @@ html[data-theme="light"] {
   position: relative;
 }
 
+.svc-offhours-cue-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 40px;
+  gap: 8px;
+  margin-bottom: 6px;
+  pointer-events: none;
+}
+
+.svc-offhours-cue-slot {
+  min-height: 32px;
+  min-width: 0;
+  flex: 1;
+}
+
 .svc-offhours-cue {
-  position: absolute;
-  top: 44px;
-  z-index: 4;
+  position: static;
+  z-index: auto;
   min-height: 32px;
   min-width: 32px;
   padding: 4px 10px;
@@ -144,11 +159,11 @@ html[data-theme="light"] {
 }
 
 .svc-offhours-cue-before {
-  left: 198px;
+  margin-right: auto;
 }
 
 .svc-offhours-cue-after {
-  right: 8px;
+  margin-left: auto;
 }
 
 .svc-offhours-cue:focus-visible {

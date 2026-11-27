@@ -99,6 +99,10 @@ test("hours-band and off-hours tints keep muted and body text at ≥4.5 for 11 s
   const cueBlock = block(css, ".svc-offhours-cue {", ".svc-offhours-cue-before");
   assert.match(cueBlock, /background:\s*var\(--m-card-hex, #121a28\)/);
   assert.match(cueBlock, /color:\s*var\(--m-text-hex, #ffffff\)/);
+  assert.match(cueBlock, /position:\s*static/);
+  assert.doesNotMatch(cueBlock, /position:\s*absolute/);
+  assert.match(css, /\.svc-offhours-cue-strip \{/);
+  assert.match(css, /min-height:\s*40px/);
   const ringBlock = block(css, ".svc-offhours-cue:focus-visible {", ".svc-offhours-cue-narrow");
   assert.match(ringBlock, /outline:\s*2px solid var\(--m-text-hex, #102033\)/);
   assert.doesNotMatch(ringBlock, /--m-accent-hex/);
