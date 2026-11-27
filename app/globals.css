@@ -219,6 +219,11 @@ body {
   }
 }
 
+/* Dark primary: white on --m-accent-hex #1E90FF is 3.24:1. Darken fill only so Light buttons stay --m-accent. */
+html:not([data-theme="light"]) .ui-btn-primary {
+  background-color: #1565c0;
+}
+
 button,
 a,
 [role="button"],
