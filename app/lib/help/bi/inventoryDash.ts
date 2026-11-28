@@ -22,6 +22,7 @@ export const INVENTORY_DASH_ARTICLE: HelpArticle = {
             "GMROI / Turns — GMROI, turns, gross margin %, days inventory, 12-week GMROI, Stock $, 12-week GP $, implied COGS. Export CSV/Excel.",
             "Inventory Shorts — What we do not have versus a 4-week peak-demand cover. SKUs at risk, $ of gap, Units short, A-item weeks of cover.",
             "MoM — frozen inventory KPI snapshots with its own Month picker — not the sidebar month.",
+            "What If — under What If → Inventory: eight prompts for shortages, stock value, GMROI, and demand. Frozen MoM stays off those pages. Hypothetical stock stays on What If — it does not rewrite the snapshot.",
           ],
         },
         {

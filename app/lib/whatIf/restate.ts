@@ -10,6 +10,12 @@ import {
 import { restateApOpen, restateApPaid } from "./ap";
 import { restateArOpen, restateArPaid } from "./ar";
 import {
+  restateInventoryGmroi,
+  restateInventoryOverview,
+  restateInventoryShorts,
+  restateInventoryValue,
+} from "./inventory";
+import {
   restateGlCashFlow,
   restateGlOverview,
   restateGlRatios,
@@ -34,6 +40,10 @@ export {
   restateGlOverview,
   restateGlRatios,
   restateGlStatement,
+  restateInventoryGmroi,
+  restateInventoryOverview,
+  restateInventoryShorts,
+  restateInventoryValue,
   restateReturnsCustomers,
   restateReturnsDrilldown,
   restateReturnsLines,

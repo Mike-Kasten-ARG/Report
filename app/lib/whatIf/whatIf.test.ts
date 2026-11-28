@@ -13,6 +13,10 @@ import {
   restateApPaid,
   restateArOpen,
   restateArPaid,
+  restateInventoryGmroi,
+  restateInventoryOverview,
+  restateInventoryShorts,
+  restateInventoryValue,
   restateGlCashFlow,
   restateGlOverview,
   restateGlRatios,
@@ -34,6 +38,7 @@ import {
   destForArQuestion,
   destForGlQuestion,
   destForInvoiceQuestion,
+  destForInventoryQuestion,
   destForOpenOrderQuestion,
   destForReturnsQuestion,
 } from "./promptCatalog";
@@ -268,6 +273,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(tabs, /id: "what-if-gl"/);
   assert.match(tabs, /id: "what-if-ar"/);
   assert.match(tabs, /id: "what-if-ap"/);
+  assert.match(tabs, /id: "what-if-inventory"/);
   assert.match(tabs, /grantOf: "what-if"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/orders"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/backorders"/);
@@ -294,6 +300,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   const glHub = read("app/what-if/gl/page.tsx");
   const arHub = read("app/what-if/ar/page.tsx");
   const apHub = read("app/what-if/ap/page.tsx");
+  const inventoryHub = read("app/what-if/inventory/page.tsx");
   const catalog = read("app/lib/whatIf/promptCatalog.ts");
   assert.match(hub, /WHAT_IF_CATEGORIES/);
   assert.match(hub, /sessionHasGlAccess/);
@@ -305,6 +312,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(glHub, /GL_SECTIONS/);
   assert.match(arHub, /AR_SECTIONS/);
   assert.match(apHub, /AP_SECTIONS/);
+  assert.match(inventoryHub, /INVENTORY_SECTIONS/);
   const promptPage = read("app/what-if/WhatIfPromptPage.tsx");
   assert.match(promptPage, /type="range"/);
   assert.match(promptPage, /score-slider/);
@@ -360,6 +368,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.ok(catalog.indexOf('path: "/what-if/returns"') < catalog.indexOf('path: "/what-if/gl"'));
   assert.ok(catalog.indexOf('path: "/what-if/gl"') < catalog.indexOf('path: "/what-if/ar"'));
   assert.ok(catalog.indexOf('path: "/what-if/ar"') < catalog.indexOf('path: "/what-if/ap"'));
+  assert.ok(catalog.indexOf('path: "/what-if/ap"') < catalog.indexOf('path: "/what-if/inventory"'));
   assert.match(catalog, /Collect X% of outstanding receivables/);
   assert.match(catalog, /Collect X% of overdue invoices/);
   assert.match(catalog, /Top X overdue customers pay in full/);
@@ -375,6 +384,18 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(catalog, /Days to pay set to X/);
   assert.doesNotMatch(catalog, /collected 10% of receivables older than 120 days/);
   assert.doesNotMatch(catalog, /major customer stopped making payments/);
+  assert.match(catalog, /Replenish the top X shortages/);
+  assert.match(catalog, /Cut shortage dollars X%/);
+  assert.match(catalog, /Spend \$X on the shortage gap/);
+  assert.match(catalog, /Receive outstanding POs today/);
+  assert.match(catalog, /Reduce inventory value X%/);
+  assert.match(catalog, /Raise GMROI to X by cutting stock/);
+  assert.match(catalog, /Gross margin \+X points, stock stays/);
+  assert.match(catalog, /12-week demand X% higher/);
+  assert.match(catalog, /step: 100000/);
+  assert.doesNotMatch(catalog, /safety stock/);
+  assert.doesNotMatch(catalog, /warehouse transfer/);
+  assert.doesNotMatch(catalog, /best way to spend/);
 });
 
 test("open-order what-if prompts parse, encode, and restate the open book", function () {
@@ -1012,4 +1033,118 @@ test("AR and AP what-if prompts parse, encode, and restate the open and paid boo
   assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/ar/);
   assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/ap/);
   assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/ar-ap-dash"\) === 0/);
+});
+
+test("Inventory what-if prompts parse, encode, and restate the live snapshot", function () {
+  const top = parseWhatIfQuestion("What if we replenished our 20 highest-value inventory shortages?");
+  assert.equal(top && top.kind, "inv-short-top");
+  assert.equal(top && top.amount, 20);
+  assert.equal(destForInventoryQuestion(top!), "/what-if/inventory/shorts");
+  assert.equal(destForInvoiceQuestion(top!), null);
+  assert.equal(destForGlQuestion(top!), null);
+  assert.equal(encodeWhatIf(top!), "inv-short-top:20");
+  assert.deepEqual(parseWhatIfParam(encodeWhatIf(top!)), top);
+
+  const shortPct = parseWhatIfQuestion("What if we eliminated 25% of shortage dollars?");
+  assert.equal(shortPct && shortPct.kind, "inv-short-pct");
+  assert.equal(shortPct && shortPct.amount, 25);
+
+  const spend = parseWhatIfQuestion("What if we spent $500,000 against the shortage gap?");
+  assert.equal(spend && spend.kind, "inv-buy-amt");
+  assert.equal(spend && spend.amount, 500000);
+  assert.equal(encodeWhatIf(spend!), "inv-buy-amt:500000");
+
+  const receive = parseWhatIfQuestion("What if we received all outstanding purchase orders today?");
+  assert.equal(receive && receive.kind, "inv-receive-po");
+  assert.equal(receive && receive.amount, 1);
+
+  const value = parseWhatIfQuestion("What if we reduced total inventory value by 10%?");
+  assert.equal(value && value.kind, "inv-value-pct");
+  assert.equal(value && value.amount, 10);
+  assert.equal(destForInventoryQuestion(value!), "/what-if/inventory/value");
+
+  const glInv = parseWhatIfQuestion("What if inventory decreased by 20% through sales or liquidation?");
+  assert.equal(glInv && glInv.kind, "gl-inv-pct");
+  assert.equal(destForInventoryQuestion(glInv!), null);
+
+  const gmroi = parseWhatIfQuestion("What if we raised GMROI to 2.5 by reducing stock?");
+  assert.equal(gmroi && gmroi.kind, "inv-gmroi-target");
+  assert.equal(gmroi && gmroi.amount, 2.5);
+  assert.equal(destForInventoryQuestion(gmroi!), "/what-if/inventory/gmroi");
+
+  const gm = parseWhatIfQuestion("What if gross margin improved by 3 points while inventory stayed the same?");
+  assert.equal(gm && gm.kind, "inv-gm-points");
+  assert.equal(gm && gm.amount, 3);
+
+  const glGm = parseWhatIfQuestion("What if gross margin improved by 2 percentage points?");
+  assert.equal(glGm && glGm.kind, "gl-gm-points");
+
+  const demand = parseWhatIfQuestion("What if 12-week demand increased 10%?");
+  assert.equal(demand && demand.kind, "inv-demand-pct");
+  assert.equal(demand && demand.amount, 10);
+  assert.equal(destForInventoryQuestion(demand!), "/what-if/inventory/overview");
+
+  const shorts = {
+    kpis: { atRiskSkus: 3, shortValue: 1000, shortQty: 40 },
+    worst: [
+      { prod: "A", shortQty: 10, shortValue: 400, oh: 2, onPo: 0, inbound: 0, need: 12 },
+      { prod: "B", shortQty: 20, shortValue: 500, oh: 1, onPo: 5, inbound: 0, need: 26 },
+      { prod: "C", shortQty: 10, shortValue: 100, oh: 0, onPo: 0, inbound: 0, need: 10 },
+    ],
+  };
+  const afterTop = restateInventoryShorts(shorts, { kind: "inv-short-top", amount: 2, hold: "cost" });
+  assert.equal(afterTop.worst[0].shortQty, 0);
+  assert.equal(afterTop.worst[1].shortQty, 0);
+  assert.equal(afterTop.worst[2].shortQty, 10);
+  assert.equal(afterTop.kpis.shortValue, 100);
+  assert.equal(afterTop.kpis.atRiskSkus, 1);
+
+  const afterPct = restateInventoryShorts(shorts, shortPct!);
+  assert.equal(afterPct.kpis.shortValue, 750);
+  assert.equal(afterPct.worst[0].shortValue, 300);
+
+  const afterSpend = restateInventoryShorts(shorts, spend!);
+  assert.equal(afterSpend.kpis.shortValue, 0);
+
+  const afterReceive = restateInventoryShorts(shorts, receive!);
+  assert.equal(afterReceive.worst[1].shortQty, 15);
+
+  const overview = { kpis: { totalValue: 1000, totalOnHand: 50, gmroi: 2, turns: 6 } };
+  const afterValue = restateInventoryOverview(overview, value!);
+  assert.equal(afterValue.kpis.totalValue, 900);
+  assert.equal(afterValue.kpis.gmroi, 2.22);
+  assert.equal(afterValue.kpis.turns, 6.67);
+
+  const afterBuy = restateInventoryOverview(overview, spend!);
+  assert.equal(afterBuy.kpis.totalValue, 501000);
+
+  const valuePage = { kpis: { totalValue: 1000, totalOnHand: 50, avgWeeklyDemand: 10, peakWeeklyDemand: 20 } };
+  const afterValuePage = restateInventoryValue(valuePage, value!);
+  assert.equal(afterValuePage.kpis.totalValue, 900);
+
+  const gmroiPage = {
+    kpis: { gmroi: 2, turns: 4, gmPct: 0.5, inventoryValue: 650, sales12w: 600, gp12w: 300 },
+    topGmroi: [{ prod: "A", revenue12w: 600, gp12w: 300, value: 650, oh: 10 }],
+  };
+  const afterGmroi = restateInventoryGmroi(gmroiPage, gmroi!);
+  assert.equal(afterGmroi.kpis.inventoryValue, 520);
+  assert.ok(afterGmroi.kpis.gmroi != null);
+  assert.ok(Math.abs(afterGmroi.kpis.gmroi - 2.5) < 0.02);
+
+  const identity = applyWhatIf(1000, 200, top!);
+  assert.equal(identity.sales, 1000);
+  assert.equal(identity.gp, 200);
+
+  assert.match(read("app/what-if/inventory/overview/page.tsx"), /inventory-dash\/overview\/page/);
+  assert.match(read("app/what-if/inventory/value/page.tsx"), /inventory-dash\/value\/page/);
+  assert.match(read("app/what-if/inventory/gmroi/page.tsx"), /inventory-dash\/gmroi\/page/);
+  assert.match(read("app/what-if/inventory/shorts/page.tsx"), /inventory-dash\/shorts\/page/);
+  assert.match(read("app/api/inventory/overview/route.ts"), /restateInventoryOverview/);
+  assert.match(read("app/api/inventory/value/route.ts"), /restateInventoryValue/);
+  assert.match(read("app/api/inventory/gmroi/route.ts"), /restateInventoryGmroi/);
+  assert.match(read("app/api/inventory/lacking/route.ts"), /restateInventoryShorts/);
+  assert.match(read("app/lib/useInventoryQuery.ts"), /params.set\("whatIf", whatIf\)/);
+  assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/inventory/);
+  assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/inventory-dash"\) === 0/);
+  assert.doesNotMatch(read("app/lib/nav/tabs.ts"), /path: "\/what-if\/inventory\/mom"/);
 });

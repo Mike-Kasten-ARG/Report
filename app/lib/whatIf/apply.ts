@@ -45,6 +45,14 @@ export const WHAT_IF_KINDS = [
   "ap-dpo-target",
   "ap-discount-capture",
   "ap-discount-pct",
+  "inv-short-top",
+  "inv-short-pct",
+  "inv-buy-amt",
+  "inv-receive-po",
+  "inv-value-pct",
+  "inv-gmroi-target",
+  "inv-gm-points",
+  "inv-demand-pct",
 ] as const;
 
 export const OPEN_ORDER_WHAT_IF_KINDS = [
@@ -101,6 +109,17 @@ export const AP_WHAT_IF_KINDS = [
   "ap-dpo-target",
   "ap-discount-capture",
   "ap-discount-pct",
+] as const;
+
+export const INV_WHAT_IF_KINDS = [
+  "inv-short-top",
+  "inv-short-pct",
+  "inv-buy-amt",
+  "inv-receive-po",
+  "inv-value-pct",
+  "inv-gmroi-target",
+  "inv-gm-points",
+  "inv-demand-pct",
 ] as const;
 
 export type WhatIfKind = (typeof WHAT_IF_KINDS)[number];
@@ -191,6 +210,13 @@ export function isArWhatIfKind(kind: string) {
 export function isApWhatIfKind(kind: string) {
   for (let i = 0; i < AP_WHAT_IF_KINDS.length; i++) {
     if (AP_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isInvWhatIfKind(kind: string) {
+  for (let i = 0; i < INV_WHAT_IF_KINDS.length; i++) {
+    if (INV_WHAT_IF_KINDS[i] === kind) return true;
   }
   return false;
 }
@@ -287,7 +313,8 @@ export function applyWhatIf(sales: number, gp: number, scenario: WhatIfScenario)
     isReturnsWhatIfKind(kind) ||
     isGlWhatIfKind(kind) ||
     isArWhatIfKind(kind) ||
-    isApWhatIfKind(kind)
+    isApWhatIfKind(kind) ||
+    isInvWhatIfKind(kind)
   ) {
     return finish(actualSales, actualGp, cost, false, "");
   }

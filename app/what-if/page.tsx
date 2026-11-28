@@ -19,8 +19,8 @@ export default function WhatIfPage() {
     <div className="mx-auto max-w-3xl">
       <h1 className="mb-2 text-2xl font-bold text-white">What If?</h1>
       <p className="mb-6 text-sm text-m-text">
-        Pick a workspace. Invoice, Open Orders, Returns, GL, AR, and AP each have their own prompts. Inventory,
-        Purchasing, and later categories join this list the same way.
+        Pick a workspace. Invoice, Open Orders, Returns, GL, AR, AP, and Inventory each have their own prompts.
+        Purchasing and later categories join this list the same way.
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {categories.map(function (category) {

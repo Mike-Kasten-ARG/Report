@@ -17,6 +17,7 @@ export function useInventoryQuery() {
   const vendors = parseCsvList(searchParams, "vendor");
   const demand = searchParams.get("demand") || "";
   const valueAnalysis = searchParams.get("valueAnalysis") || "";
+  const whatIf = searchParams.get("whatIf") || "";
 
   const params = new URLSearchParams();
   if (products.length) params.set("product", products.join(","));
@@ -27,6 +28,7 @@ export function useInventoryQuery() {
   if (vendors.length) params.set("vendor", vendors.join(","));
   if (demand && demand !== "all") params.set("demand", demand);
   if (valueAnalysis && valueAnalysis !== "all") params.set("valueAnalysis", valueAnalysis);
+  if (whatIf) params.set("whatIf", whatIf);
   return {
     products: products,
     ranks: ranks,
@@ -36,6 +38,7 @@ export function useInventoryQuery() {
     vendors: vendors,
     demand: demand,
     valueAnalysis: valueAnalysis,
+    whatIf: whatIf,
     tenantId: tenantId,
     productLabel: listLabel(products, "All products", "products"),
     rankLabel: listLabel(ranks, "All ranks", "ranks"),

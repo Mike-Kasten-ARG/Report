@@ -79,6 +79,7 @@ export const NAV_GROUPS: NavGroup[] = [
       "what-if-gl",
       "what-if-ar",
       "what-if-ap",
+      "what-if-inventory",
     ],
   },
   {
@@ -172,7 +173,7 @@ export function navSectionById(sectionId: string): NavSection | null {
  * A group whose only section repeats the group name (Briefings, Mike's 360)
  * shows that section's pages as subcategories, the same way Finance's pages
  * sit under Finance. Other groups keep a section row (GL Dashboard, Invoice,
- * Open Orders / GL under What If — later Inventory / Purchasing join the same way).
+ * Open Orders / GL / Inventory under What If — later Purchasing joins the same way).
  */
 export function flattenedGroupSubtabs<T extends { name: string; subtabs: NavSubtab[] }>(
   group: { name: string },
