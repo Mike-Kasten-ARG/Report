@@ -1,19 +1,5 @@
 import assert from "node:assert/strict";
-
-const COST_KEYS = [
-  "cost",
-  "unitCost",
-  "laborCost",
-  "margin",
-  "marginPct",
-  "targetMargin",
-  "snapCost",
-  "snapMaterials",
-  "materials",
-  "profit",
-  "grossProfit",
-  "costTotal",
-];
+import { isCostMarginStripKey } from "./costMarginAccess";
 
 export function assertAbsent(value: unknown, key: string, path: string): void {
   const row = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
@@ -28,12 +14,12 @@ export function assertNoCostKeys(value: unknown, path = "$"): void {
   }
   if (!value || typeof value !== "object") return;
   const row = value as Record<string, unknown>;
-  for (let i = 0; i < COST_KEYS.length; i++) {
-    const key = COST_KEYS[i];
-    assert.equal(Object.prototype.hasOwnProperty.call(row, key), false, path + "." + key + " must be absent");
-  }
   const keys = Object.keys(row);
-  for (let i = 0; i < keys.length; i++) assertNoCostKeys(row[keys[i]], path + "." + keys[i]);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    assert.equal(isCostMarginStripKey(key), false, path + "." + key + " must be absent");
+    assertNoCostKeys(row[key], path + "." + key);
+  }
 }
 
 export function assertHasCostKeys(value: unknown, keys: string[]): void {

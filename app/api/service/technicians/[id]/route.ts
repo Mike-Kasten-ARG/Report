@@ -1,6 +1,11 @@
+import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS } from "../../../../lib/audit/actions";
 import { auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit/write";
-import { attachViewCostMarginFlags, setViewCostMarginOverride } from "../../../../lib/service/costMarginAccess";
+import {
+  attachViewCostMarginFlags,
+  setViewCostMarginOverride,
+  viewCostMarginWriteError,
+} from "../../../../lib/service/costMarginAccess";
 import { serviceApi } from "../../../../lib/service/routeHandler";
 import { deactivateServiceTechnician, updateServiceTechnician } from "../../../../lib/service/settingsStore";
 import type { ServiceTechnicianInput } from "../../../../lib/service/types";
@@ -18,6 +23,10 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
         return {};
       });
       const patch = (body && typeof body === "object" ? body : {}) as Partial<ServiceTechnicianInput>;
+      if (Object.prototype.hasOwnProperty.call(patch, "viewCostMargin")) {
+        const blocked = await viewCostMarginWriteError(auth, sql, id);
+        if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
+      }
       const technician = await updateServiceTechnician(sql, auth.tenantId, id, patch);
       if (Object.prototype.hasOwnProperty.call(patch, "viewCostMargin")) {
         await setViewCostMarginOverride(sql, auth.tenantId, technician.id, !!patch.viewCostMargin, auth.username);

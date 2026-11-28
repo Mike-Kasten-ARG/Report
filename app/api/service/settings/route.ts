@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS } from "../../../lib/audit/actions";
 import { auditActorFromTenant, writeAuditEvent } from "../../../lib/audit/write";
 import { serviceApi } from "../../../lib/service/routeHandler";
@@ -23,6 +24,12 @@ export async function PUT(request: Request) {
       })) as Record<string, unknown>;
       const patch =
         body && typeof body.settings === "object" && body.settings ? (body.settings as Record<string, unknown>) : body;
+      if (
+        Object.prototype.hasOwnProperty.call(patch || {}, "viewCostMargin") ||
+        Object.prototype.hasOwnProperty.call(body, "viewCostMargin")
+      ) {
+        return NextResponse.json({ error: "You cannot change this access level." }, { status: 403 });
+      }
       const saved = await saveServiceSettings(
         sql,
         auth.tenantId,

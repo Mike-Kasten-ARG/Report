@@ -101,6 +101,33 @@ test("estimate GET/list/present: technician default strips cost/margin; manager 
   assertNoCostKeys(await presented.json());
 });
 
+test("estimate GET: Master-linked technician defaults OFF until explicit ON", async function () {
+  const { sql } = await openServicePglite();
+  setServiceSqlForTests(sql);
+  await seedEst3101Catalog(sql);
+  await seedEst3101Draft(sql);
+  const tech = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, service_role, active) VALUES ($1::uuid, 'Alex', 'technician', true) RETURNING id",
+    [D_IDS.tenant]
+  );
+  const techId = String(tech[0].id);
+  setRequireServiceTenantForTests(async function () {
+    return { ...auth("manager"), techId: techId, isMaster: true, serviceRole: "manager" };
+  });
+  const offRes = await GET_ONE(new Request("http://local.test/api/service/estimates/" + D_IDS.estimate), {
+    params: { id: D_IDS.estimate },
+  });
+  assert.equal(offRes.status, 200);
+  assertEstimatePayloadStripped(await offRes.json());
+
+  await setViewCostMarginOverride(sql, D_IDS.tenant, techId, true, "dana");
+  const onRes = await GET_ONE(new Request("http://local.test/api/service/estimates/" + D_IDS.estimate), {
+    params: { id: D_IDS.estimate },
+  });
+  assert.equal(onRes.status, 200);
+  assertHasCostKeys(await onRes.json(), ["cost", "laborCost", "targetMargin"]);
+});
+
 test("estimate GET: technician with explicit ON keeps cost keys", async function () {
   const { sql } = await openServicePglite();
   setServiceSqlForTests(sql);

@@ -1,7 +1,12 @@
+import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS } from "../../../lib/audit/actions";
 import { auditActorFromTenant, writeAuditEvent } from "../../../lib/audit/write";
 import { serviceRoleCanManage } from "../../../lib/service/auth";
-import { attachViewCostMarginFlags, setViewCostMarginOverride } from "../../../lib/service/costMarginAccess";
+import {
+  attachViewCostMarginFlags,
+  setViewCostMarginOverride,
+  viewCostMarginWriteError,
+} from "../../../lib/service/costMarginAccess";
 import { serviceApi } from "../../../lib/service/routeHandler";
 import { createServiceTechnician, listServiceTechnicians } from "../../../lib/service/settingsStore";
 import type { ServiceTechnicianInput } from "../../../lib/service/types";
@@ -26,6 +31,10 @@ export async function POST(request: Request) {
         return {};
       });
       const input = (body && typeof body === "object" ? body : {}) as ServiceTechnicianInput;
+      if (Object.prototype.hasOwnProperty.call(input, "viewCostMargin")) {
+        const blocked = await viewCostMarginWriteError(auth, sql, null);
+        if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
+      }
       const technician = await createServiceTechnician(sql, auth.tenantId, input);
       if (Object.prototype.hasOwnProperty.call(input, "viewCostMargin")) {
         await setViewCostMarginOverride(sql, auth.tenantId, technician.id, !!input.viewCostMargin, auth.username);

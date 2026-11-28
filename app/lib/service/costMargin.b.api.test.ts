@@ -71,6 +71,7 @@ let servicesGET: (request: Request) => Promise<Response>;
 let modelsGET: (request: Request) => Promise<Response>;
 let modelsGETId: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let settingsGET: (request: Request) => Promise<Response>;
+let settingsPUT: (request: Request) => Promise<Response>;
 let techsGET: (request: Request) => Promise<Response>;
 let techsPOST: (request: Request) => Promise<Response>;
 let techsPATCH: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
@@ -83,6 +84,7 @@ before(async function () {
   modelsGET = (await import("../../api/service/pricebook/models/route.ts")).GET;
   modelsGETId = (await import("../../api/service/pricebook/models/[id]/route.ts")).GET;
   settingsGET = (await import("../../api/service/settings/route.ts")).GET;
+  settingsPUT = (await import("../../api/service/settings/route.ts")).PUT;
   techsGET = (await import("../../api/service/technicians/route.ts")).GET;
   techsPOST = (await import("../../api/service/technicians/route.ts")).POST;
   techsPATCH = (await import("../../api/service/technicians/[id]/route.ts")).PATCH;
@@ -103,14 +105,14 @@ afterEach(function () {
   };
 });
 
-function asRole(role: ServiceRole, techId: string | null = TECH_ID, tenantId = TENANT) {
+function asRole(role: ServiceRole, techId: string | null = TECH_ID, tenantId = TENANT, isMaster?: boolean) {
   authBox.value = {
     ok: true,
     tenantId: tenantId,
     tenantName: "One",
     userId: USER,
     username: role === "technician" ? "tech" : "mike",
-    isMaster: role === "manager",
+    isMaster: isMaster == null ? role === "manager" : isMaster,
     techId: techId,
     serviceRole: role,
   };
@@ -340,10 +342,102 @@ test("admin toggle is admin-only, tenant-scoped, and technicians cannot self-gra
     assert.equal(created.status, 200);
     const createdBody = await created.json();
     assert.equal(createdBody.technician.viewCostMargin, false);
+    const boId = String(createdBody.technician.id);
+
+    async function patchFlag(id: string, value: boolean) {
+      return techsPATCH(
+        new Request("http://local.test/api/service/technicians/" + id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ viewCostMargin: value }),
+        }),
+        { params: { id: id } }
+      );
+    }
+
+    asRole("advisor", null);
+    const advisorDenied = await patchFlag(t1.id, false);
+    assert.equal(advisorDenied.status, 403);
+    assert.deepEqual(await advisorDenied.json(), { error: "You cannot change this access level." });
+
+    asRole("dispatcher", null);
+    const dispatcherDenied = await patchFlag(t1.id, false);
+    assert.equal(dispatcherDenied.status, 403);
+    assert.deepEqual(await dispatcherDenied.json(), { error: "You cannot change this access level." });
+
+    asRole("technician", t1.id, TENANT, false);
+    const technicianDenied = await patchFlag(t1.id, true);
+    assert.equal(technicianDenied.status, 403);
+
+    asRole("manager", t1.id, TENANT, true);
+    const masterLinkedOwn = await patchFlag(t1.id, false);
+    assert.equal(masterLinkedOwn.status, 403);
+    assert.deepEqual(await masterLinkedOwn.json(), { error: "You cannot change your own access level." });
+    assert.deepEqual(await loadViewCostMarginMap(sql, TENANT), { [t1.id]: true, [boId]: false });
+
+    const otherTech = await createServiceTechnician(sql, TENANT, { name: "Sam Lee", serviceRole: "technician" });
+    asRole("manager", t1.id, TENANT, true);
+    const masterLinkedOther = await patchFlag(otherTech.id, true);
+    assert.equal(masterLinkedOther.status, 403);
+    assert.deepEqual(await masterLinkedOther.json(), { error: "You cannot change this access level." });
+
+    const managerRow = await createServiceTechnician(sql, TENANT, { name: "Pat Admin", serviceRole: "manager" });
+    asRole("manager", managerRow.id, TENANT, false);
+    const adminOwn = await patchFlag(managerRow.id, false);
+    assert.equal(adminOwn.status, 403);
+    assert.deepEqual(await adminOwn.json(), { error: "You cannot change your own access level." });
+
+    asRole("manager", null, TENANT, true);
+    const adminOk = await patchFlag(otherTech.id, true);
+    assert.equal(adminOk.status, 200);
+    const adminOkBody = await adminOk.json();
+    assert.equal(adminOkBody.technician.viewCostMargin, true);
+
+    const settingsDenied = await settingsPUT(
+      new Request("http://local.test/api/service/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ laborRate: 145, viewCostMargin: true }),
+      })
+    );
+    assert.equal(settingsDenied.status, 403);
+    assert.deepEqual(await settingsDenied.json(), { error: "You cannot change this access level." });
   } finally {
     setASql(null);
     await db.close();
   }
+});
+
+test("Master-linked technician defaults OFF; explicit ON and unlinked Master/office keep keys", async function () {
+  await withPglite(async function (db) {
+    const sql = async function (q: string, p?: unknown[]) {
+      return (await db.query(q, p)).rows as Record<string, unknown>[];
+    };
+    await createPart(TENANT, { sku: "CAP-1", name: "Cap", cost: 14, price: 165, laborHours: 0.5 });
+    const t1 = await createServiceTechnician(sql, TENANT, { name: "Alex Ruiz", serviceRole: "technician" });
+
+    asRole("manager", t1.id, TENANT, true);
+    const offRes = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
+    assert.equal(offRes.status, 200);
+    const offBody = await offRes.json();
+    assert.equal(offBody.parts[0].price, 165);
+    assertNoCostKeys(offBody);
+
+    await setViewCostMarginOverride(sql, TENANT, t1.id, true, "mike");
+    const onRes = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
+    assert.equal(onRes.status, 200);
+    assertHasCostKeys(await onRes.json(), ["cost", "laborCost"]);
+
+    asRole("manager", null, TENANT, true);
+    const masterRes = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
+    assert.equal(masterRes.status, 200);
+    assertHasCostKeys(await masterRes.json(), ["cost", "laborCost"]);
+
+    asRole("office", null, TENANT, false);
+    const officeRes = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
+    assert.equal(officeRes.status, 200);
+    assertHasCostKeys(await officeRes.json(), ["cost", "laborCost"]);
+  });
 });
 
 test("models GET by id is stripped for technicians (withServiceRead gate)", async function () {

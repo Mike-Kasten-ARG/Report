@@ -139,6 +139,42 @@ const mutants = [
       );
     },
   },
+  {
+    id: "CM8",
+    name: "denylist case-insensitive match",
+    apply: function () {
+      patch(
+        "strip",
+        'return key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/-/g, "_").toLowerCase();',
+        'return key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/-/g, "_");',
+        "CM8"
+      );
+    },
+  },
+  {
+    id: "CM9",
+    name: "self-row viewCostMargin write block",
+    apply: function () {
+      patch(
+        "strip",
+        '  if (technicianId && auth.techId && auth.techId === technicianId) {\n    return "You cannot change your own access level.";\n  }\n',
+        "",
+        "CM9"
+      );
+    },
+  },
+  {
+    id: "CM10",
+    name: "Master-linked technician uses linked row for default OFF",
+    apply: function () {
+      patch(
+        "strip",
+        "    const roleForDefault = linkedRole || auth.serviceRole;",
+        "    const roleForDefault = auth.serviceRole;",
+        "CM10"
+      );
+    },
+  },
 ];
 
 restore();
