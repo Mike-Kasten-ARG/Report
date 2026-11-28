@@ -142,6 +142,52 @@ test("soft-deleted technician-role row is denied", async function () {
   }
 });
 
+test("live office-role tech row passes requireOfficeOnly", async function () {
+  setServiceSqlForTests(async function () {
+    return [{ id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", active: true, deleted_at: null, service_role: "office" }];
+  });
+  await requireOfficeOnly({
+    isMaster: false,
+    serviceRole: "office",
+    tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    userId: "11111111-1111-1111-1111-111111111111",
+  });
+});
+
+test("live technician-role row wins over an inactive row for the same user", async function () {
+  const liveId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  setServiceSqlForTests(async function (q) {
+    assert.match(q, /ORDER BY CASE WHEN t\.deleted_at IS NULL AND t\.active THEN 0 ELSE 1 END/);
+    return [{ id: liveId, active: true, deleted_at: null, service_role: "technician" }];
+  });
+  const scope = await ownJobScope({
+    tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    userId: "11111111-1111-1111-1111-111111111111",
+    serviceRole: "technician",
+    isMaster: false,
+  });
+  assert.equal(scope.techId, liveId);
+});
+
+test("technician actor with no linked row fails closed", async function () {
+  setServiceSqlForTests(async function () {
+    return [];
+  });
+  try {
+    await ownJobScope({
+      tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      userId: "11111111-1111-1111-1111-111111111111",
+      serviceRole: "technician",
+      isMaster: false,
+    });
+    assert.fail("expected 403");
+  } catch (err) {
+    assert.ok(err instanceof ServiceClientError);
+    assert.equal(err.status, 403);
+    assert.equal(err.publicMessage, TECH_FORBIDDEN.manage);
+  }
+});
+
 test("pushOwnJobExists is a no-op for office and EXISTS for a tech", function () {
   const office: unknown[] = [1];
   assert.equal(pushOwnJobExists("e", null, office), "");

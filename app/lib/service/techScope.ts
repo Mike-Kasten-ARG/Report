@@ -12,9 +12,9 @@
  *
  * Master behavior (intentional):
  * Service is Masters-only today. Masters resolve to manager by design
- * (auth.ts:108) until B2 / PR 8. Do not scope Masters — they stay
- * managers. This module protects the non-Master technician logins PR 8
- * introduces, and PR 8 depends on this PR.
+ * (requireServiceTenant Master-as-manager mapping) until B2 / PR 8.
+ * Do not scope Masters — they stay managers. This module protects the
+ * non-Master technician logins PR 8 introduces, and PR 8 depends on this PR.
  *
  * Scope is keyed on the real technician actor: a non-Master with
  * serviceRole technician. A user linked to a technician-role row that

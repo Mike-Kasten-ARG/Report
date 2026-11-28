@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 function src(rel: string): string {
@@ -95,8 +96,55 @@ test("createEstimate requires the assigned job before taking a number", function
 test("techScope documents Master-as-manager until B2/PR 8", function () {
   const helper = src("app/lib/service/techScope.ts");
   assert.match(helper, /Masters-only today/);
-  assert.match(helper, /auth\.ts:108/);
+  assert.match(helper, /requireServiceTenant Master-as-manager mapping/);
+  assert.equal(helper.indexOf("auth.ts:108"), -1);
+  assert.equal(helper.indexOf("auth.ts:109"), -1);
   assert.match(helper, /PR 8 depends on this PR/);
   assert.match(helper, /DENIED_OWN_JOB_TECH_ID/);
   assert.match(helper, /_own_job\.tenant_id/);
+});
+
+test("setRequireServiceSessionForTests is test-only and inert when null", function () {
+  const auth = src("app/lib/service/auth.ts");
+  assert.match(auth, /if \(sessionForTests\) return sessionForTests\(\);/);
+  const setter = "setRequireServiceSessionForTests";
+  const roots = ["app", "lib", "scripts"];
+  const hits: string[] = [];
+  function walk(dir: string) {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.name === "node_modules" || entry.name === ".next") continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.isFile() || !/\.(ts|tsx|js|mjs)$/.test(entry.name)) continue;
+      if (entry.name.endsWith(".test.ts") || entry.name.endsWith(".test.tsx")) continue;
+      const rel = full.split("\\").join("/");
+      if (rel === "app/lib/service/auth.ts") continue;
+      if (src(rel).indexOf(setter) >= 0) hits.push(rel);
+    }
+  }
+  for (let i = 0; i < roots.length; i++) walk(roots[i]);
+  assert.deepEqual(hits, []);
+});
+
+test("requireServiceTenant 403s a non-Master with only an inactive or deleted technician-role row", function () {
+  const body = src("app/lib/service/auth.ts");
+  const start = body.indexOf("async function hasTechnicianRoleRow");
+  const end = body.indexOf("export function serviceRoleCanManage");
+  assert.ok(start >= 0 && end > start);
+  const fn = body.slice(start, end);
+  assert.match(fn, /serviceTenantSql\("t", "\$1"\)/);
+  assert.match(fn, /service_role = 'technician'/);
+  assert.match(fn, /!gated\.isMaster && !tech/);
+  assert.match(fn, /hasTechnicianRoleRow/);
+  assert.match(fn, /serviceRole: gated\.isMaster \? "manager" : tech \? tech\.serviceRole : "manager"/);
 });

@@ -109,6 +109,7 @@ let setRequireServiceSessionForTests: (
 ) => void;
 let GET_EST: IdHandler;
 let LIST_EST: (request: Request) => Promise<Response>;
+let LIST_JOBS: (request: Request) => Promise<Response>;
 let reportsGET: (request: Request) => Promise<Response>;
 let dashboardGET: (request: Request) => Promise<Response>;
 let settingsGET: (request: Request) => Promise<Response>;
@@ -121,6 +122,7 @@ before(async function () {
   setRequireServiceSessionForTests = auth.setRequireServiceSessionForTests;
   LIST_EST = (await import("./estimates/route.ts")).GET;
   GET_EST = (await import("./estimates/[id]/route.ts")).GET;
+  LIST_JOBS = (await import("./jobs/route.ts")).GET;
   reportsGET = (await import("./reports/route.ts")).GET;
   dashboardGET = (await import("./dashboard/route.ts")).GET;
   const settings = await import("./settings/route.ts");
@@ -233,48 +235,49 @@ test("real requireServiceTenant: non-Master technician is scoped, 404 cross-tech
   assert.equal(put.status, 403);
 });
 
-test("real requireServiceTenant: inactive and deleted technician-role rows are denied", async function () {
+async function assertAuth403(path: string): Promise<void> {
+  const actor = await requireServiceTenant(req(path));
+  assert.equal(actor.ok, false);
+  if (actor.ok) return;
+  assert.equal(actor.response.status, 403);
+}
+
+async function assertRoute403(fn: (request: Request) => Promise<Response>, path: string): Promise<void> {
+  const res = await jsonStatus(await fn(req(path)));
+  assert.equal(res.status, 403);
+}
+
+test("real requireServiceTenant: inactive technician-role row is 403 on jobs and estimates", async function () {
   const sql = await resetServicePglite();
   setSql(sql);
   await seedTwoTechs(sql);
   asNonMasterTech();
-
   await sql("UPDATE public.service_technicians SET active = false WHERE id = $1::uuid", [TECH_A]);
-  const inactive = await requireServiceTenant(req("/api/service/estimates"));
-  assert.equal(inactive.ok, true);
-  if (!inactive.ok) return;
-  assert.equal(inactive.isMaster, false);
-  assert.equal(inactive.serviceRole, "manager");
-  assert.equal(inactive.techId, null);
 
-  const inactiveOwn = await jsonStatus(await GET_EST(req("/api/service/estimates/" + EST_A), { params: { id: EST_A } }));
-  assert.equal(inactiveOwn.status, 404);
-  const inactiveCross = await jsonStatus(
-    await GET_EST(req("/api/service/estimates/" + D_IDS.estimate), { params: { id: D_IDS.estimate } })
-  );
-  assert.equal(inactiveCross.status, 404);
-  const inactiveList = await jsonStatus(await LIST_EST(req("/api/service/estimates")));
-  assert.equal(inactiveList.status, 200);
-  assert.equal((inactiveList.body.estimates as unknown[]).length, 0);
-  await office403(reportsGET, "/api/service/reports");
+  await assertAuth403("/api/service/jobs");
+  await assertAuth403("/api/service/estimates");
+  await assertRoute403(LIST_JOBS, "/api/service/jobs");
+  await assertRoute403(LIST_EST, "/api/service/estimates");
+  const own = await jsonStatus(await GET_EST(req("/api/service/estimates/" + EST_A), { params: { id: EST_A } }));
+  assert.equal(own.status, 403);
+});
 
+test("real requireServiceTenant: deleted technician-role row is 403 on jobs and estimates", async function () {
+  const sql = await resetServicePglite();
+  setSql(sql);
+  await seedTwoTechs(sql);
+  asNonMasterTech();
   await sql(
     "UPDATE public.service_technicians SET active = true, deleted_at = now() WHERE id = $1::uuid",
     [TECH_A]
   );
-  const deleted = await requireServiceTenant(req("/api/service/estimates"));
-  assert.equal(deleted.ok, true);
-  if (!deleted.ok) return;
-  assert.equal(deleted.isMaster, false);
-  assert.equal(deleted.serviceRole, "manager");
-  assert.equal(deleted.techId, null);
 
-  const deletedOwn = await jsonStatus(await GET_EST(req("/api/service/estimates/" + EST_A), { params: { id: EST_A } }));
-  assert.equal(deletedOwn.status, 404);
-  const deletedList = await jsonStatus(await LIST_EST(req("/api/service/estimates")));
-  assert.equal(deletedList.status, 200);
-  assert.equal((deletedList.body.estimates as unknown[]).length, 0);
-  await office403(reportsGET, "/api/service/reports");
+  await assertAuth403("/api/service/jobs");
+  await assertAuth403("/api/service/estimates");
+  await assertRoute403(LIST_JOBS, "/api/service/jobs");
+  await assertRoute403(LIST_EST, "/api/service/estimates");
+  const own = await jsonStatus(await GET_EST(req("/api/service/estimates/" + EST_A), { params: { id: EST_A } }));
+  assert.equal(own.status, 403);
 });
 
 test("real requireServiceTenant: Master linked to a tech row still resolves to manager", async function () {

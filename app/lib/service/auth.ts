@@ -17,7 +17,7 @@ import {
   requireExplicitTenantForWrite,
   requireSingleTenantScope,
 } from "../tenant-scope";
-import { getServiceSql, isServiceSetupSqlError, serviceHttpResponse, type ServiceSql } from "./db";
+import { getServiceSql, isServiceSetupSqlError, serviceHttpResponse, serviceTenantSql, type ServiceSql } from "./db";
 import { SERVICE_OPEN_TO_TENANTS } from "./productAccess";
 import { SERVICE_ROLES, type ServiceActor, type ServiceRole } from "./types";
 
@@ -73,6 +73,26 @@ export async function lookupServiceTech(
 }
 
 /**
+ * Any technician-role row for this user in this tenant, including inactive
+ * and soft-deleted. Used only when lookupServiceTech found no live row.
+ */
+async function hasTechnicianRoleRow(sql: ServiceSql, tenantId: string, userId: string): Promise<boolean> {
+  if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) return false;
+  try {
+    const rows = await sql(
+      "SELECT 1 FROM public.service_technicians t WHERE " +
+        serviceTenantSql("t", "$1") +
+        " AND t.user_id = $2::uuid AND t.service_role = 'technician' LIMIT 1",
+      [tenantId, userId]
+    );
+    return !!rows[0];
+  } catch (e) {
+    if (isServiceSetupSqlError(e)) return false;
+    throw e;
+  }
+}
+
+/**
  * Gate + single tenant + actor. Masters (and unlinked users) are "manager" (full UI); a login
  * linked to a tech row gets that row's techId (Masters keep "manager" so they can test My Day).
  */
@@ -92,11 +112,21 @@ export async function requireServiceTenant(
   if (!tenantId) {
     return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
   }
+  const sql = (opts && opts.sql) || getServiceSql();
   let tech: { techId: string; serviceRole: ServiceRole } | null = null;
   try {
-    tech = await lookupServiceTech((opts && opts.sql) || getServiceSql(), tenantId, gated.userId);
+    tech = await lookupServiceTech(sql, tenantId, gated.userId);
   } catch (e) {
     return { ok: false, response: serviceHttpResponse(e, "service/auth") };
+  }
+  if (!gated.isMaster && !tech) {
+    try {
+      if (await hasTechnicianRoleRow(sql, tenantId, gated.userId)) {
+        return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+      }
+    } catch (e) {
+      return { ok: false, response: serviceHttpResponse(e, "service/auth") };
+    }
   }
   return {
     ok: true,
@@ -120,8 +150,8 @@ let sessionForTests: (() => Promise<ServiceSessionOk | ServiceAuthFail>) | null 
 
 /**
  * Test-only. Lets a non-Master session reach requireServiceTenant without
- * flipping SERVICE_OPEN_TO_TENANTS. Does not change the Master-as-manager
- * mapping (originally auth.ts:108).
+ * flipping SERVICE_OPEN_TO_TENANTS. No-op when null. Does not change the
+ * Master-as-manager mapping in requireServiceTenant.
  */
 export function setRequireServiceSessionForTests(
   fn: (() => Promise<ServiceSessionOk | ServiceAuthFail>) | null
