@@ -17,6 +17,7 @@ import {
   STRIP_KEYS,
   stripCostMargin,
   saveMembershipViewCostMargins,
+  SELF_TECH_WRITE_ERROR,
   TECHNICIANS_WRITE_ERROR,
   userMasterFlagWriteError,
   viewCostMarginRoleDefault,
@@ -212,7 +213,11 @@ test("wrappers call serviceJsonPayload (gates live in routeHandler, b/api, and _
   assert.doesNotMatch(access, /CREATE TABLE IF NOT EXISTS/i);
   assert.match(
     access,
-    /SELECT service_role FROM public\.service_technicians WHERE user_id = \$1::uuid AND deleted_at IS NULL AND active/
+    /SELECT count\(\*\)::int AS n FROM public\.service_technicians WHERE user_id = \$1::uuid AND service_role IN \('technician', 'advisor', 'dispatcher', 'office'\)/
+  );
+  assert.doesNotMatch(
+    access,
+    /SELECT count\(\*\)::int AS n FROM public\.service_technicians WHERE user_id = \$1::uuid AND service_role IN \('technician', 'advisor', 'dispatcher', 'office'\) AND (active|deleted_at)/
   );
   const store = read("app/lib/auth/fieldPermissions.ts");
   assert.match(store, /ON CONFLICT \(user_id, tenant_id\) DO UPDATE SET/);
@@ -433,6 +438,60 @@ test("User Master flag write is any-tenant: tech in T1 cannot write T2; manager-
     throw new Error("lookup failed");
   };
   assert.equal(await userMasterFlagWriteError(boom, USER_B, USER_A, T2), TECHNICIANS_WRITE_ERROR);
+  await db.close();
+});
+
+test("inactive or deleted non-manager link: default OFF, writes 403, own-row self-grant 403", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  const tech = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, service_role, user_id, active) VALUES ($1::uuid, 'Alex', 'technician', $2::uuid, true) RETURNING id",
+    [T1, USER_A]
+  );
+  const ownId = String(tech[0].id);
+  const other = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, service_role, user_id, active) VALUES ($1::uuid, 'Pat', 'technician', $2::uuid, true) RETURNING id",
+    [T1, USER_B]
+  );
+  const otherId = String(other[0].id);
+  const actor = {
+    ok: true as const,
+    tenantId: T1,
+    tenantName: "One",
+    userId: USER_A,
+    username: "mike",
+    isMaster: true,
+    techId: null,
+    serviceRole: "manager" as const,
+  };
+
+  async function assertBlockedState() {
+    assert.equal(await actorCanViewCostMargin(actor, sql), false);
+    assert.equal(await actorCanToggleCostMargin(actor, sql), false);
+    assert.equal(await userMasterFlagWriteError(sql, USER_A, USER_B, T1), TECHNICIANS_WRITE_ERROR);
+    assert.equal(await viewCostMarginWriteError(actor, sql, otherId), TECHNICIANS_WRITE_ERROR);
+    assert.equal(await viewCostMarginWriteError(actor, sql, ownId), SELF_TECH_WRITE_ERROR);
+    await assert.rejects(
+      function () {
+        return saveMembershipViewCostMargins(sql, USER_A, USER_B, [{ tenantId: T1, viewCostMargin: true }]);
+      },
+      function (e: unknown) {
+        assert.equal((e as { status?: unknown }).status, 403);
+        return true;
+      }
+    );
+    const map = await loadViewCostMarginMap(sql, T1);
+    assert.equal(Object.prototype.hasOwnProperty.call(map, USER_A), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(map, USER_B), false);
+  }
+
+  await sql("UPDATE public.service_technicians SET active = FALSE WHERE id = $1::uuid", [ownId]);
+  await assertBlockedState();
+  await setViewCostMarginOverride(sql, T1, USER_A, true);
+  assert.equal(await actorCanViewCostMargin(actor, sql), true);
+  await clearViewCostMarginOverride(sql, T1, USER_A);
+
+  await sql("UPDATE public.service_technicians SET active = TRUE, deleted_at = now() WHERE id = $1::uuid", [ownId]);
+  await assertBlockedState();
   await db.close();
 });
 

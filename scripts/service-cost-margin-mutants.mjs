@@ -256,6 +256,30 @@ const mutants = [
       );
     },
   },
+  {
+    id: "CM18",
+    name: "any-status count does not filter active",
+    apply: function () {
+      patch(
+        "strip",
+        "SELECT count(*)::int AS n FROM public.service_technicians WHERE user_id = $1::uuid AND service_role IN ('technician', 'advisor', 'dispatcher', 'office')",
+        "SELECT count(*)::int AS n FROM public.service_technicians WHERE user_id = $1::uuid AND service_role IN ('technician', 'advisor', 'dispatcher', 'office') AND active",
+        "CM18"
+      );
+    },
+  },
+  {
+    id: "CM19",
+    name: "any-status count does not filter deleted_at",
+    apply: function () {
+      patch(
+        "strip",
+        "SELECT count(*)::int AS n FROM public.service_technicians WHERE user_id = $1::uuid AND service_role IN ('technician', 'advisor', 'dispatcher', 'office')",
+        "SELECT count(*)::int AS n FROM public.service_technicians WHERE user_id = $1::uuid AND service_role IN ('technician', 'advisor', 'dispatcher', 'office') AND deleted_at IS NULL",
+        "CM19"
+      );
+    },
+  },
 ];
 
 restore();

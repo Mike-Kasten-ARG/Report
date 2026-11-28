@@ -594,6 +594,49 @@ test("technicians PATCH: tech-linked actor in T1 cannot grant in T2; manager-onl
   }
 });
 
+test("inactive and deleted actor: default OFF, others 403, own-row flag PATCH 403", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  setASql(sql);
+  try {
+    await createPart(TENANT, { sku: "CAP-1", name: "Cap", cost: 14, price: 165, laborHours: 0.5 });
+    const own = await makeTech(sql, "Alex Ruiz", "technician", LOGIN.alex);
+    const other = await makeTech(sql, "Sam Lee", "technician", LOGIN.bo);
+
+    async function patchFlag(id: string) {
+      return techsPATCH(
+        new Request("http://local.test/api/service/technicians/" + id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ viewCostMargin: true }),
+        }),
+        { params: { id: id } }
+      );
+    }
+
+    async function assertBlocked() {
+      asRole("manager", null, TENANT, true, LOGIN.alex);
+      const offRes = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
+      assert.equal(offRes.status, 200);
+      assertNoCostKeys(await offRes.json());
+      const otherDenied = await patchFlag(other.id);
+      assert.equal(otherDenied.status, 403);
+      assert.deepEqual(await otherDenied.json(), { error: "You cannot change technicians." });
+      const ownDenied = await patchFlag(own.id);
+      assert.equal(ownDenied.status, 403);
+      assert.deepEqual(await ownDenied.json(), { error: "You cannot change your own technician record." });
+      assert.deepEqual(await loadViewCostMarginMap(sql, TENANT), {});
+    }
+
+    await sql("UPDATE public.service_technicians SET active = FALSE WHERE id = $1::uuid", [own.id]);
+    await assertBlocked();
+    await sql("UPDATE public.service_technicians SET active = TRUE, deleted_at = now() WHERE id = $1::uuid", [own.id]);
+    await assertBlocked();
+  } finally {
+    setASql(null);
+    await db.close();
+  }
+});
+
 test("Master-linked tech cannot role-change, unlink, deactivate, or DELETE own or other rows", async function () {
   const { db, sql } = await pgliteServiceDb();
   setASql(sql);
