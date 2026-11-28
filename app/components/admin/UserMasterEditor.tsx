@@ -517,6 +517,7 @@ export default function UserMasterEditor(props: {
                 </label>
                 <p className="mt-1 text-xs text-m-text-muted">
                   Unchecked uses the Service role default (technicians off, everyone else on).
+                  A soft-deleted technician row keeps denying this setting until the login is unlinked or its role is changed.
                 </p>
               </div>
             ) : null}
@@ -636,7 +637,9 @@ export default function UserMasterEditor(props: {
                           Reset to default
                         </button>
                       ) : (
-                        <p className="mt-1 text-xs text-m-text-muted">Using the Service role default.</p>
+                        <p className="mt-1 text-xs text-m-text-muted">
+                          Using the Service role default. A soft-deleted technician row keeps denying this setting until the login is unlinked or its role is changed.
+                        </p>
                       )}
                     </div>
                   ) : null}

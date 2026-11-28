@@ -5,11 +5,16 @@
  * app/lib/auth/fieldPermissions.ts). A row or key is ONLY an explicit override.
  * No row / no key → role default. App code never creates this table.
  *
- * Default uses the linked service_technicians.service_role, not the app role.
- * Technician-linked (role technician) is OFF even if Master. A non-manager
- * service_technicians row for the actor (any tenant, including inactive and
- * deleted) forces default OFF and write deny; an explicit override may still
- * grant viewing. techId lookup failure is fail-closed.
+ * View default (no override): technician links are OFF at any status (active,
+ * inactive, or deleted). Active advisor/dispatcher/office/manager links are ON.
+ * Inactive or deleted non-technician links are fail-closed OFF. Unlinked Masters
+ * and unlinked managers are ON. An explicit override still grants viewing.
+ *
+ * Write deny is separate: any technician/advisor/dispatcher/office link in any
+ * tenant, including inactive and deleted, cannot toggle. Manager-only and fully
+ * unlinked actors can. Lookup failure and unexpected throws are fail-closed OFF.
+ *
+ * GET /technicians and User Master use the same view resolver as runtime.
  */
 
 import {
@@ -105,6 +110,34 @@ export function viewCostMarginRoleDefault(role: ServiceRole): boolean {
   return role !== "technician";
 }
 
+export type TechnicianLinkStatus = {
+  role: ServiceRole;
+  active: boolean;
+  deleted: boolean;
+};
+
+/**
+ * Runtime and label default from technician links (no explicit override).
+ * Technician (any status) → OFF. Inactive or deleted non-tech → OFF.
+ * Active non-deleted advisor/dispatcher/office/manager → ON. No links → ON.
+ */
+export function viewCostMarginDefaultFromLinks(links: TechnicianLinkStatus[]): boolean {
+  for (let i = 0; i < links.length; i++) {
+    const link = links[i];
+    if (link.role === "technician") return false;
+    if (!link.active || link.deleted) return false;
+  }
+  return true;
+}
+
+export function viewCostMarginAccessLabel(
+  allowed: boolean,
+  explicit: boolean
+): "On" | "Off" | "Default (On)" | "Default (Off)" {
+  if (explicit) return allowed ? "On" : "Off";
+  return allowed ? "Default (On)" : "Default (Off)";
+}
+
 export function resolveViewCostMargin(
   role: ServiceRole,
   userId: string | null | undefined,
@@ -112,6 +145,23 @@ export function resolveViewCostMargin(
 ): boolean {
   if (userId && Object.prototype.hasOwnProperty.call(map, userId)) return map[userId];
   return viewCostMarginRoleDefault(role);
+}
+
+export function resolveViewCostMarginFromLinks(
+  links: TechnicianLinkStatus[],
+  userId: string | null | undefined,
+  map: Record<string, boolean>
+): boolean {
+  if (userId && Object.prototype.hasOwnProperty.call(map, userId)) return map[userId];
+  return viewCostMarginDefaultFromLinks(links);
+}
+
+export function technicianRowLinkStatus(tech: ServiceTechnicianRow): TechnicianLinkStatus {
+  return {
+    role: tech.serviceRole,
+    active: tech.active !== false,
+    deleted: !!tech.deletedAt,
+  };
 }
 
 function parseServiceRole(value: unknown): ServiceRole | null {
@@ -163,8 +213,38 @@ export async function loadTechnicianServiceRole(
 export type ActorTechnicianLinkWrite = "unlinked" | "manager-only" | "denied";
 
 /**
+ * Every service_technicians row for this user in any tenant, including inactive
+ * and deleted. Lookup failure → "unavailable".
+ */
+export async function loadTechnicianLinksAnyStatus(
+  sql: FieldSql,
+  actorUserId: string | null | undefined
+): Promise<TechnicianLinkStatus[] | "unavailable"> {
+  const uid = String(actorUserId || "").trim();
+  if (!uid) return "unavailable";
+  try {
+    const rows = await sql(
+      "SELECT service_role, active, (deleted_at IS NOT NULL) AS deleted FROM public.service_technicians WHERE user_id = $1::uuid",
+      [uid]
+    );
+    const out: TechnicianLinkStatus[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      out.push({
+        role: parseServiceRole(rows[i].service_role) || "technician",
+        active: rows[i].active !== false && rows[i].active !== "f",
+        deleted: rows[i].deleted === true || rows[i].deleted === "t" || Number(rows[i].deleted) === 1,
+      });
+    }
+    return out;
+  } catch {
+    return "unavailable";
+  }
+}
+
+/**
  * Count technician/advisor/dispatcher/office rows for this user in any tenant,
- * including inactive and deleted. Lookup failure → "unavailable".
+ * including inactive and deleted. Lookup failure → "unavailable". Used for
+ * write deny, not the view default.
  */
 export async function countNonManagerTechnicianRowsAnyStatus(
   sql: FieldSql,
@@ -345,15 +425,15 @@ export async function actorCanViewCostMargin(auth: ServiceTenantOk, sql?: Servic
     if (auth.userId && Object.prototype.hasOwnProperty.call(map, auth.userId)) {
       return map[auth.userId];
     }
-    const n = await countNonManagerTechnicianRowsAnyStatus(db, auth.userId);
-    if (n === "unavailable" || n > 0) return false;
+    const links = await loadTechnicianLinksAnyStatus(db, auth.userId);
+    if (links === "unavailable") return false;
+    if (links.length > 0) return viewCostMarginDefaultFromLinks(links);
     const linked = await loadLinkedTechnician(db, auth.tenantId, auth.techId);
     if (linked.status === "unavailable") return false;
     if (linked.status === "ok") return resolveViewCostMargin(linked.role, auth.userId, map);
     return resolveViewCostMargin(auth.serviceRole, auth.userId, map);
   } catch {
-    if (auth.techId) return false;
-    return viewCostMarginRoleDefault(auth.serviceRole);
+    return false;
   }
 }
 
@@ -363,14 +443,28 @@ export async function attachViewCostMarginFlags(
   technicians: ServiceTechnicianRow[]
 ): Promise<ServiceTechnicianRow[]> {
   const map = await loadViewCostMarginMap(sql, tenantId);
+  const linkCache: Record<string, TechnicianLinkStatus[] | "unavailable"> = {};
   const out: ServiceTechnicianRow[] = [];
   for (let i = 0; i < technicians.length; i++) {
     const tech = technicians[i];
     const userId = tech.userId;
+    const explicit = !!(userId && Object.prototype.hasOwnProperty.call(map, userId));
+    let allowed: boolean;
+    if (userId) {
+      if (!Object.prototype.hasOwnProperty.call(linkCache, userId)) {
+        linkCache[userId] = await loadTechnicianLinksAnyStatus(sql, userId);
+      }
+      const links = linkCache[userId];
+      if (links === "unavailable") allowed = false;
+      else if (links.length > 0) allowed = resolveViewCostMarginFromLinks(links, userId, map);
+      else allowed = resolveViewCostMarginFromLinks([technicianRowLinkStatus(tech)], userId, map);
+    } else {
+      allowed = resolveViewCostMarginFromLinks([technicianRowLinkStatus(tech)], userId, map);
+    }
     out.push({
       ...tech,
-      viewCostMargin: resolveViewCostMargin(tech.serviceRole, userId, map),
-      viewCostMarginExplicit: !!(userId && Object.prototype.hasOwnProperty.call(map, userId)),
+      viewCostMargin: allowed,
+      viewCostMarginExplicit: explicit,
     });
   }
   return out;
@@ -470,12 +564,15 @@ export async function attachMembershipViewCostMargin<
       const row = user.memberships[m];
       const fields = flags[user.id] && flags[user.id][row.tenantId] ? flags[user.id][row.tenantId] : {};
       const explicit = Object.prototype.hasOwnProperty.call(fields, VIEW_COST_MARGIN_FIELD);
-      const linked = await loadLinkedRoleByUser(sql, row.tenantId, user.id);
-      const role: ServiceRole = linked === "unavailable" || linked === null ? "manager" : linked;
-      const failClosed = linked === "unavailable";
+      const links = await loadTechnicianLinksAnyStatus(sql, user.id);
       memberships.push({
         ...row,
-        viewCostMargin: failClosed ? false : explicit ? fields[VIEW_COST_MARGIN_FIELD] : viewCostMarginRoleDefault(role),
+        viewCostMargin:
+          links === "unavailable"
+            ? false
+            : explicit
+              ? fields[VIEW_COST_MARGIN_FIELD]
+              : viewCostMarginDefaultFromLinks(links),
         viewCostMarginExplicit: explicit,
       });
     }

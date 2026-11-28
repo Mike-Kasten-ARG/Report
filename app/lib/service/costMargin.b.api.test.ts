@@ -704,6 +704,45 @@ test("Master-linked tech cannot role-change, unlink, deactivate, or DELETE own o
   }
 });
 
+test("GET technicians label matches runtime for advisor ON and inactive office OFF", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  setASql(sql);
+  try {
+    await createPart(TENANT, { sku: "CAP-1", name: "Cap", cost: 14, price: 165, laborHours: 0.5 });
+    const advisor = await makeTech(sql, "Ada Advisor", "advisor", LOGIN.alex);
+    const office = await makeTech(sql, "Ollie Office", "office", LOGIN.bo);
+    await sql("UPDATE public.service_technicians SET active = FALSE WHERE id = $1::uuid", [office.id]);
+
+    asRole("manager", null, TENANT, true);
+    const adminList = await techsGET(new Request("http://local.test/api/service/technicians"));
+    assert.equal(adminList.status, 200);
+    const adminBody = await adminList.json();
+    const ada = adminBody.technicians.find(function (row: { id: string }) {
+      return row.id === advisor.id;
+    });
+    const ollie = adminBody.technicians.find(function (row: { id: string }) {
+      return row.id === office.id;
+    });
+    assert.equal(ada.viewCostMargin, true);
+    assert.equal(ada.viewCostMarginExplicit, false);
+    assert.equal(ollie.viewCostMargin, false);
+    assert.equal(ollie.viewCostMarginExplicit, false);
+
+    asRole("advisor", advisor.id, TENANT, false, LOGIN.alex);
+    const onRes = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
+    assert.equal(onRes.status, 200);
+    assertHasCostKeys(await onRes.json(), ["cost", "margin"]);
+
+    asRole("manager", null, TENANT, true, LOGIN.bo);
+    const offRes = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
+    assert.equal(offRes.status, 200);
+    assertNoCostKeys(await offRes.json());
+  } finally {
+    setASql(null);
+    await db.close();
+  }
+});
+
 test("GET technicians hides viewCostMargin flags from non-admins; fail-closed missing row is OFF", async function () {
   const { db, sql } = await pgliteServiceDb();
   setASql(sql);
