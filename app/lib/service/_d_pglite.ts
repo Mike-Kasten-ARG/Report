@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServiceSql } from "./db";
+import { applyFieldPermissionsSchema } from "./testHarness";
 
 type PgLiteLike = {
   exec: (sql: string) => Promise<unknown>;
@@ -29,7 +30,12 @@ export async function openServicePglite(): Promise<{ db: PgLiteLike; sql: Servic
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite() as unknown as PgLiteLike;
   await db.exec("CREATE ROLE authenticator; CREATE TABLE IF NOT EXISTS public.tenants (id uuid PRIMARY KEY, name text);");
+  await db.exec("CREATE TABLE IF NOT EXISTS public.users (id uuid PRIMARY KEY)");
   await db.exec(ownerSetupSql());
+  await applyFieldPermissionsSchema(db);
+  await db.query("INSERT INTO public.users (id) VALUES ($1) ON CONFLICT (id) DO NOTHING", [
+    "11111111-1111-1111-1111-111111111111",
+  ]);
   return { db: db, sql: neonSqlFromPglite(db) };
 }
 
@@ -50,7 +56,7 @@ export async function resetServicePglite(): Promise<ServiceSql> {
       try {
         if (!shared) shared = await openServicePglite();
         await shared.db.exec(
-          "TRUNCATE TABLE\n public.service_payments,\n public.service_invoice_lines,\n public.service_invoices,\n public.service_estimate_line_parts,\n public.service_estimate_lines,\n public.service_estimate_options,\n public.service_estimates,\n public.service_job_events,\n public.service_job_attachments,\n public.service_jobs,\n public.service_installed_equipment,\n public.service_model_bom,\n public.service_parts,\n public.service_services,\n public.service_equipment_models,\n public.service_locations,\n public.service_contacts,\n public.service_customers,\n public.service_technicians,\n public.service_memberships,\n public.service_membership_plans,\n public.service_import_batches,\n public.service_notifications,\n public.service_settings,\n public.service_sequences,\n public.service_tenant_access\n RESTART IDENTITY CASCADE"
+          "TRUNCATE TABLE\n public.membership_field_permissions,\n public.service_payments,\n public.service_invoice_lines,\n public.service_invoices,\n public.service_estimate_line_parts,\n public.service_estimate_lines,\n public.service_estimate_options,\n public.service_estimates,\n public.service_job_events,\n public.service_job_attachments,\n public.service_jobs,\n public.service_installed_equipment,\n public.service_model_bom,\n public.service_parts,\n public.service_services,\n public.service_equipment_models,\n public.service_locations,\n public.service_contacts,\n public.service_customers,\n public.service_technicians,\n public.service_memberships,\n public.service_membership_plans,\n public.service_import_batches,\n public.service_notifications,\n public.service_settings,\n public.service_sequences,\n public.service_tenant_access\n RESTART IDENTITY CASCADE"
         );
         await shared.sql("DELETE FROM public.tenants WHERE id = ANY($1::uuid[])", [[D_IDS.tenant, D_IDS.otherTenant]]);
         return shared.sql;

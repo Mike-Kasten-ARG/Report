@@ -1,5 +1,6 @@
 import { auditService, withServiceWrite } from "../../../_d";
 import { AUDIT_ACTIONS } from "../../../../../lib/audit/actions";
+import { servicePresentPayload } from "../../../../../lib/service/costMarginAccess";
 import { presentEstimate } from "../../../../../lib/service/estimatesStore";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,6 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       "Presented EST-" + estimate.number,
       { status: estimate.status, presentedAt: estimate.presentedAt }
     );
-    return { estimate: estimate };
+    return servicePresentPayload({ estimate: estimate });
   });
 }

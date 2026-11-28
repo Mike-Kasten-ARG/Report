@@ -1,5 +1,6 @@
 import { auditService, readJson, withServiceWrite } from "../../../_d";
 import { AUDIT_ACTIONS } from "../../../../../lib/audit/actions";
+import { servicePresentPayload } from "../../../../../lib/service/costMarginAccess";
 import { signEstimate } from "../../../../../lib/service/estimatesStore";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,6 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       "Signed EST-" + estimate.number + " by " + estimate.signedBy,
       { signedBy: estimate.signedBy, signedAt: estimate.signedAt, signatureIp: estimate.signatureIp }
     );
-    return { estimate: estimate };
+    return servicePresentPayload({ estimate: estimate });
   });
 }

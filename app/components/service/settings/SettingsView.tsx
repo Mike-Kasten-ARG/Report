@@ -20,9 +20,11 @@ function asForm(settings: ServiceSettingsRow) {
     companyAddress: settings.companyAddress || "",
     logoUrl: settings.logoUrl || "",
     laborRate: String(settings.laborRate),
-    laborCost: String(settings.laborCost),
+    laborCost: Object.prototype.hasOwnProperty.call(settings, "laborCost") ? String(settings.laborCost) : "",
     taxPct: String(Math.round(settings.taxRate * 10000) / 100),
-    marginPct: String(Math.round(settings.targetMargin * 10000) / 100),
+    marginPct: Object.prototype.hasOwnProperty.call(settings, "targetMargin")
+      ? String(Math.round(settings.targetMargin * 10000) / 100)
+      : "",
     aprPct: String(Math.round((settings.financeApr || 0) * 10000) / 100),
     financeTermMonths: String(settings.financeTermMonths || 60),
     dayStartHour: String(settings.dayStartHour),
@@ -43,7 +45,13 @@ export default function SettingsView() {
   const [flash, setFlash] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [newTech, setNewTech] = useState({ name: "", trade: "", serviceRole: "technician" as ServiceRole });
+  const [showCostMargin, setShowCostMargin] = useState(false);
+  const [newTech, setNewTech] = useState({
+    name: "",
+    trade: "",
+    serviceRole: "technician" as ServiceRole,
+    viewCostMargin: false,
+  });
 
   const load = useCallback(async function () {
     setLoading(true);
@@ -66,6 +74,7 @@ export default function SettingsView() {
       }
       const payload = settingsBody as SettingsPayload;
       setForm(asForm(payload.settings));
+      setShowCostMargin(Object.prototype.hasOwnProperty.call(payload.settings, "laborCost"));
       setPersisted(!!payload.persisted);
       setTechnicians(Array.isArray(techBody.technicians) ? techBody.technicians : []);
     } catch {
@@ -103,9 +112,10 @@ export default function SettingsView() {
           companyAddress: form.companyAddress,
           logoUrl: form.logoUrl,
           laborRate: Number(form.laborRate),
-          laborCost: Number(form.laborCost),
+          ...(showCostMargin
+            ? { laborCost: Number(form.laborCost), targetMargin: Number(form.marginPct) / 100 }
+            : {}),
           taxRate: Number(form.taxPct) / 100,
-          targetMargin: Number(form.marginPct) / 100,
           financeApr: Number(form.aprPct) / 100,
           financeTermMonths: Number(form.financeTermMonths),
           dayStartHour: Number(form.dayStartHour),
@@ -149,8 +159,42 @@ export default function SettingsView() {
       setError(apiUiErrorText(body.error || body, res.status));
       return;
     }
-    setNewTech({ name: "", trade: "", serviceRole: "technician" });
+    setNewTech({ name: "", trade: "", serviceRole: "technician", viewCostMargin: false });
     setFlash("Technician added.");
+    await load();
+  }
+
+  async function onToggleCostMargin(tech: ServiceTechnicianRow) {
+    setError(null);
+    const res = await fetch(SERVICE_TECHNICIANS_API + "/" + encodeURIComponent(tech.id), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ viewCostMargin: !tech.viewCostMargin }),
+    });
+    const body = await res.json().catch(function () {
+      return {};
+    });
+    if (!res.ok) {
+      setError(apiUiErrorText(body.error || body, res.status));
+      return;
+    }
+    await load();
+  }
+
+  async function onResetCostMargin(tech: ServiceTechnicianRow) {
+    setError(null);
+    const res = await fetch(SERVICE_TECHNICIANS_API + "/" + encodeURIComponent(tech.id), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ viewCostMargin: null }),
+    });
+    const body = await res.json().catch(function () {
+      return {};
+    });
+    if (!res.ok) {
+      setError(apiUiErrorText(body.error || body, res.status));
+      return;
+    }
     await load();
   }
 
@@ -220,15 +264,22 @@ export default function SettingsView() {
 
           <h2 className="pt-2 text-base font-semibold text-m-text">Pricing</h2>
           <p className="text-xs text-m-text-muted">
-            Labor billed {form.laborRate ? money(Number(form.laborRate)) : "—"}/h · burdened{" "}
-            {form.laborCost ? money(Number(form.laborCost)) : "—"}/h · tax {form.taxPct}% on materials · target margin{" "}
-            {form.marginPct}%. Financing example {form.aprPct}% APR / {form.financeTermMonths} months.
+            Labor billed {form.laborRate ? money(Number(form.laborRate)) : "—"}/h
+            {showCostMargin ? " · burdened " + (form.laborCost ? money(Number(form.laborCost)) : "—") + "/h" : ""}
+            {" · tax "}
+            {form.taxPct}% on materials
+            {showCostMargin ? " · target margin " + form.marginPct + "%" : ""}. Financing example {form.aprPct}% APR /{" "}
+            {form.financeTermMonths} months.
           </p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field label="Labor rate $/h" value={form.laborRate} onChange={function (v) { patch("laborRate", v); }} />
-            <Field label="Labor cost $/h" value={form.laborCost} onChange={function (v) { patch("laborCost", v); }} />
+            {showCostMargin ? (
+              <Field label="Labor cost $/h" value={form.laborCost} onChange={function (v) { patch("laborCost", v); }} />
+            ) : null}
             <Field label="Tax on materials %" value={form.taxPct} onChange={function (v) { patch("taxPct", v); }} />
-            <Field label="Target margin %" value={form.marginPct} onChange={function (v) { patch("marginPct", v); }} />
+            {showCostMargin ? (
+              <Field label="Target margin %" value={form.marginPct} onChange={function (v) { patch("marginPct", v); }} />
+            ) : null}
             <Field label="Finance APR %" value={form.aprPct} onChange={function (v) { patch("aprPct", v); }} />
             <Field label="Term (months)" value={form.financeTermMonths} onChange={function (v) { patch("financeTermMonths", v); }} />
             <Field label="Day start hour" value={form.dayStartHour} onChange={function (v) { patch("dayStartHour", v); }} />
@@ -264,7 +315,8 @@ export default function SettingsView() {
               className="ui-input mt-1"
               value={newTech.serviceRole}
               onChange={function (e) {
-                setNewTech({ ...newTech, serviceRole: e.target.value as ServiceRole });
+                const serviceRole = e.target.value as ServiceRole;
+                setNewTech({ ...newTech, serviceRole: serviceRole, viewCostMargin: serviceRole !== "technician" });
               }}
             >
               {SERVICE_ROLES.map(function (role) {
@@ -276,46 +328,107 @@ export default function SettingsView() {
               })}
             </select>
           </label>
+          {technicians.some(function (row) {
+            return Object.prototype.hasOwnProperty.call(row, "viewCostMargin");
+          }) ? (
+            <label className="flex items-center gap-2 text-sm text-m-text-muted">
+              <input
+                type="checkbox"
+                checked={newTech.viewCostMargin}
+                onChange={function (e) {
+                  setNewTech({ ...newTech, viewCostMargin: e.target.checked });
+                }}
+              />
+              View cost &amp; margin
+            </label>
+          ) : null}
           <button type="submit" className="ui-btn-primary px-3 text-sm">
             Add
           </button>
         </form>
         {technicians.length ? (
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase tracking-wide text-m-text-muted">
-              <tr>
-                <th className="py-2 pr-2 font-medium">Name</th>
-                <th className="py-2 pr-2 font-medium">Trade</th>
-                <th className="py-2 pr-2 font-medium">Role</th>
-                <th className="py-2 pr-2 font-medium">Active</th>
-                <th className="py-2 font-medium"> </th>
-              </tr>
-            </thead>
-            <tbody>
-              {technicians.map(function (tech) {
-                return (
-                  <tr key={tech.id} className="border-t border-m-border/70">
-                    <td className="py-2 pr-2">
-                      <span className="font-medium text-m-text">{tech.name}</span>
-                      {tech.initials ? <span className="ml-2 text-xs text-m-text-muted">{tech.initials}</span> : null}
-                    </td>
-                    <td className="py-2 pr-2 text-m-text-muted">{tech.trade || "—"}</td>
-                    <td className="py-2 pr-2 text-m-text-muted">{tech.serviceRole}</td>
-                    <td className="py-2 pr-2">
-                      <button type="button" className="ui-btn px-2 text-xs" onClick={function () { onToggleActive(tech); }}>
-                        {tech.active ? "Active" : "Inactive"}
-                      </button>
-                    </td>
-                    <td className="py-2 text-right">
-                      <button type="button" className="ui-btn px-2 text-xs" onClick={function () { onRemove(tech); }}>
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[40rem] text-left text-sm">
+              <thead className="text-xs uppercase tracking-wide text-m-text-muted">
+                <tr>
+                  <th className="py-2 pr-2 font-medium">Name</th>
+                  {technicians.some(function (row) {
+                    return Object.prototype.hasOwnProperty.call(row, "viewCostMargin");
+                  }) ? (
+                    <th className="py-2 pr-2 font-medium whitespace-nowrap">View cost &amp; margin</th>
+                  ) : null}
+                  <th className="py-2 pr-2 font-medium">Trade</th>
+                  <th className="py-2 pr-2 font-medium">Role</th>
+                  <th className="py-2 pr-2 font-medium">Active</th>
+                  <th className="py-2 font-medium"> </th>
+                </tr>
+              </thead>
+              <tbody>
+                {technicians.map(function (tech) {
+                  return (
+                    <tr key={tech.id} className="border-t border-m-border/70">
+                      <td className="py-2 pr-2">
+                        <span className="font-medium text-m-text">{tech.name}</span>
+                        {tech.initials ? <span className="ml-2 text-xs text-m-text-muted">{tech.initials}</span> : null}
+                      </td>
+                      {Object.prototype.hasOwnProperty.call(tech, "viewCostMargin") ? (
+                        <td className="py-2 pr-2">
+                          <div className="flex flex-col items-start gap-1">
+                            {tech.userId ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="ui-btn whitespace-nowrap px-2 text-xs"
+                                  onClick={function () {
+                                    onToggleCostMargin(tech);
+                                  }}
+                                >
+                                  {tech.viewCostMarginExplicit
+                                    ? tech.viewCostMargin
+                                      ? "On"
+                                      : "Off"
+                                    : tech.viewCostMargin
+                                      ? "Default (On)"
+                                      : "Default (Off)"}
+                                </button>
+                                {tech.viewCostMarginExplicit ? (
+                                  <button
+                                    type="button"
+                                    className="text-xs text-m-text-muted underline"
+                                    onClick={function () {
+                                      onResetCostMargin(tech);
+                                    }}
+                                  >
+                                    Reset to default
+                                  </button>
+                                ) : null}
+                              </>
+                            ) : (
+                              <span className="text-xs text-m-text-muted whitespace-nowrap" title="Link a login first">
+                                {tech.viewCostMargin ? "Default (On)" : "Default (Off)"}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      ) : null}
+                      <td className="py-2 pr-2 text-m-text-muted">{tech.trade || "—"}</td>
+                      <td className="py-2 pr-2 text-m-text-muted">{tech.serviceRole}</td>
+                      <td className="py-2 pr-2">
+                        <button type="button" className="ui-btn px-2 text-xs" onClick={function () { onToggleActive(tech); }}>
+                          {tech.active ? "Active" : "Inactive"}
+                        </button>
+                      </td>
+                      <td className="py-2 text-right">
+                        <button type="button" className="ui-btn whitespace-nowrap px-2 text-xs" onClick={function () { onRemove(tech); }}>
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p className="text-sm text-m-text-muted">{loading ? "Loading…" : "No technicians yet."}</p>
         )}

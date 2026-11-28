@@ -14,6 +14,8 @@ export type UserMasterMembership = {
   allowedTabs: string[] | null;
   userType?: string;
   slsmanCodes?: string[];
+  viewCostMargin?: boolean;
+  viewCostMarginExplicit?: boolean;
 };
 
 export type UserMasterRow = {
@@ -77,6 +79,8 @@ export function serializeUserMasterRow(user: UserMasterRow) {
         allowedTabs: displayAllowedTabs(m.allowedTabs),
         userType: m.userType || "tenant_admin",
         slsmanCodes: Array.isArray(m.slsmanCodes) ? m.slsmanCodes : [],
+        viewCostMargin: m.viewCostMargin,
+        viewCostMarginExplicit: !!m.viewCostMarginExplicit,
       };
     }),
     roles: roles,

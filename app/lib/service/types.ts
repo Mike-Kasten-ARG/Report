@@ -138,6 +138,10 @@ export type ServiceTechnicianRow = Stamps &
     active: boolean;
     sortOrder: number;
     externalRef: string | null;
+    /** Effective "View cost & margin" access. Absent on GET for non-managers. */
+    viewCostMargin?: boolean;
+    /** True when an explicit override is stored; false means the role default is shown. */
+    viewCostMarginExplicit?: boolean;
   };
 
 export type ServiceCustomerRow = Stamps &
@@ -522,6 +526,7 @@ export type ServiceTechnicianInput = {
   active?: boolean;
   sortOrder?: number;
   userId?: Uuid | null;
+  viewCostMargin?: boolean | null;
 };
 export type ServiceTechniciansResponse = { technicians: ServiceTechnicianRow[] };
 

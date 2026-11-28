@@ -27,6 +27,8 @@ import {
 } from "../../../lib/audit";
 import { clientError } from "../../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../../lib/http/internalError";
+import { SELF_USER_WRITE_ERROR, selfUserWriteError } from "../../../lib/auth/fieldPermissions";
+import { requestTouchesViewCostMargin } from "../../../lib/service/costMarginAccess";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -178,6 +180,10 @@ export async function PATCH(request: Request) {
     }
     const existing = await findUserById(userId);
     if (!existing) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (requestTouchesViewCostMargin(body)) {
+      const selfErr = selfUserWriteError(gated.userId, userId);
+      if (selfErr) return NextResponse.json({ error: SELF_USER_WRITE_ERROR }, { status: 403 });
+    }
     const memberships = await listMembershipTenants(existing.id);
     const tenantId = memberships.length ? memberships[0].tenantId : null;
     if (nextEmail !== undefined) {
