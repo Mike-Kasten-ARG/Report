@@ -1445,3 +1445,151 @@ test("PGlite: createJob assigned in-band start is capped the same way as assignJ
   await expectReject(createJob(T1, { ...base, startHour: 18 }, office, sql), 400, startPastDayEndMessage(2, 19));
   await db.close();
 });
+
+test("updateJob duration cap is in the store function", function () {
+  const src = readFileSync(join(here, "jobsStore.ts"), "utf8");
+  const start = src.indexOf("export async function updateJob");
+  const end = src.indexOf("export async function", start + "export async function".length);
+  const fn = src.slice(start, end < 0 ? src.length : end);
+  assert.match(fn, /assertAssignedStartFitsDay\(hour, patch\.durationHours, settings\.dayStartHour, settings\.dayEndHour\)/);
+  assert.match(fn, /loadSettings\(tenantId, sql\)/);
+  assert.match(fn, /if \(technicianId && startIso\)/);
+});
+
+test("PGlite: updateJob duration cap rejects 17:00 2h → 8h and keeps the row", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const created = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", durationHours: 2 },
+    office,
+    sql
+  );
+  const assigned = await assignJob(
+    T1,
+    created.job.job.id,
+    { technicianId: a.techId, date: "2026-11-27", startHour: 17 },
+    office,
+    sql
+  );
+  const startIso = assigned.job.job.scheduledStart;
+  await expectReject(
+    updateJob(T1, created.job.job.id, { durationHours: 8 }, office, sql),
+    400,
+    startPastDayEndMessage(8, 19)
+  );
+  const again = await getJobDetail(T1, created.job.job.id, {}, sql);
+  assert.ok(again);
+  assert.equal(again.job.durationHours, 2);
+  assert.equal(again.job.scheduledStart, startIso);
+  assert.equal(again.job.technicianId, a.techId);
+
+  const shorter = await updateJob(T1, created.job.job.id, { durationHours: 1.5 }, office, sql);
+  assert.equal(shorter.job.job.durationHours, 1.5);
+  assert.equal(shorter.job.job.scheduledStart, startIso);
+  await db.close();
+});
+
+test("PGlite: updateJob duration cap skips off-hours, unassigned, and null-start jobs", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const overnight = await createJob(
+    T1,
+    {
+      customerId: a.customerId,
+      locationId: a.locationId,
+      jobType: "Repair",
+      technicianId: a.techId,
+      date: "2026-11-27",
+      startHour: 22,
+      durationHours: 2,
+    },
+    office,
+    sql
+  );
+  const overnight8 = await updateJob(T1, overnight.job.job.id, { durationHours: 8 }, office, sql);
+  assert.equal(overnight8.job.job.durationHours, 8);
+
+  const unassigned = await createJob(
+    T1,
+    { customerId: a.customerId, locationId: a.locationId, jobType: "Repair", durationHours: 2 },
+    office,
+    sql
+  );
+  assert.equal(unassigned.job.job.technicianId, null);
+  assert.equal(unassigned.job.job.scheduledStart, null);
+  const unassigned8 = await updateJob(T1, unassigned.job.job.id, { durationHours: 8 }, office, sql);
+  assert.equal(unassigned8.job.job.durationHours, 8);
+
+  const wanted = await createJob(
+    T1,
+    {
+      customerId: a.customerId,
+      locationId: a.locationId,
+      jobType: "Repair",
+      date: "2026-11-27",
+      startHour: 17,
+      durationHours: 2,
+    },
+    office,
+    sql
+  );
+  assert.equal(wanted.job.job.technicianId, null);
+  assert.ok(wanted.job.job.scheduledStart);
+  const wanted8 = await updateJob(T1, wanted.job.job.id, { durationHours: 8 }, office, sql);
+  assert.equal(wanted8.job.job.durationHours, 8);
+  await db.close();
+});
+
+test("PGlite: updateJob duration cap uses the caller's tenant dayEnd", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const b = await seedTenant(sql, T2, { customer: "Customer 2", tech: "Tech B" });
+  await sql(
+    "INSERT INTO public.service_settings (tenant_id, day_end_hour, timezone) VALUES ($1::uuid, 18, 'America/New_York')",
+    [T2]
+  );
+  const jobA = await createJob(
+    T1,
+    {
+      customerId: a.customerId,
+      locationId: a.locationId,
+      jobType: "Repair",
+      technicianId: a.techId,
+      date: "2026-11-27",
+      startHour: 16,
+      durationHours: 2,
+    },
+    office,
+    sql
+  );
+  const jobB = await createJob(
+    T2,
+    {
+      customerId: b.customerId,
+      locationId: b.locationId,
+      jobType: "Repair",
+      technicianId: b.techId,
+      date: "2026-11-27",
+      startHour: 16,
+      durationHours: 2,
+    },
+    office,
+    sql
+  );
+  await expectReject(
+    updateJob(T2, jobB.job.job.id, { durationHours: 8 }, office, sql),
+    400,
+    startPastDayEndMessage(8, 18)
+  );
+  const t2 = await getJobDetail(T2, jobB.job.job.id, {}, sql);
+  assert.ok(t2);
+  assert.equal(t2.job.durationHours, 2);
+  await expectReject(
+    updateJob(T1, jobA.job.job.id, { durationHours: 8 }, office, sql),
+    400,
+    startPastDayEndMessage(8, 19)
+  );
+  await expectReject(updateJob(T2, jobA.job.job.id, { durationHours: 8 }, office, sql), 404);
+  await db.close();
+});

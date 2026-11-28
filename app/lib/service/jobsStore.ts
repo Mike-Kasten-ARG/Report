@@ -663,6 +663,13 @@ export async function updateJob(
   }
   if (patch.durationHours != null) {
     assertDurationHoursInDbRange(patch.durationHours);
+    const technicianId = strOrNull(existing.technician_id);
+    const startIso = isoOrNull(existing.scheduled_start);
+    if (technicianId && startIso) {
+      const settings = await loadSettings(tenantId, sql);
+      const hour = instantToZonedHour(startIso, settings.timezone);
+      assertAssignedStartFitsDay(hour, patch.durationHours, settings.dayStartHour, settings.dayEndHour);
+    }
     params.push(patch.durationHours);
     sets.push("duration_hours = $" + params.length);
     changed.push("durationHours");
