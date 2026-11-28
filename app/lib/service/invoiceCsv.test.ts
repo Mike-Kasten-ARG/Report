@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { csvCell, csvMoney, csvTextCell, invoiceCsv, INVOICE_CSV_COLUMNS } from "./invoiceCsv";
+import { csvCell, csvMoney, csvTextCell, invoiceCsv, INVOICE_CSV_COLUMNS, INVOICE_CSV_TEXT_COLUMNS } from "./invoiceCsv";
 import { invoiceDetailToCsv } from "./invoiceEmail";
 import type { InvoiceDetailDto } from "./dView";
 
@@ -51,6 +51,32 @@ test("CSV columns are stable", function () {
     "balance",
     "pending_sync",
   ]);
+});
+
+test("N-E3: every TEXT CSV column is formula-guarded; money columns are not", function () {
+  assert.deepEqual(INVOICE_CSV_TEXT_COLUMNS.slice(), [
+    "invoice_date",
+    "status",
+    "customer_name",
+    "customer_email",
+    "option_name",
+    "line_description",
+    "pending_sync",
+  ]);
+  const dangerous = sampleRow();
+  for (let i = 0; i < INVOICE_CSV_TEXT_COLUMNS.length; i++) {
+    const col = INVOICE_CSV_TEXT_COLUMNS[i];
+    dangerous[col] = "=CMD" + i;
+  }
+  dangerous.line_amount = "-126.65";
+  dangerous.tax_rate = "0.07";
+  const csv = invoiceCsv([dangerous]);
+  const body = csv.trim().split("\n")[1];
+  for (let i = 0; i < INVOICE_CSV_TEXT_COLUMNS.length; i++) {
+    assert.match(body, new RegExp("'=CMD" + i));
+  }
+  assert.match(body, /(?<!')-126\.65/);
+  assert.equal(body.includes("'0.07"), false);
 });
 
 test("csvTextCell prefixes formula and leading space/LF; csvCell does not", function () {
