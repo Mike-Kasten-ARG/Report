@@ -23,6 +23,13 @@ import {
   restateOpsWriters,
 } from "./operations";
 import {
+  restatePurchasingLate,
+  restatePurchasingOpenPos,
+  restatePurchasingOverview,
+  restatePurchasingReceipts,
+  restatePurchasingVendors,
+} from "./purchasing";
+import {
   restateGlCashFlow,
   restateGlOverview,
   restateGlRatios,
@@ -56,6 +63,11 @@ export {
   restateOpsOverview,
   restateOpsWarehouse,
   restateOpsWriters,
+  restatePurchasingLate,
+  restatePurchasingOpenPos,
+  restatePurchasingOverview,
+  restatePurchasingReceipts,
+  restatePurchasingVendors,
   restateReturnsCustomers,
   restateReturnsDrilldown,
   restateReturnsLines,

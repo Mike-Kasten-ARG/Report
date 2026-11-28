@@ -5,6 +5,7 @@ import {
   isInvWhatIfKind,
   isOpenOrderWhatIfKind,
   isOpsWhatIfKind,
+  isPoWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
   type WhatIfScenario,
@@ -64,7 +65,14 @@ export type AmountId =
   | "opsBoOlder"
   | "opsBoTop"
   | "opsWriterPct"
-  | "opsCycleDelay";
+  | "opsCycleDelay"
+  | "poOpenPct"
+  | "poOlder"
+  | "poCommitAmt"
+  | "poTopPrice"
+  | "poDelayDays"
+  | "poActivityPct"
+  | "poReceivePct";
 
 export type Amounts = Record<AmountId, number>;
 
@@ -108,7 +116,7 @@ export type WhatIfCategory = {
   blurb: string;
 };
 
-/** Hub cards. Append Purchasing and later workspaces here. */
+/** Hub cards. Append later workspaces here. */
 export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
   {
     id: "invoice",
@@ -157,6 +165,12 @@ export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
     name: "Operations",
     path: "/what-if/operations",
     blurb: "Fill rate, backorders, writers, invoice-to-ship time, and warehouse exceptions. Actuals stay as booked.",
+  },
+  {
+    id: "purchasing",
+    name: "Purchasing",
+    path: "/what-if/purchasing",
+    blurb: "Open POs, vendor prices, receipts, and late inbound. Actuals stay as booked.",
   },
 ];
 
@@ -215,6 +229,13 @@ export const DEFAULT_AMOUNTS: Amounts = {
   opsBoTop: 20,
   opsWriterPct: 10,
   opsCycleDelay: 50,
+  poOpenPct: 20,
+  poOlder: 180,
+  poCommitAmt: 500000,
+  poTopPrice: 5,
+  poDelayDays: 14,
+  poActivityPct: 20,
+  poReceivePct: 50,
 };
 
 export const INVOICE_EXAMPLES = [
@@ -1233,7 +1254,142 @@ export const INVENTORY_SECTIONS: PromptSection[] = [
   },
 ];
 
+export const PURCHASING_EXAMPLES = [
+  "What if we reduced open purchase orders by 20%?",
+  "What if our largest supplier delayed deliveries by 14 days?",
+  "What if we received 50% of our outstanding purchase order quantities?",
+  "What if we negotiated 5% lower prices from our top five vendors?",
+  "What if we eliminated all purchase orders older than 180 days that are no longer needed?",
+  "What if we reduced purchasing commitments by $500,000?",
+  "What if we increased monthly purchasing activity by 20%?",
+  "What if we eliminated all purchase orders without promised delivery dates?",
+];
+
+export const PO_OPEN_PROMPTS: DashPrompt[] = [
+  {
+    id: "po-open-pct",
+    title: "Reduce open POs X%",
+    blurb: "Open PO dollars scale down. Inventory on-hand does not change.",
+    input: { id: "poOpenPct", label: "Percent", suffix: "%", min: 1, max: 80, defaultValue: 20 },
+    scenario: function (x) {
+      return { kind: "po-open-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "po-commit-amt",
+    title: "Reduce commitments $X",
+    blurb: "Dollar-for-dollar off the largest open POs.",
+    input: {
+      id: "poCommitAmt",
+      label: "Dollars",
+      prefix: "$",
+      suffix: "",
+      min: 0,
+      max: 5000000,
+      step: 50000,
+      defaultValue: 500000,
+    },
+    scenario: function (x) {
+      return { kind: "po-commit-amt", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "po-older",
+    title: "Close POs older than X days",
+    blurb: "Aged open POs leave the purchasing book. Not a live ERP close.",
+    input: { id: "poOlder", label: "Days", suffix: "days", min: 30, max: 365, step: 30, defaultValue: 180 },
+    scenario: function (x) {
+      return { kind: "po-older", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const PO_VENDOR_PROMPTS: DashPrompt[] = [
+  {
+    id: "po-top-price",
+    title: "Top 5 vendors X% lower prices",
+    blurb: "Open $ and ordered $ for the five largest vendors scale down.",
+    input: { id: "poTopPrice", label: "Percent", suffix: "%", min: 1, max: 25, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "po-top-price", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const PO_DELAY_PROMPTS: DashPrompt[] = [
+  {
+    id: "po-delay-days",
+    title: "Largest supplier delayed X days",
+    blurb: "Open POs from the largest vendor age out. Sales-order delays stay on Open Orders.",
+    input: { id: "poDelayDays", label: "Days", suffix: "days", min: 1, max: 60, defaultValue: 14 },
+    scenario: function (x) {
+      return { kind: "po-delay-days", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "po-no-promise",
+    title: "Eliminate POs with no promise date",
+    blurb: "Aged undated POs leave Late Inbound. Dated past-promise rows stay.",
+    scenario: function () {
+      return { kind: "po-no-promise", amount: 1, hold: "cost" };
+    },
+  },
+];
+
+export const PO_FLOW_PROMPTS: DashPrompt[] = [
+  {
+    id: "po-receive-pct",
+    title: "Receive X% of outstanding PO qty",
+    blurb: "Open PO $ falls and received YTD rises. Not the Inventory receive-all prompt.",
+    input: { id: "poReceivePct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 50 },
+    scenario: function (x) {
+      return { kind: "po-receive-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "po-activity-pct",
+    title: "Monthly purchasing activity X% higher",
+    blurb: "Ordered YTD and the monthly ordered series scale. Open PO $ stays unless you pick a commitments prompt.",
+    input: { id: "poActivityPct", label: "Percent", suffix: "%", min: 1, max: 50, defaultValue: 20 },
+    scenario: function (x) {
+      return { kind: "po-activity-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const PURCHASING_SECTIONS: PromptSection[] = [
+  {
+    heading: "Open POs",
+    blurb: "Rebuilds Purchasing Overview and Open POs.",
+    prompts: PO_OPEN_PROMPTS,
+    dest: "/what-if/purchasing/open-pos",
+    action: "Rebuild open POs",
+  },
+  {
+    heading: "Vendors",
+    blurb: "Rebuilds Vendors. Top five by open $.",
+    prompts: PO_VENDOR_PROMPTS,
+    dest: "/what-if/purchasing/vendors",
+    action: "Rebuild vendors",
+  },
+  {
+    heading: "Late inbound",
+    blurb: "Rebuilds Late Inbound. Distinct from Open Orders supplier delay.",
+    prompts: PO_DELAY_PROMPTS,
+    dest: "/what-if/purchasing/late-inbound",
+    action: "Rebuild late inbound",
+  },
+  {
+    heading: "Receipts & activity",
+    blurb: "Rebuilds Overview receipts and monthly ordered. Inventory shorts stay on Inventory.",
+    prompts: PO_FLOW_PROMPTS,
+    dest: "/what-if/purchasing/overview",
+    action: "Rebuild overview",
+  },
+];
+
 export function destForScenario(scenario: WhatIfScenario) {
+  if (isPoWhatIfKind(scenario.kind)) return destForPurchasingQuestion(scenario) || "/what-if/purchasing/overview";
   if (isOpsWhatIfKind(scenario.kind)) return destForOperationsQuestion(scenario) || "/what-if/operations/overview";
   if (isInvWhatIfKind(scenario.kind)) return destForInventoryQuestion(scenario) || "/what-if/inventory/overview";
   if (isArWhatIfKind(scenario.kind)) return destForArQuestion(scenario) || "/what-if/ar/open";
@@ -1254,11 +1410,22 @@ export function destForInvoiceQuestion(scenario: WhatIfScenario) {
     isArWhatIfKind(scenario.kind) ||
     isApWhatIfKind(scenario.kind) ||
     isInvWhatIfKind(scenario.kind) ||
-    isOpsWhatIfKind(scenario.kind)
+    isOpsWhatIfKind(scenario.kind) ||
+    isPoWhatIfKind(scenario.kind)
   ) {
     return null;
   }
   return "/what-if/invoice/overview";
+}
+
+export function destForPurchasingQuestion(scenario: WhatIfScenario) {
+  if (scenario.kind === "po-open-pct" || scenario.kind === "po-older" || scenario.kind === "po-commit-amt") {
+    return "/what-if/purchasing/open-pos";
+  }
+  if (scenario.kind === "po-top-price") return "/what-if/purchasing/vendors";
+  if (scenario.kind === "po-delay-days" || scenario.kind === "po-no-promise") return "/what-if/purchasing/late-inbound";
+  if (isPoWhatIfKind(scenario.kind)) return "/what-if/purchasing/overview";
+  return null;
 }
 
 export function destForOperationsQuestion(scenario: WhatIfScenario) {
@@ -1310,7 +1477,8 @@ export function destForGlQuestion(scenario: WhatIfScenario) {
     isArWhatIfKind(scenario.kind) ||
     isApWhatIfKind(scenario.kind) ||
     isInvWhatIfKind(scenario.kind) ||
-    isOpsWhatIfKind(scenario.kind)
+    isOpsWhatIfKind(scenario.kind) ||
+    isPoWhatIfKind(scenario.kind)
   ) {
     return null;
   }
@@ -1349,7 +1517,8 @@ export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
     isArWhatIfKind(scenario.kind) ||
     isApWhatIfKind(scenario.kind) ||
     isInvWhatIfKind(scenario.kind) ||
-    isOpsWhatIfKind(scenario.kind)
+    isOpsWhatIfKind(scenario.kind) ||
+    isPoWhatIfKind(scenario.kind)
   ) {
     return null;
   }
@@ -1373,6 +1542,7 @@ export function isWhatIfPromptLanding(pathname: string) {
     pathname === "/what-if/ar" ||
     pathname === "/what-if/ap" ||
     pathname === "/what-if/inventory" ||
-    pathname === "/what-if/operations"
+    pathname === "/what-if/operations" ||
+    pathname === "/what-if/purchasing"
   );
 }

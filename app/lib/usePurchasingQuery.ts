@@ -14,6 +14,7 @@ export function usePurchasingQuery() {
   const q = searchParams.get("q") || "";
   const sort = searchParams.get("sort") || "";
   const po = searchParams.get("po") || "";
+  const whatIf = searchParams.get("whatIf") || "";
 
   const params = new URLSearchParams();
   if (base.year) params.set("year", base.year);
@@ -25,6 +26,7 @@ export function usePurchasingQuery() {
   if (q) params.set("q", q);
   if (sort) params.set("sort", sort);
   if (po) params.set("po", po);
+  if (whatIf) params.set("whatIf", whatIf);
   return {
     year: base.year,
     month: base.month,

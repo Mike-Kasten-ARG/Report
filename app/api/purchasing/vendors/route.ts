@@ -7,6 +7,8 @@ import { exportIfRequested } from "../../../lib/export";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoPurchasingQuery } from "../../../lib/purchasingDemoQuery";
 import { internalErrorResponse } from "../../../lib/http/internalError";
+import { restatePurchasingVendors } from "../../../lib/whatIf/purchasing";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,7 +43,8 @@ export async function GET(request: Request) {
       note: data.ruleNote,
     });
     if (exported) return exported;
-    return demoJson(data);
+    const scenario = scenarioFromRequest(request);
+    return demoJson(scenario ? restatePurchasingVendors(data, scenario) : data);
   } catch (e: any) {
     return internalErrorResponse(e, "purchasing/vendors");
   }

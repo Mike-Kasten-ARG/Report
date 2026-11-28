@@ -5,6 +5,7 @@ import {
   isInvWhatIfKind,
   isOpenOrderWhatIfKind,
   isOpsWhatIfKind,
+  isPoWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
   roundPct,
@@ -22,6 +23,7 @@ export {
   isInvWhatIfKind,
   isOpenOrderWhatIfKind,
   isOpsWhatIfKind,
+  isPoWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
 };
@@ -99,6 +101,14 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
   if (kind === "ops-bo-pct" || kind === "ops-writer-pct" || kind === "ops-cycle-delay") {
     return amount > 0 && amount <= 100;
   }
+  if (kind === "po-older") return amount >= 1 && amount <= 730;
+  if (kind === "po-delay-days") return amount >= 1 && amount <= 365;
+  if (kind === "po-commit-amt") return amount >= 0 && amount <= 5000000;
+  if (kind === "po-no-promise") return amount > 0;
+  if (kind === "po-open-pct" || kind === "po-top-price" || kind === "po-receive-pct") {
+    return amount > 0 && amount <= 100;
+  }
+  if (kind === "po-activity-pct") return amount !== 0 && amount >= -90 && amount <= 500;
   if (
     kind === "ar-collect-pct" ||
     kind === "ar-overdue-pct" ||
@@ -526,6 +536,48 @@ function parseOpenOrderQuestion(q: string): WhatIfScenario | null {
   return null;
 }
 
+function parsePoQuestion(q: string): WhatIfScenario | null {
+  const commit =
+    /reduc(?:e|ed)\s+(?:purchasing )?commitments? by\s+\$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?/.exec(q) ||
+    /reduc(?:e|ed)\s+outstanding purchase orders by\s+\$\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?/.exec(q);
+  if (commit) return { kind: "po-commit-amt", amount: parseDollars(commit[1], commit[2]), hold: "cost" };
+
+  const openPct =
+    /reduc(?:e|ed)\s+open purchase order value by\s+(\d+(?:\.\d+)?)/.exec(q) ||
+    /reduc(?:e|ed)\s+(?:our )?(?:open |outstanding )?purchase orders? by\s+(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (openPct) return { kind: "po-open-pct", amount: Math.abs(Number(openPct[1])), hold: "cost" };
+
+  const older =
+    /(?:eliminat(?:e|ed)|closed?|canceled?)\s+(?:all )?purchase orders older than\s+(\d+)/.exec(q);
+  if (older) return { kind: "po-older", amount: Number(older[1]), hold: "cost" };
+
+  const topPrice =
+    /top (?:five|5) vendors?[^0-9]{0,48}(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /negotiated? (?:a )?(\d+(?:\.\d+)?)%\s+(?:discount|lower prices).{0,48}top (?:five|5)/.exec(q) ||
+    /(\d+(?:\.\d+)?)%\s+lower prices from (?:our )?top (?:five|5)/.exec(q);
+  if (topPrice) return { kind: "po-top-price", amount: Math.abs(Number(topPrice[1])), hold: "cost" };
+
+  const delay = /largest supplier delayed[^0-9]{0,48}(\d+)\s*days/.exec(q);
+  if (delay) return { kind: "po-delay-days", amount: Number(delay[1]), hold: "cost" };
+
+  const activityUp = /increased monthly purchasing activity by\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (activityUp) return { kind: "po-activity-pct", amount: Math.abs(Number(activityUp[1])), hold: "cost" };
+  const activityDown = /reduced monthly purchasing activity by\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (activityDown) return { kind: "po-activity-pct", amount: -Math.abs(Number(activityDown[1])), hold: "cost" };
+
+  const receivePct = /received? (\d+(?:\.\d+)?)%\s+of (?:our )?outstanding purchase order/.exec(q);
+  if (receivePct) return { kind: "po-receive-pct", amount: Math.abs(Number(receivePct[1])), hold: "cost" };
+
+  if (
+    /eliminat(?:e|ed) all purchase orders without (?:promised )?delivery dates/.test(q) ||
+    /eliminat(?:e|ed) all purchase orders with no promise/.test(q)
+  ) {
+    return { kind: "po-no-promise", amount: 1, hold: "cost" };
+  }
+
+  return null;
+}
+
 /** Plain-English what-if. "Impact on sales" keeps cost fixed so merchandise sales move. */
 export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
   const original = String(text || "").replace(/,/g, "");
@@ -537,6 +589,8 @@ export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
   if (ar && amountAllowed(ar.kind, ar.amount)) return ar;
   const ap = parseApQuestion(q);
   if (ap && amountAllowed(ap.kind, ap.amount)) return ap;
+  const po = parsePoQuestion(q);
+  if (po && amountAllowed(po.kind, po.amount)) return po;
   const ops = parseOpsQuestion(q);
   if (ops && amountAllowed(ops.kind, ops.amount)) return ops;
   const inv = parseInvQuestion(q);
@@ -780,6 +834,34 @@ export function whatIfAssumption(scenario: WhatIfScenario) {
   if (scenario.kind === "ops-fill-stock") {
     return "If available on-hand stock were allocated to outstanding customer backorders.";
   }
+  if (scenario.kind === "po-open-pct") {
+    return "If open purchase-order value fell " + trimNum(scenario.amount) + "%.";
+  }
+  if (scenario.kind === "po-older") {
+    return "If we closed purchase orders older than " + trimNum(scenario.amount) + " days.";
+  }
+  if (scenario.kind === "po-commit-amt") {
+    return "If purchasing commitments fell " + moneyWords(scenario.amount) + ".";
+  }
+  if (scenario.kind === "po-top-price") {
+    return "If the five largest vendors reduced prices by " + trimNum(scenario.amount) + "%.";
+  }
+  if (scenario.kind === "po-delay-days") {
+    return (
+      "If the largest supplier delayed open purchase orders by " +
+      trimNum(scenario.amount) +
+      " days. Live sales orders do not move."
+    );
+  }
+  if (scenario.kind === "po-activity-pct") {
+    return "If monthly purchasing activity were " + pctPhrase(scenario.amount) + ".";
+  }
+  if (scenario.kind === "po-receive-pct") {
+    return "If we received " + trimNum(scenario.amount) + "% of outstanding purchase-order quantities.";
+  }
+  if (scenario.kind === "po-no-promise") {
+    return "If every purchase order without a promised delivery date left the late-inbound book.";
+  }
   return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
 }
 
@@ -848,6 +930,14 @@ export function whatIfLabel(scenario: WhatIfScenario) {
   if (scenario.kind === "ops-cycle-delay") return "Shipping delays over 3 days down " + trimNum(scenario.amount) + "%";
   if (scenario.kind === "ops-whse-ex") return "Eliminate warehouse exception SKUs";
   if (scenario.kind === "ops-fill-stock") return "Maximize fulfillment from on-hand stock";
+  if (scenario.kind === "po-open-pct") return "Open POs down " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "po-older") return "Close POs older than " + trimNum(scenario.amount) + " days";
+  if (scenario.kind === "po-commit-amt") return "Purchasing commitments down " + moneyWords(scenario.amount);
+  if (scenario.kind === "po-top-price") return "Top 5 vendors " + trimNum(scenario.amount) + "% lower prices";
+  if (scenario.kind === "po-delay-days") return "Largest supplier delayed " + trimNum(scenario.amount) + " days";
+  if (scenario.kind === "po-activity-pct") return "Monthly purchasing " + pctPhrase(scenario.amount);
+  if (scenario.kind === "po-receive-pct") return "Receive " + trimNum(scenario.amount) + "% of open PO qty";
+  if (scenario.kind === "po-no-promise") return "Eliminate POs with no promise date";
   return "Sales " + pctPhrase(scenario.amount);
 }
 
@@ -896,7 +986,8 @@ export function describeWhatIf(input: {
     isArWhatIfKind(input.scenario.kind) ||
     isApWhatIfKind(input.scenario.kind) ||
     isInvWhatIfKind(input.scenario.kind) ||
-    isOpsWhatIfKind(input.scenario.kind)
+    isOpsWhatIfKind(input.scenario.kind) ||
+    isPoWhatIfKind(input.scenario.kind)
   ) {
     return {
       label: whatIfLabel(input.scenario),
@@ -913,11 +1004,13 @@ export function describeWhatIf(input: {
                 ? " Inventory overview, value, GMROI, and shorts rebuild with that change. Frozen MoM stays as captured."
                 : isOpsWhatIfKind(input.scenario.kind)
                   ? " Fill & Rates, backorders, writers, invoice-to-ship cycle times, and warehouse readiness rebuild with that change. Open-order aging stays on Open Orders."
-                  : isReturnsWhatIfKind(input.scenario.kind)
-                    ? " Returns overview, lines, customers, and products rebuild with that change."
-                    : isQuoteWhatIfKind(input.scenario.kind)
-                      ? " Quotes and customer breakdown rebuild with that change."
-                      : " Open orders, backorders, and customer breakdown rebuild with that change."),
+                  : isPoWhatIfKind(input.scenario.kind)
+                    ? " Purchasing overview, open POs, vendors, receipts, and late inbound rebuild with that change. Inventory shorts stay on Inventory."
+                    : isReturnsWhatIfKind(input.scenario.kind)
+                      ? " Returns overview, lines, customers, and products rebuild with that change."
+                      : isQuoteWhatIfKind(input.scenario.kind)
+                        ? " Quotes and customer breakdown rebuild with that change."
+                        : " Open orders, backorders, and customer breakdown rebuild with that change."),
     };
   }
   const parts = [

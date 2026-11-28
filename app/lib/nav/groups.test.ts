@@ -203,6 +203,7 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   const ap = navSectionById("what-if-ap");
   const inventory = navSectionById("what-if-inventory");
   const operations = navSectionById("what-if-operations");
+  const purchasing = navSectionById("what-if-purchasing");
   assert.ok(whatIf);
   assert.ok(invoice);
   assert.ok(openOrders);
@@ -212,6 +213,7 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.ok(ap);
   assert.ok(inventory);
   assert.ok(operations);
+  assert.ok(purchasing);
   assert.equal(whatIf && whatIf.name, "Prompts");
   assert.equal(invoice && invoice.name, "Invoice");
   assert.equal(openOrders && openOrders.name, "Open Orders");
@@ -221,6 +223,7 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.equal(ap && ap.name, "AP");
   assert.equal(inventory && inventory.name, "Inventory");
   assert.equal(operations && operations.name, "Operations");
+  assert.equal(purchasing && purchasing.name, "Purchasing");
   assert.equal(invoice && invoice.grantOf, "what-if");
   assert.equal(openOrders && openOrders.grantOf, "what-if");
   assert.equal(returns && returns.grantOf, "what-if");
@@ -229,6 +232,7 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.equal(ap && ap.grantOf, "what-if");
   assert.equal(inventory && inventory.grantOf, "what-if");
   assert.equal(operations && operations.grantOf, "what-if");
+  assert.equal(purchasing && purchasing.grantOf, "what-if");
   assert.equal(invoice && invoice.href, "/what-if/invoice");
   assert.equal(openOrders && openOrders.href, "/what-if/open-orders");
   assert.equal(returns && returns.href, "/what-if/returns");
@@ -237,11 +241,12 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.equal(ap && ap.href, "/what-if/ap");
   assert.equal(inventory && inventory.href, "/what-if/inventory");
   assert.equal(operations && operations.href, "/what-if/operations");
+  assert.equal(purchasing && purchasing.href, "/what-if/purchasing");
   assert.equal(
     flattenedGroupSubtabs(
       { name: "What If" },
-      whatIf && invoice && openOrders && returns && gl && ar && ap && inventory && operations
-        ? [whatIf, invoice, openOrders, returns, gl, ar, ap, inventory, operations]
+      whatIf && invoice && openOrders && returns && gl && ar && ap && inventory && operations && purchasing
+        ? [whatIf, invoice, openOrders, returns, gl, ar, ap, inventory, operations, purchasing]
         : []
     ),
     null
@@ -268,6 +273,9 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
     return tab.name;
   });
   const operationsTabs = (operations ? operations.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  const purchasingTabs = (purchasing ? purchasing.subtabs : []).map(function (tab) {
     return tab.name;
   });
   assert.equal(invoiceTabs[0], "Prompts");
@@ -305,6 +313,12 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.ok(operationsTabs.indexOf("Writers") >= 0);
   assert.ok(operationsTabs.indexOf("Cycle Times") >= 0);
   assert.ok(operationsTabs.indexOf("Warehouse") >= 0);
+  assert.equal(purchasingTabs[0], "Prompts");
+  assert.ok(purchasingTabs.indexOf("Overview") >= 0);
+  assert.ok(purchasingTabs.indexOf("Open POs") >= 0);
+  assert.ok(purchasingTabs.indexOf("Receipts") >= 0);
+  assert.ok(purchasingTabs.indexOf("Vendors") >= 0);
+  assert.ok(purchasingTabs.indexOf("Late Inbound") >= 0);
   assert.equal(tabIdForPagePath("/what-if"), "what-if");
   assert.equal(tabIdForPagePath("/what-if/invoice"), "what-if-invoice");
   assert.equal(tabIdForPagePath("/what-if/invoice/voided"), "what-if-invoice");
@@ -322,6 +336,8 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.equal(tabIdForPagePath("/what-if/inventory/shorts"), "what-if-inventory");
   assert.equal(tabIdForPagePath("/what-if/operations"), "what-if-operations");
   assert.equal(tabIdForPagePath("/what-if/operations/backorders"), "what-if-operations");
+  assert.equal(tabIdForPagePath("/what-if/purchasing"), "what-if-purchasing");
+  assert.equal(tabIdForPagePath("/what-if/purchasing/open-pos"), "what-if-purchasing");
   assert.equal(expandedSectionName("/what-if/invoice"), "Invoice");
   assert.equal(expandedSectionName("/what-if/invoice/overview"), "Invoice");
   assert.equal(expandedSectionName("/what-if/open-orders"), "Open Orders");
@@ -335,6 +351,8 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.equal(expandedSectionName("/what-if/inventory"), "Inventory");
   assert.equal(expandedSectionName("/what-if/operations"), "Operations");
   assert.equal(expandedSectionName("/what-if/operations/warehouse"), "Operations");
+  assert.equal(expandedSectionName("/what-if/purchasing"), "Purchasing");
+  assert.equal(expandedSectionName("/what-if/purchasing/late-inbound"), "Purchasing");
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-invoice"), true);
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-open-orders"), true);
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-returns"), true);
@@ -343,6 +361,7 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-ap"), true);
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-inventory"), true);
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-operations"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-purchasing"), true);
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["invoice-dash"] }, "what-if-invoice"), false);
   assert.equal(
     GRANTABLE_TABS.filter(function (tab) {
@@ -360,7 +379,8 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
         tab.id === "what-if-ar" ||
         tab.id === "what-if-ap" ||
         tab.id === "what-if-inventory" ||
-        tab.id === "what-if-operations"
+        tab.id === "what-if-operations" ||
+        tab.id === "what-if-purchasing"
       );
     }).length,
     0

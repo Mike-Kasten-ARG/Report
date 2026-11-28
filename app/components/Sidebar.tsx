@@ -264,7 +264,8 @@ export default function Sidebar() {
           path.indexOf("/gl-dash") === 0 ||
           path.indexOf("/ar-ap-dash") === 0 ||
           path.indexOf("/inventory-dash") === 0 ||
-          path.indexOf("/operations-dash") === 0)
+          path.indexOf("/operations-dash") === 0 ||
+          path.indexOf("/purchasing-dash") === 0)
       ) {
         params.set("whatIf", whatIf);
       }

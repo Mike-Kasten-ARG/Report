@@ -81,6 +81,7 @@ export const NAV_GROUPS: NavGroup[] = [
       "what-if-ap",
       "what-if-inventory",
       "what-if-operations",
+      "what-if-purchasing",
     ],
   },
   {
