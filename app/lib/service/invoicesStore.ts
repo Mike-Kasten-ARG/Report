@@ -243,6 +243,7 @@ function invoiceLinesFromSnaps(
 export type InvoiceCreateResult = { invoice: InvoiceDetailDto; existing: boolean };
 
 let invoiceCreateRaceHookForTests: null | (() => Promise<void>) = null;
+/** Test-only. Runs before the invoice-create CTE, not during the job UPDATE. */
 export function setInvoiceCreateRaceHookForTests(fn: null | (() => Promise<void>)): void {
   invoiceCreateRaceHookForTests = fn;
 }

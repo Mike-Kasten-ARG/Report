@@ -846,6 +846,12 @@ test("N4 D2: canceled jobs can be invoiced today; job stays canceled", async fun
   assert.equal(Number(ev[0].n), 0);
 });
 
+// N7 PGlite hook is not lock-wait proof. ServiceSql has no transactions and the
+// invoice-create CTE is one statement, so nothing can await inside the job UPDATE.
+// PGlite is one backend: a second session cannot hold the row lock while this
+// CTE runs. setInvoiceCreateRaceHookForTests fires after the existing-invoice
+// check and before the write SQL, so these tests prove the joblock status
+// predicate (closed-fail / invoiceable CASE), not concurrent lock acquisition.
 test("N7: concurrent unassigned job status 409s with no invoice", async function () {
   const sql = await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
