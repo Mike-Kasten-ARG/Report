@@ -73,6 +73,58 @@ test("WCAG 4.5:1 for status colors on 10% tint including striped Light rows", fu
   assert.match(colorWithFallback("scheduled"), /#2b5a9c/);
 });
 
+test("hours-band and off-hours tints keep muted and body text at ≥4.5 for 11 schemes × 2 themes", function () {
+  assert.equal(COLOR_SCHEMES.length, 11);
+  for (let i = 0; i < COLOR_SCHEMES.length; i++) {
+    const scheme = COLOR_SCHEMES[i];
+    const modes: Array<"light" | "dark"> = ["light", "dark"];
+    for (let m = 0; m < modes.length; m++) {
+      const tokens = appearanceTokens(modes[m], scheme.tokens);
+      const hoursBand = mixHex(tokens.accent, tokens.card, 0.08);
+      const offHours = mixHex(tokens.border, tokens.card, 0.35);
+      const mutedOnBand = contrastRatio(tokens.muted, hoursBand);
+      const textOnBand = contrastRatio(tokens.text, hoursBand);
+      const mutedOnOff = contrastRatio(tokens.muted, offHours);
+      const textOnOff = contrastRatio(tokens.text, offHours);
+      assert.ok(mutedOnBand >= 4.5, scheme.id + " " + modes[m] + " muted on hours band " + mutedOnBand.toFixed(2));
+      assert.ok(textOnBand >= 4.5, scheme.id + " " + modes[m] + " text on hours band " + textOnBand.toFixed(2));
+      assert.ok(mutedOnOff >= 4.5, scheme.id + " " + modes[m] + " muted on off-hours " + mutedOnOff.toFixed(2));
+      assert.ok(textOnOff >= 4.5, scheme.id + " " + modes[m] + " text on off-hours " + textOnOff.toFixed(2));
+    }
+  }
+  assert.match(css, /--m-accent-hex, #0b57d0/);
+  assert.match(css, /--m-border-hex, #1e3348/);
+  assert.match(css, /--m-card-hex, #121a28/);
+  assert.doesNotMatch(css, /fill="var\(/);
+  const cueBlock = block(css, ".svc-offhours-cue {", ".svc-offhours-cue-before");
+  assert.match(cueBlock, /background:\s*var\(--m-card-hex, #121a28\)/);
+  assert.match(cueBlock, /color:\s*var\(--m-text-hex, #ffffff\)/);
+  assert.match(cueBlock, /position:\s*static/);
+  assert.doesNotMatch(cueBlock, /position:\s*absolute/);
+  assert.match(css, /\.svc-offhours-cue-strip \{/);
+  assert.match(css, /min-height:\s*40px/);
+  const ringBlock = block(css, ".svc-offhours-cue:focus-visible {", ".svc-offhours-cue-narrow");
+  assert.match(ringBlock, /outline:\s*2px solid var\(--m-text-hex, #102033\)/);
+  assert.doesNotMatch(ringBlock, /--m-accent-hex/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  const narrowRule = block(css, "@media (max-width: 640px) {", ".svc-hours-band");
+  assert.match(narrowRule, /\.svc-offhours-cue-narrow \{\s*display:\s*inline;/);
+  for (let i = 0; i < COLOR_SCHEMES.length; i++) {
+    const scheme = COLOR_SCHEMES[i];
+    const modes: Array<"light" | "dark"> = ["light", "dark"];
+    for (let m = 0; m < modes.length; m++) {
+      const tokens = appearanceTokens(modes[m], scheme.tokens);
+      const ratio = contrastRatio(tokens.text, tokens.card);
+      assert.ok(ratio >= 4.5, scheme.id + " " + modes[m] + " cue text on solid card " + ratio.toFixed(2));
+      const hoursBand = mixHex(tokens.accent, tokens.card, 0.08);
+      const ringOnCard = contrastRatio(tokens.text, tokens.card);
+      const ringOnBand = contrastRatio(tokens.text, hoursBand);
+      assert.ok(ringOnCard >= 3, scheme.id + " " + modes[m] + " cue ring on card " + ringOnCard.toFixed(2));
+      assert.ok(ringOnBand >= 3, scheme.id + " " + modes[m] + " cue ring on band " + ringOnBand.toFixed(2));
+    }
+  }
+});
+
 test("accent-tint chips use theme text at ≥4.5 on 12% tint for 11 schemes × 2 themes", function () {
   assert.equal(COLOR_SCHEMES.length, 11);
   for (let i = 0; i < COLOR_SCHEMES.length; i++) {
