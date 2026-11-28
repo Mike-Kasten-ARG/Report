@@ -9,6 +9,8 @@ import {
   canReassign,
   canTransition,
   defaultSummaryForType,
+  durationSelectHours,
+  formatDurationHoursLabel,
   formatOverlapToast,
   illegalTransitionMessage,
   JOB_DURATIONS,
@@ -192,5 +194,19 @@ test("UI job forms still cap duration at 8h", function () {
   const modal = readFileSync(join(here, "../../components/service/NewJobModal.tsx"), "utf8");
   const schedule = readFileSync(join(here, "../../components/service/jobs/JobScheduleCard.tsx"), "utf8");
   assert.match(modal, /JOB_DURATIONS\.map/);
-  assert.match(schedule, /JOB_DURATIONS\.map/);
+  assert.match(schedule, /durationSelectHours\(value\)/);
+  assert.doesNotMatch(schedule, /JOB_DURATIONS\.map/);
+});
+
+test("durationSelectHours keeps JOB_DURATIONS and adds a non-list current value", function () {
+  assert.deepEqual(durationSelectHours(2), [1, 1.5, 2, 3, 4, 6, 8]);
+  assert.deepEqual(durationSelectHours(1.5), [1, 1.5, 2, 3, 4, 6, 8]);
+  assert.deepEqual(durationSelectHours(24), [1, 1.5, 2, 3, 4, 6, 8, 24]);
+  assert.deepEqual(durationSelectHours(10), [1, 1.5, 2, 3, 4, 6, 8, 10]);
+  assert.equal(durationSelectHours(24).indexOf(24) >= 0, true);
+  assert.equal(formatDurationHoursLabel(24), "24 h");
+  assert.equal(formatDurationHoursLabel(1.5), "1.5 h");
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "jobsModel.ts"), "utf8");
+  assert.match(src, /if \(Number\.isFinite\(current\) && !found\)/);
+  assert.match(src, /out\.push\(current\)/);
 });

@@ -20,9 +20,12 @@ import {
   dayBoundsUtc,
   findOverlaps,
   instantToZonedHour,
+  isInWorkingBand,
   isValidYmd,
   localDateInTz,
   parseDateParam,
+  startOverrunsDayEnd,
+  startPastDayEndMessage,
   withDayDefaults,
   zonedHourToInstant,
   DEFAULT_DAY_END_HOUR,
@@ -109,6 +112,8 @@ function mapListRow(row: Record<string, unknown>): JobListRow {
  */
 export const DB_MAX_DURATION_HOURS = 24;
 export const DURATION_HOURS_RANGE_ERROR = "Duration must be greater than 0 and at most 24 hours.";
+export const SAVED_DURATION_INVALID_ERROR =
+  "This job's saved duration is invalid. Fix it on the job page before assigning.";
 const LOOKBACK_SQL = "interval '" + DB_MAX_DURATION_HOURS + " hours'";
 
 /** Write-path check matching service_jobs_duration_hours_range_chk. Non-finite-safe. */
@@ -118,6 +123,31 @@ export function assertDurationHoursInDbRange(durationHours: unknown): number {
     throw serviceClientError(400, DURATION_HOURS_RANGE_ERROR);
   }
   return n;
+}
+
+/** Assign-path check: same range, copy that points at the saved row, not the picker. */
+export function assertSavedJobDurationHours(durationHours: unknown): number {
+  const n = typeof durationHours === "number" ? durationHours : Number(durationHours);
+  if (!Number.isFinite(n) || n <= 0 || n > DB_MAX_DURATION_HOURS) {
+    throw serviceClientError(400, SAVED_DURATION_INVALID_ERROR);
+  }
+  return n;
+}
+
+/**
+ * In-band assigned starts must finish by dayEnd (same inclusive last start as
+ * startTimeOptions). Off-hours starts skip this so overnight jobs stay writable.
+ */
+export function assertAssignedStartFitsDay(
+  startHour: number,
+  durationHours: number,
+  dayStartHour: number,
+  dayEndHour: number
+): void {
+  if (!isInWorkingBand(startHour, dayStartHour, dayEndHour)) return;
+  if (startOverrunsDayEnd(startHour, durationHours, dayEndHour)) {
+    throw serviceClientError(400, startPastDayEndMessage(durationHours, dayEndHour));
+  }
 }
 
 /** JS re-filter of spill-in SQL: start < D_start AND (start + duration) > D_start. */
@@ -540,6 +570,10 @@ export async function createJob(
   if (value.technicianId) await requireTechnician(sql, tenantId, value.technicianId);
   const settings = await loadSettings(tenantId, sql);
   const placed = scheduledStartFromInput(value, settings.timezone);
+  if (placed.start) {
+    const hour = instantToZonedHour(placed.start, settings.timezone);
+    assertAssignedStartFitsDay(hour, value.durationHours, settings.dayStartHour, settings.dayEndHour);
+  }
   const number = await nextNumber(sql, tenantId, "job");
   const inserted = await sql(
     "WITH j AS (" +
@@ -629,6 +663,13 @@ export async function updateJob(
   }
   if (patch.durationHours != null) {
     assertDurationHoursInDbRange(patch.durationHours);
+    const technicianId = strOrNull(existing.technician_id);
+    const startIso = isoOrNull(existing.scheduled_start);
+    if (technicianId && startIso) {
+      const settings = await loadSettings(tenantId, sql);
+      const hour = instantToZonedHour(startIso, settings.timezone);
+      assertAssignedStartFitsDay(hour, patch.durationHours, settings.dayStartHour, settings.dayEndHour);
+    }
     params.push(patch.durationHours);
     sets.push("duration_hours = $" + params.length);
     changed.push("durationHours");
@@ -744,7 +785,6 @@ export async function assignJob(
   if (isTechnicianActor(actor)) throw serviceClientError(403, TECH_FORBIDDEN.assign);
   const existing = await loadJobRow(sql, tenantId, jobId);
   if (!existing) throw serviceClientError(404, "Job not found");
-  assertDurationHoursInDbRange(num(existing.duration_hours));
   const fromStatus = asStatus(existing.status);
   if (!canReassign(fromStatus)) throw serviceClientError(409, reassignLockedMessage(fromStatus));
   const settings = await loadSettings(tenantId, sql);
@@ -777,6 +817,8 @@ export async function assignJob(
           ? instantToZonedHour(startIso, settings.timezone)
           : DEFAULT_ASSIGN_HOUR;
     startIso = zonedHourToInstant(date, hour, settings.timezone).toISOString();
+    const durationHours = assertSavedJobDurationHours(num(existing.duration_hours));
+    assertAssignedStartFitsDay(hour, durationHours, settings.dayStartHour, settings.dayEndHour);
   }
   const next = applyAssign(
     {

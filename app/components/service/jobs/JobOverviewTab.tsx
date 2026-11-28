@@ -20,7 +20,7 @@ export default function JobOverviewTab({
   timezone: string;
   readOnly?: boolean;
   onAssign: (technicianId: string | null) => void;
-  onPatch: (body: Record<string, unknown>) => void;
+  onPatch: (body: Record<string, unknown>) => void | Promise<unknown>;
   onQuote: (installedEquipmentId: string, mode: "full" | "repair") => void;
 }) {
   return (

@@ -2,16 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   bookedHours,
+  calendarDaysBetween,
   clampStart,
   dropToStartHour,
   findOverlaps,
+  formatArrivalWindow,
   formatHour,
+  isInWorkingBand,
   isValidYmd,
   parseDateParam,
   safeTimezone,
   snapHalfHour,
+  startOverrunsDayEnd,
+  startPastDayEndMessage,
   startTimeOptions,
   withDayDefaults,
+  zonedHourToInstant,
 } from "./dispatch";
 
 test("snapHalfHour rounds to 30 minutes", function () {
@@ -46,6 +52,19 @@ test("startTimeOptions for dur 2 from 7–19", function () {
   assert.equal(opts[0], 7);
   assert.equal(opts[opts.length - 1], 17);
   assert.equal(opts.length, 21);
+});
+
+test("startOverrunsDayEnd is inclusive at dayEnd - duration", function () {
+  assert.equal(startOverrunsDayEnd(17, 2, 19), false);
+  assert.equal(startOverrunsDayEnd(18, 2, 19), true);
+  assert.equal(startOverrunsDayEnd(17.5, 1.5, 19), false);
+  assert.equal(startOverrunsDayEnd(18, 1, 19), false);
+  assert.equal(isInWorkingBand(17, 7, 19), true);
+  assert.equal(isInWorkingBand(19, 7, 19), false);
+  assert.equal(isInWorkingBand(22, 7, 19), false);
+  assert.equal(isInWorkingBand(6, 7, 19), false);
+  assert.equal(startPastDayEndMessage(2, 19), "This job would run past the end of the day (7 PM). Pick a start at or before 5 PM.");
+  assert.equal(startPastDayEndMessage(1.5, 19), "This job would run past the end of the day (7 PM). Pick a start at or before 5:30 PM.");
 });
 
 test("startTimeOptions only offers starts that finish by the working-day end", function () {
@@ -137,6 +156,19 @@ test("bookedHours sums a tech's jobs and skips canceled", function () {
   ];
   assert.equal(bookedHours(jobs, "t1"), 4.5);
   assert.equal(bookedHours(jobs, "t2"), 4);
+});
+
+test("formatArrivalWindow marks overnight and multi-day ends", function () {
+  const tz = "America/New_York";
+  const now = zonedHourToInstant("2026-11-27", 12, tz);
+  const eightAm = zonedHourToInstant("2026-11-27", 8, tz).toISOString();
+  assert.equal(formatArrivalWindow(eightAm, 2, null, tz, now), "8:00 AM to 10:00 AM");
+  const eightPm = zonedHourToInstant("2026-11-27", 20, tz).toISOString();
+  assert.equal(formatArrivalWindow(eightPm, 24, null, tz, now), "8:00 PM to 8:00 PM +1 day");
+  const elevenPm = zonedHourToInstant("2026-11-27", 23, tz).toISOString();
+  assert.equal(formatArrivalWindow(elevenPm, 2, null, tz, now), "11:00 PM to 1:00 AM +1 day");
+  assert.equal(calendarDaysBetween("2026-11-27", "2026-11-28"), 1);
+  assert.equal(calendarDaysBetween("2026-11-27", "2026-11-27"), 0);
 });
 
 test("formatHour", function () {

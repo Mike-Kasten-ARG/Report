@@ -81,6 +81,35 @@ export function startTimeOptions(dayStart: number, dayEnd: number, duration: num
   return out;
 }
 
+/**
+ * Working band is the half-open interval [dayStart, dayEnd). Off-hours /
+ * overnight starts (before dayStart or at/after dayEnd) skip the day-end cap
+ * so #671 after-hours jobs and #673 spill-ins stay assignable.
+ */
+export function isInWorkingBand(startHour: number, dayStart: number, dayEnd: number): boolean {
+  return startHour >= dayStart && startHour < dayEnd;
+}
+
+/** Same rule as startTimeOptions: last legal start is dayEnd - duration, inclusive. */
+export function startOverrunsDayEnd(startHour: number, durationHours: number, dayEndHour: number): boolean {
+  return startHour + durationHours > dayEndHour;
+}
+
+export function startPastDayEndMessage(durationHours: number, dayEndHour: number): string {
+  const last = dayEndHour - durationHours;
+  const endLabel = formatHourHeader(dayEndHour);
+  if (last >= 0 && last < 24) {
+    return (
+      "This job would run past the end of the day (" +
+      endLabel +
+      "). Pick a start at or before " +
+      formatHourHeader(last) +
+      "."
+    );
+  }
+  return "This job would run past the end of the day (" + endLabel + ").";
+}
+
 export function formatHourHeader(hour: number): string {
   return formatHour(hour).replace(":00 ", " ");
 }
@@ -112,6 +141,15 @@ export function addDays(ymd: string, n: number): string {
     "-" +
     String(dt.getUTCDate()).padStart(2, "0")
   );
+}
+
+/** Whole calendar days from `fromYmd` to `toYmd` (can be negative). */
+export function calendarDaysBetween(fromYmd: string, toYmd: string): number {
+  const fromParts = fromYmd.split("-");
+  const toParts = toYmd.split("-");
+  const fromMs = Date.UTC(Number(fromParts[0]), Number(fromParts[1]) - 1, Number(fromParts[2]));
+  const toMs = Date.UTC(Number(toParts[0]), Number(toParts[1]) - 1, Number(toParts[2]));
+  return Math.round((toMs - fromMs) / 86400000);
 }
 
 function tzParts(date: Date, timeZone: string): Record<string, string> {
@@ -314,10 +352,15 @@ export function formatArrivalWindow(
       ? arrivalWindowMinutes
       : Number(durationHours) * 60;
   const end = new Date(date.getTime() + minutes * 60 * 1000);
-  const clock = formatClock(date, tz) + " to " + formatClock(end, tz);
-  const local = localDateInTz(date, tz);
+  const startDay = localDateInTz(date, tz);
+  const endDay = localDateInTz(end, tz);
+  const days = calendarDaysBetween(startDay, endDay);
+  let endLabel = formatClock(end, tz);
+  if (days === 1) endLabel += " +1 day";
+  else if (days > 1) endLabel += " +" + days + " days";
+  const clock = formatClock(date, tz) + " to " + endLabel;
   const today = localDateInTz(now, tz);
-  if (local === today) return clock;
+  if (startDay === today) return clock;
   const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(date);
   const month = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short" }).format(date);
   const map = tzParts(date, tz);

@@ -4,6 +4,7 @@ import {
   boardGridRange,
   COMPACT_PX_PER_HOUR,
   dayBoundsUtc,
+  formatArrivalWindow,
   hourColumnIndex,
   instantToZonedHour,
   isSpillInOnDay,
@@ -170,4 +171,14 @@ test("DST spring-forward night: 22:00+4h on 2027-03-13 paints the Mar 14 wall-cl
   const box = jobBlockLayout(slice, grid.gridStart, COMPACT_PX_PER_HOUR);
   assert.equal(box.left, 2);
   assert.equal(box.width, 3 * COMPACT_PX_PER_HOUR - 4);
+});
+
+test("formatArrivalWindow 24h overnight uses NY calendar days", function () {
+  const tz = "America/New_York";
+  const now = zonedHourToInstant("2026-11-27", 12, tz);
+  const start = zonedHourToInstant("2026-11-27", 20, tz);
+  assert.equal(localDateInTz(start, tz), "2026-11-27");
+  assert.equal(formatArrivalWindow(start.toISOString(), 24, null, tz, now), "8:00 PM to 8:00 PM +1 day");
+  const sameDay = zonedHourToInstant("2026-11-27", 8, tz);
+  assert.equal(formatArrivalWindow(sameDay.toISOString(), 2, null, tz, now), "8:00 AM to 10:00 AM");
 });

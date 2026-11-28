@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { UiError } from "../UiStates";
 import { formatHour, startTimeOptions } from "../../lib/service/dispatch";
-import { createJob, fetchFormOptions, JobsRequestError } from "../../lib/service/jobsClient";
+import { createJob, createJobErrorMessage, fetchFormOptions, JobsRequestError } from "../../lib/service/jobsClient";
 import {
   ARRIVAL_WINDOWS,
   JOB_DURATIONS,
@@ -35,6 +35,15 @@ const emptyForm = {
   summary: "",
 };
 
+export function NewJobServerError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p className="text-sm" style={{ color: "var(--svc-bad, #f06b5f)" }} role="alert">
+      {message}
+    </p>
+  );
+}
+
 export default function NewJobModal({ open, onClose, onCreated }: NewJobModalProps) {
   const titleId = useId();
   const firstRef = useRef<HTMLSelectElement | null>(null);
@@ -43,6 +52,7 @@ export default function NewJobModal({ open, onClose, onCreated }: NewJobModalPro
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadStatus, setLoadStatus] = useState<number | undefined>(undefined);
 
   useEffect(
     function () {
@@ -50,13 +60,16 @@ export default function NewJobModal({ open, onClose, onCreated }: NewJobModalPro
       setForm(emptyForm);
       setErrors({});
       setSaving(false);
+      setLoadStatus(undefined);
       fetchFormOptions()
         .then(function (data) {
           setOptions(data);
           setLoadError(null);
+          setLoadStatus(undefined);
         })
         .catch(function (err: unknown) {
           setLoadError(err instanceof Error ? err.message : "Couldn't load the form.");
+          setLoadStatus(err instanceof JobsRequestError ? err.status : undefined);
         });
     },
     [open]
@@ -131,8 +144,7 @@ export default function NewJobModal({ open, onClose, onCreated }: NewJobModalPro
       if (onCreated) onCreated(serviceJobHref(data.job.job.id));
       else onClose();
     } catch (err: unknown) {
-      const message = err instanceof JobsRequestError ? err.message : "Couldn't create the job.";
-      setErrors({ form: message });
+      setErrors({ form: createJobErrorMessage(err) });
     } finally {
       setSaving(false);
     }
@@ -160,7 +172,7 @@ export default function NewJobModal({ open, onClose, onCreated }: NewJobModalPro
           </button>
         </div>
         <div className="space-y-3 px-4 py-4">
-          {loadError ? <UiError error={loadError} /> : null}
+          {loadError ? <UiError error={loadError} status={loadStatus} /> : null}
           {options && customers.length === 0 ? (
             <p className="text-sm text-m-text">
               Add a customer first.{" "}
@@ -365,7 +377,7 @@ export default function NewJobModal({ open, onClose, onCreated }: NewJobModalPro
               }}
             />
           </div>
-          {errors.form ? <UiError error={errors.form} /> : null}
+          {errors.form ? <NewJobServerError message={errors.form} /> : null}
         </div>
         <div className="flex justify-end gap-2 border-t border-m-border px-4 py-3">
           <button type="button" className="inline-flex min-h-11 items-center rounded-lg border border-m-border px-4 text-sm text-m-text" onClick={onClose}>
