@@ -169,7 +169,7 @@ CREATE TABLE IF NOT EXISTS public.service_jobs (
   status text NOT NULL DEFAULT 'unassigned' CHECK (status IN ('unassigned','scheduled','dispatched','working','done','invoiced','canceled')),
   technician_id uuid NULL REFERENCES public.service_technicians(id),  -- primary tech (prototype = 1 tech/job)
   scheduled_start timestamptz NULL,  -- prototype used a decimal hour on one day; real dates here
-  duration_hours numeric(5,2) NOT NULL DEFAULT 2,
+  duration_hours numeric(5,2) NOT NULL DEFAULT 2 CONSTRAINT service_jobs_duration_hours_range_chk CHECK (duration_hours > 0 AND duration_hours <= 24),
   arrival_window_minutes int NULL,
   membership_id uuid NULL,           -- v1.1
   booked_by text, source text,       -- v1.1 campaign/lead source

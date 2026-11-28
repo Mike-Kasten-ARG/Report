@@ -147,7 +147,7 @@ html[data-theme="light"] {
   min-width: 32px;
   padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid var(--m-border-hex, #1e3348);
+  border: 1px solid var(--m-text-hex, #102033);
   background: var(--m-card-hex, #121a28);
   color: var(--m-text-hex, #ffffff);
   font-size: 12px;
@@ -213,7 +213,12 @@ html[data-theme="light"] {
 }
 
 .svc-job-spillin {
-  box-shadow: inset 4px 0 0 var(--m-border-hex, #1e3348);
+  box-shadow: inset 4px 0 0 var(--m-text-hex, #102033);
+}
+
+.svc-job-block:focus-visible {
+  outline: 2px solid var(--m-text-hex, #102033);
+  outline-offset: 2px;
 }
 
 .svc-tech-sticky {

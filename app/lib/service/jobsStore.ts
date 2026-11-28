@@ -108,7 +108,29 @@ function mapListRow(row: Record<string, unknown>): JobListRow {
  * Keep this in step with the constraint (see migrations service-jobs-duration-check).
  */
 export const DB_MAX_DURATION_HOURS = 24;
+export const DURATION_HOURS_RANGE_ERROR = "Duration must be greater than 0 and at most 24 hours.";
 const LOOKBACK_SQL = "interval '" + DB_MAX_DURATION_HOURS + " hours'";
+
+/** Write-path check matching service_jobs_duration_hours_range_chk. Non-finite-safe. */
+export function assertDurationHoursInDbRange(durationHours: unknown): number {
+  const n = typeof durationHours === "number" ? durationHours : Number(durationHours);
+  if (!Number.isFinite(n) || n <= 0 || n > DB_MAX_DURATION_HOURS) {
+    throw serviceClientError(400, DURATION_HOURS_RANGE_ERROR);
+  }
+  return n;
+}
+
+/** JS re-filter of spill-in SQL: start < D_start AND (start + duration) > D_start. */
+export function spillInOverlapsDayStart(
+  scheduledStartMs: number,
+  durationHours: number,
+  dayStartMs: number
+): boolean {
+  if (!Number.isFinite(scheduledStartMs) || !Number.isFinite(durationHours) || !Number.isFinite(dayStartMs)) {
+    return false;
+  }
+  return scheduledStartMs < dayStartMs && scheduledStartMs + durationHours * 3600 * 1000 > dayStartMs;
+}
 
 /**
  * True overlap: start < other_end AND other_start < end, from start + duration.
@@ -505,9 +527,14 @@ export async function createJob(
 ): Promise<{ job: JobDetailDto; overlaps: JobOverlapHit[] }> {
   const sql = sqlOrDefault(sqlImpl);
   if (isTechnicianActor(actor)) throw serviceClientError(403, TECH_FORBIDDEN.create);
-  const parsed = validateNewJob((body || {}) as Record<string, unknown>);
+  const rawBody = (body || {}) as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(rawBody, "durationHours") && rawBody.durationHours !== "" && rawBody.durationHours != null) {
+    assertDurationHoursInDbRange(rawBody.durationHours);
+  }
+  const parsed = validateNewJob(rawBody);
   if (!parsed.ok) throw serviceClientError(400, parsed.error);
   const value = parsed.value;
+  assertDurationHoursInDbRange(value.durationHours);
   await requireCustomer(sql, tenantId, value.customerId);
   await requireLocationForCustomer(sql, tenantId, value.locationId, value.customerId);
   if (value.technicianId) await requireTechnician(sql, tenantId, value.technicianId);
@@ -573,7 +600,11 @@ export async function updateJob(
   const sql = sqlOrDefault(sqlImpl);
   if (!isUuid(jobId)) throw serviceClientError(404, "Job not found");
   if (isTechnicianActor(actor)) throw serviceClientError(403, TECH_FORBIDDEN.edit);
-  const parsed = validatePatchJob((body || {}) as Record<string, unknown>);
+  const rawBody = (body || {}) as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(rawBody, "durationHours")) {
+    assertDurationHoursInDbRange(rawBody.durationHours);
+  }
+  const parsed = validatePatchJob(rawBody);
   if (!parsed.ok) throw serviceClientError(400, parsed.error);
   const existing = await loadJobRow(sql, tenantId, jobId);
   if (!existing) throw serviceClientError(404, "Job not found");
@@ -597,6 +628,7 @@ export async function updateJob(
     changed.push("jobType");
   }
   if (patch.durationHours != null) {
+    assertDurationHoursInDbRange(patch.durationHours);
     params.push(patch.durationHours);
     sets.push("duration_hours = $" + params.length);
     changed.push("durationHours");
@@ -712,6 +744,7 @@ export async function assignJob(
   if (isTechnicianActor(actor)) throw serviceClientError(403, TECH_FORBIDDEN.assign);
   const existing = await loadJobRow(sql, tenantId, jobId);
   if (!existing) throw serviceClientError(404, "Job not found");
+  assertDurationHoursInDbRange(num(existing.duration_hours));
   const fromStatus = asStatus(existing.status);
   if (!canReassign(fromStatus)) throw serviceClientError(409, reassignLockedMessage(fromStatus));
   const settings = await loadSettings(tenantId, sql);
@@ -1035,9 +1068,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
   const spillIns = spillInRows.map(mapBoardJob).filter(function (j) {
     if (!j.scheduledStart) return false;
     const t = new Date(j.scheduledStart).getTime();
-    if (!(t < startMs)) return false;
-    const end = t + j.durationHours * 3600 * 1000;
-    return end > startMs;
+    return spillInOverlapsDayStart(t, j.durationHours, startMs);
   });
   const overlapJobs = mapped.map(function (j) {
     return {

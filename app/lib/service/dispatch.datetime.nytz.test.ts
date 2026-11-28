@@ -144,12 +144,12 @@ test("DST fall-back night: 22:00+4h on 2026-10-31 paints the Nov 1 wall-clock ta
   assert.ok(slice);
   assert.equal(slice.startHour, 0);
   assert.equal(slice.continuesBefore, true);
-  assert.ok(slice.endHour > 0);
+  assert.equal(slice.endHour, 1);
   const grid = boardGridRange([{ scheduledStart: start.toISOString(), durationHours: 4, startHour: 22 }], tailDay, tz, 7, 19);
   assert.equal(grid.gridStart, 0);
   const box = jobBlockLayout(slice, grid.gridStart, COMPACT_PX_PER_HOUR);
   assert.equal(box.left, 2);
-  assert.ok(box.width >= 8);
+  assert.equal(box.width, 1 * COMPACT_PX_PER_HOUR - 4);
 });
 
 test("DST spring-forward night: 22:00+4h on 2027-03-13 paints the Mar 14 wall-clock tail", function () {

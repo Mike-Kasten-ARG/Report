@@ -121,6 +121,13 @@ test("PGlite: service_tenant_access defaults off; missing table reads as off", a
   await db.close();
 });
 
+test("owner-setup.sql names service_jobs_duration_hours_range_chk", function () {
+  assert.match(
+    SQL,
+    /duration_hours numeric\(5,2\) NOT NULL DEFAULT 2 CONSTRAINT service_jobs_duration_hours_range_chk CHECK \(duration_hours > 0 AND duration_hours <= 24\)/
+  );
+});
+
 test("PGlite: CHECK constraints reject bad statuses and a 0 payment", async function () {
   const { db, sql } = await pgliteDb();
   await db.exec(SQL);

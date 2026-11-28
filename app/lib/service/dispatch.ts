@@ -71,7 +71,9 @@ export function dropToStartHour(
 }
 
 export function startTimeOptions(dayStart: number, dayEnd: number, duration: number): number[] {
-  const last = dayEnd - duration;
+  const dur = Number(duration);
+  const span = Number.isFinite(dur) && dur > 0 ? dur : 0;
+  const last = dayEnd - span;
   const out: number[] = [];
   for (let h = dayStart; h <= last + 1e-9; h += 0.5) {
     out.push(Math.round(h * 2) / 2);
@@ -383,7 +385,19 @@ export function visibleJobSlice(
   }
   if (Number.isNaN(start.getTime())) return null;
   const dur = Number(durationHours);
-  if (!Number.isFinite(dur) || dur <= 0) return null;
+  if (!Number.isFinite(dur)) return null;
+  if (dur <= 0) {
+    const bounds = dayBoundsUtc(dateYmd, tz);
+    const startMs = start.getTime();
+    if (startMs < bounds.start.getTime() || startMs >= bounds.end.getTime()) return null;
+    const startHour = instantToZonedHour(start, tz);
+    return {
+      startHour: startHour,
+      endHour: startHour,
+      continuesBefore: false,
+      continuesAfter: false,
+    };
+  }
   const end = new Date(start.getTime() + dur * 3600 * 1000);
   const bounds = dayBoundsUtc(dateYmd, tz);
   const visStart = Math.max(start.getTime(), bounds.start.getTime());
@@ -405,6 +419,14 @@ export function visibleJobSlice(
  * than the tenant working-hours window. Off-hours jobs extend the range;
  * in-hours-only boards stay at dayStart–dayEnd.
  */
+function wholeHourGridOutward(start: number, end: number): BoardGridRange {
+  let gridStart = Math.floor(start + 1e-9);
+  let gridEnd = Math.ceil(end - 1e-9);
+  if (gridStart < 0) gridStart = 0;
+  if (gridEnd > 24) gridEnd = 24;
+  return { gridStart: gridStart, gridEnd: gridEnd };
+}
+
 export function boardGridRange(
   jobs: BoardLayoutJob[],
   dateYmd: string,
@@ -412,8 +434,9 @@ export function boardGridRange(
   dayStartHour: number,
   dayEndHour: number
 ): BoardGridRange {
-  let gridStart = dayStartHour;
-  let gridEnd = dayEndHour;
+  const band = wholeHourGridOutward(dayStartHour, dayEndHour);
+  let gridStart = band.gridStart;
+  let gridEnd = band.gridEnd;
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i];
     const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
@@ -425,7 +448,7 @@ export function boardGridRange(
   }
   if (gridStart < 0) gridStart = 0;
   if (gridEnd > 24) gridEnd = 24;
-  if (gridEnd <= gridStart) return { gridStart: dayStartHour, gridEnd: dayEndHour };
+  if (gridEnd <= gridStart) return band;
   return { gridStart: gridStart, gridEnd: gridEnd };
 }
 
@@ -473,8 +496,10 @@ export function spillInAriaLabel(
 }
 
 export function hourColumns(gridStart: number, gridEnd: number): number[] {
+  const start = Math.floor(gridStart + 1e-9);
+  const end = Math.ceil(gridEnd - 1e-9);
   const hours: number[] = [];
-  for (let h = gridStart; h < gridEnd; h += 1) hours.push(h);
+  for (let h = start; h < end; h += 1) hours.push(h);
   return hours;
 }
 
@@ -738,7 +763,11 @@ export function offHoursCuePlainText(
   compact?: boolean
 ): string {
   if (count < 1) {
-    if (compact) return side === "before" ? "earlier" : "later";
+    if (side === "after") {
+      if (compact) return "later";
+      return "Continues after " + formatHourHeader(bandHour);
+    }
+    if (compact) return "earlier";
     return "continued from previous day";
   }
   if (compact) {
@@ -764,4 +793,13 @@ export function offHoursCueLabel(
 /** Accessible name: starts with the visible compact words and contains the full sentence. */
 export function offHoursCueAriaLabel(side: "before" | "after", count: number, bandHour: number): string {
   return offHoursCuePlainText(side, count, bandHour, true) + ", " + offHoursCuePlainText(side, count, bandHour);
+}
+
+/**
+ * Cue strip is reserved only while a cue button is mounted. In-hours days and
+ * days where every cue target is already in view render no strip (same height).
+ * Trade-off: scrolling a target out of view can shift layout by ~46px.
+ */
+export function offHoursCueStripMounted(showBefore: boolean, showAfter: boolean): boolean {
+  return showBefore || showAfter;
 }

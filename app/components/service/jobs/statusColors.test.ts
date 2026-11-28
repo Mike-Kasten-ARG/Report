@@ -99,6 +99,7 @@ test("hours-band and off-hours tints keep muted and body text at ≥4.5 for 11 s
   const cueBlock = block(css, ".svc-offhours-cue {", ".svc-offhours-cue-before");
   assert.match(cueBlock, /background:\s*var\(--m-card-hex, #121a28\)/);
   assert.match(cueBlock, /color:\s*var\(--m-text-hex, #ffffff\)/);
+  assert.match(cueBlock, /border:\s*1px solid var\(--m-text-hex, #102033\)/);
   assert.match(cueBlock, /position:\s*static/);
   assert.doesNotMatch(cueBlock, /position:\s*absolute/);
   assert.match(css, /\.svc-offhours-cue-strip \{/);
@@ -121,6 +122,67 @@ test("hours-band and off-hours tints keep muted and body text at ≥4.5 for 11 s
       const ringOnBand = contrastRatio(tokens.text, hoursBand);
       assert.ok(ringOnCard >= 3, scheme.id + " " + modes[m] + " cue ring on card " + ringOnCard.toFixed(2));
       assert.ok(ringOnBand >= 3, scheme.id + " " + modes[m] + " cue ring on band " + ringOnBand.toFixed(2));
+    }
+  }
+});
+
+test("off-hours cue buttons pin pointer-events: auto while the strip is none", function () {
+  const stripBlock = block(css, ".svc-offhours-cue-strip {", ".svc-offhours-cue-slot");
+  assert.match(stripBlock, /pointer-events:\s*none/);
+  const cueBlock = block(css, ".svc-offhours-cue {", ".svc-offhours-cue-before");
+  assert.match(cueBlock, /pointer-events:\s*auto/);
+  assert.doesNotMatch(cueBlock, /pointer-events:\s*none/);
+});
+
+test("JobBlock focus-visible ring is theme text at ≥3.0 on card and hours band for 11 schemes × 2 themes", function () {
+  const jobHeaderSrc = readFileSync(join(here, "../dispatch/JobBlock.tsx"), "utf8");
+  assert.match(jobHeaderSrc, /svc-job-block/);
+  const ringBlock = block(css, ".svc-job-block:focus-visible {", ".svc-tech-sticky");
+  assert.match(ringBlock, /outline:\s*2px solid var\(--m-text-hex, #102033\)/);
+  assert.match(ringBlock, /outline-offset:\s*2px/);
+  assert.equal(COLOR_SCHEMES.length, 11);
+  for (let i = 0; i < COLOR_SCHEMES.length; i++) {
+    const scheme = COLOR_SCHEMES[i];
+    const modes: Array<"light" | "dark"> = ["light", "dark"];
+    for (let m = 0; m < modes.length; m++) {
+      const tokens = appearanceTokens(modes[m], scheme.tokens);
+      const hoursBand = mixHex(tokens.accent, tokens.card, 0.08);
+      const onCard = contrastRatio(tokens.text, tokens.card);
+      const onBand = contrastRatio(tokens.text, hoursBand);
+      assert.ok(onCard >= 3, scheme.id + " " + modes[m] + " job ring on card " + onCard.toFixed(2));
+      assert.ok(onBand >= 3, scheme.id + " " + modes[m] + " job ring on band " + onBand.toFixed(2));
+    }
+  }
+});
+
+test("cue pill border is ≥3:1 against the page for 11 schemes × Light/Dark", function () {
+  const cueBlock = block(css, ".svc-offhours-cue {", ".svc-offhours-cue-before");
+  assert.match(cueBlock, /border:\s*1px solid var\(--m-text-hex, #102033\)/);
+  assert.doesNotMatch(cueBlock, /border:\s*1px solid var\(--m-border-hex/);
+  assert.equal(COLOR_SCHEMES.length, 11);
+  for (let i = 0; i < COLOR_SCHEMES.length; i++) {
+    const scheme = COLOR_SCHEMES[i];
+    const modes: Array<"light" | "dark"> = ["light", "dark"];
+    for (let m = 0; m < modes.length; m++) {
+      const tokens = appearanceTokens(modes[m], scheme.tokens);
+      const ratio = contrastRatio(tokens.text, tokens.dark);
+      assert.ok(ratio >= 3, scheme.id + " " + modes[m] + " cue border on page " + ratio.toFixed(2));
+    }
+  }
+});
+
+test("spill-in notch is ≥3:1 on the card for 11 schemes × Light/Dark", function () {
+  const notch = block(css, ".svc-job-spillin {", ".svc-job-block:focus-visible");
+  assert.match(notch, /box-shadow:\s*inset 4px 0 0 var\(--m-text-hex, #102033\)/);
+  assert.doesNotMatch(notch, /--m-border-hex/);
+  assert.equal(COLOR_SCHEMES.length, 11);
+  for (let i = 0; i < COLOR_SCHEMES.length; i++) {
+    const scheme = COLOR_SCHEMES[i];
+    const modes: Array<"light" | "dark"> = ["light", "dark"];
+    for (let m = 0; m < modes.length; m++) {
+      const tokens = appearanceTokens(modes[m], scheme.tokens);
+      const ratio = contrastRatio(tokens.text, tokens.card);
+      assert.ok(ratio >= 3, scheme.id + " " + modes[m] + " spill-in notch on card " + ratio.toFixed(2));
     }
   }
 });

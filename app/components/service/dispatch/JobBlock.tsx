@@ -54,7 +54,7 @@ export default function JobBlock({
   }
   if (pastMidnight) title = "Continues past midnight. " + title;
   const className =
-    "absolute flex flex-col overflow-hidden rounded-md px-1.5 py-1 text-left" +
+    "svc-job-block absolute flex flex-col overflow-hidden rounded-md px-1.5 py-1 text-left" +
     (overlapping ? " svc-overlap" : "") +
     (fromPrev ? " svc-job-continues-before" : "") +
     (pastMidnight ? " svc-job-continues-after" : "") +
