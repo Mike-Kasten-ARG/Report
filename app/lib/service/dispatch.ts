@@ -1,5 +1,6 @@
 /**
- * Pure dispatch-board math (Part C). Snap/clamp/drop, DST-safe zoned datetimes
+ * Pure dispatch-board math (Part C). Snap/clamp/drop, off-hours grid widening
+ * (no clamping into the first/last working hour), DST-safe zoned datetimes
  * via Intl (no extra deps), overlap detection. Results must not depend on process.env.TZ.
  */
 
@@ -49,7 +50,11 @@ export function clampStart(hour: number, duration: number, dayStart: number, day
   return h;
 }
 
-/** Prototype: dayStart + round(((clientX − laneLeft − grab) / px) * 2) / 2, then clamp. */
+/**
+ * Prototype: laneOrigin + round(((clientX − laneLeft − grab) / px) * 2) / 2, then clamp
+ * to working hours. `laneStartHour` is the hour at the lane's left edge (the possibly
+ * widened grid); omit it to keep the origin at `dayStart`.
+ */
 export function dropToStartHour(
   clientX: number,
   laneLeft: number,
@@ -57,9 +62,11 @@ export function dropToStartHour(
   pxPerHour: number,
   dayStart: number,
   duration: number,
-  dayEnd: number
+  dayEnd: number,
+  laneStartHour?: number
 ): number {
-  const raw = dayStart + Math.round(((clientX - laneLeft - grabOffset) / pxPerHour) * 2) / 2;
+  const origin = laneStartHour == null ? dayStart : laneStartHour;
+  const raw = origin + Math.round(((clientX - laneLeft - grabOffset) / pxPerHour) * 2) / 2;
   return clampStart(raw, duration, dayStart, dayEnd);
 }
 
@@ -70,6 +77,10 @@ export function startTimeOptions(dayStart: number, dayEnd: number, duration: num
     out.push(Math.round(h * 2) / 2);
   }
   return out;
+}
+
+export function formatHourHeader(hour: number): string {
+  return formatHour(hour).replace(":00 ", " ");
 }
 
 export function formatHour(hour: number): string {
@@ -326,4 +337,356 @@ export function withDayDefaults(row?: Partial<TenantDaySettings> | null): Tenant
   const start = row && Number.isFinite(Number(row.dayStartHour)) ? Number(row.dayStartHour) : DEFAULT_DAY_START_HOUR;
   const end = row && Number.isFinite(Number(row.dayEndHour)) ? Number(row.dayEndHour) : DEFAULT_DAY_END_HOUR;
   return { timezone: tz, dayStartHour: start, dayEndHour: end };
+}
+
+export type VisibleJobSlice = {
+  startHour: number;
+  endHour: number;
+  continuesBefore: boolean;
+  continuesAfter: boolean;
+};
+
+export type BoardGridRange = {
+  gridStart: number;
+  gridEnd: number;
+};
+
+export type BoardLayoutJob = {
+  id?: string;
+  technicianId?: string | null;
+  scheduledStart?: string | Date | null;
+  durationHours: number;
+  startHour?: number;
+};
+
+/**
+ * Wall-clock slice of a job on `dateYmd` in `tz`. Clips to local midnight–midnight.
+ * Cross-midnight work returns the on-this-day piece (22:00–24:00 / 00:00–02:00).
+ * Does not clamp into the tenant working-hours window.
+ *
+ * The day-2 00:00 tail is helper-only until loadBoard returns spill-in jobs
+ * (jobs that started the previous day). The board currently matches main:
+ * only jobs that start on the displayed day are painted.
+ */
+export function visibleJobSlice(
+  scheduledStart: string | Date | null | undefined,
+  durationHours: number,
+  dateYmd: string,
+  tz: string,
+  fallbackStartHour?: number
+): VisibleJobSlice | null {
+  let start: Date;
+  if (scheduledStart == null || scheduledStart === "") {
+    if (fallbackStartHour == null || !Number.isFinite(Number(fallbackStartHour))) return null;
+    start = zonedHourToInstant(dateYmd, Number(fallbackStartHour), tz);
+  } else {
+    start = scheduledStart instanceof Date ? scheduledStart : new Date(scheduledStart);
+  }
+  if (Number.isNaN(start.getTime())) return null;
+  const dur = Number(durationHours);
+  if (!Number.isFinite(dur) || dur <= 0) return null;
+  const end = new Date(start.getTime() + dur * 3600 * 1000);
+  const bounds = dayBoundsUtc(dateYmd, tz);
+  const visStart = Math.max(start.getTime(), bounds.start.getTime());
+  const visEnd = Math.min(end.getTime(), bounds.end.getTime());
+  if (visStart >= visEnd) return null;
+  const startHour = instantToZonedHour(new Date(visStart), tz);
+  let endHour = instantToZonedHour(new Date(visEnd), tz);
+  if (visEnd >= bounds.end.getTime()) endHour = 24;
+  return {
+    startHour: startHour,
+    endHour: endHour,
+    continuesBefore: start.getTime() < bounds.start.getTime(),
+    continuesAfter: end.getTime() > bounds.end.getTime(),
+  };
+}
+
+/**
+ * Widen the board to whole hours covering every displayed job, never narrower
+ * than the tenant working-hours window. Off-hours jobs extend the range;
+ * in-hours-only boards stay at dayStart–dayEnd.
+ */
+export function boardGridRange(
+  jobs: BoardLayoutJob[],
+  dateYmd: string,
+  tz: string,
+  dayStartHour: number,
+  dayEndHour: number
+): BoardGridRange {
+  let gridStart = dayStartHour;
+  let gridEnd = dayEndHour;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+    if (!slice) continue;
+    const s = Math.floor(slice.startHour + 1e-9);
+    const e = Math.ceil(slice.endHour - 1e-9);
+    if (s < gridStart) gridStart = s;
+    if (e > gridEnd) gridEnd = e;
+  }
+  if (gridStart < 0) gridStart = 0;
+  if (gridEnd > 24) gridEnd = 24;
+  if (gridEnd <= gridStart) return { gridStart: dayStartHour, gridEnd: dayEndHour };
+  return { gridStart: gridStart, gridEnd: gridEnd };
+}
+
+export function hourColumns(gridStart: number, gridEnd: number): number[] {
+  const hours: number[] = [];
+  for (let h = gridStart; h < gridEnd; h += 1) hours.push(h);
+  return hours;
+}
+
+/** Hour-column index of `hour` on a grid whose first column is `gridStart`. */
+export function hourColumnIndex(hour: number, gridStart: number): number {
+  return Math.floor(hour + 1e-9) - gridStart;
+}
+
+export function jobBlockLayout(
+  slice: VisibleJobSlice,
+  gridStart: number,
+  pxPerHour: number
+): { left: number; width: number } {
+  const left = (slice.startHour - gridStart) * pxPerHour + 2;
+  const width = (slice.endHour - slice.startHour) * pxPerHour - 4;
+  return { left: left, width: Math.max(width, 8) };
+}
+
+export function workingHoursBand(
+  dayStartHour: number,
+  dayEndHour: number,
+  gridStart: number,
+  pxPerHour: number
+): { left: number; width: number } {
+  return {
+    left: (dayStartHour - gridStart) * pxPerHour,
+    width: (dayEndHour - dayStartHour) * pxPerHour,
+  };
+}
+
+export function layoutJobOnBoard(
+  job: BoardLayoutJob,
+  dateYmd: string,
+  tz: string,
+  gridStart: number,
+  pxPerHour: number
+): { slice: VisibleJobSlice; left: number; width: number } | null {
+  const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+  if (!slice) return null;
+  const box = jobBlockLayout(slice, gridStart, pxPerHour);
+  return { slice: slice, left: box.left, width: box.width };
+}
+
+/** Pixels to scroll so the working-hours band starts at the left of the timeline. 0 when the grid already starts at the band. */
+export function initialScrollLeft(gridStart: number, dayStartHour: number, pxPerHour: number): number {
+  if (dayStartHour <= gridStart) return 0;
+  return (dayStartHour - gridStart) * pxPerHour;
+}
+
+/** View key for applying the opening scroll; same-day refetches keep the same key. */
+export function boardScrollViewKey(date: string, gridStart: number, pxPerHour: number): string {
+  return date + "|" + String(gridStart) + "|" + String(pxPerHour);
+}
+
+export function shouldApplyInitialScroll(prevKey: string | null, nextKey: string): boolean {
+  return prevKey !== nextKey;
+}
+
+/** True when the slice overlaps the open interval [dayStart, dayEnd). Exact 19:00 starts and 07:00 ends are out. */
+export function sliceIntersectsWorkingBand(
+  startHour: number,
+  endHour: number,
+  dayStartHour: number,
+  dayEndHour: number
+): boolean {
+  return startHour < dayEndHour && endHour > dayStartHour;
+}
+
+/** Opening scroll. Early-only days (no slice inside the working band) stay at 0. */
+export function boardInitialScrollLeft(
+  jobs: BoardLayoutJob[],
+  dateYmd: string,
+  tz: string,
+  gridStart: number,
+  dayStartHour: number,
+  dayEndHour: number,
+  pxPerHour: number
+): number {
+  let inBand = false;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+    if (!slice) continue;
+    if (sliceIntersectsWorkingBand(slice.startHour, slice.endHour, dayStartHour, dayEndHour)) {
+      inBand = true;
+      break;
+    }
+  }
+  if (!inBand) return 0;
+  return initialScrollLeft(gridStart, dayStartHour, pxPerHour);
+}
+
+export function scrollLeftToHour(hour: number, gridStart: number, pxPerHour: number): number {
+  const x = (hour - gridStart) * pxPerHour;
+  return x < 0 ? 0 : x;
+}
+
+export function scrollLeftToShowEnd(
+  endHour: number,
+  gridStart: number,
+  pxPerHour: number,
+  clientWidth: number,
+  techColPx: number
+): number {
+  const contentRight = techColPx + (endHour - gridStart) * pxPerHour;
+  const next = contentRight - clientWidth;
+  return next < 0 ? 0 : next;
+}
+
+export function jobsOnDrawnTechs<T extends { technicianId?: string | null }>(
+  jobs: T[],
+  technicians: Array<{ id: string }>
+): T[] {
+  const drawn: Record<string, true> = Object.create(null);
+  for (let i = 0; i < technicians.length; i++) drawn[technicians[i].id] = true;
+  const out: T[] = [];
+  for (let i = 0; i < jobs.length; i++) {
+    const id = jobs[i].technicianId;
+    if (id && drawn[id]) out.push(jobs[i]);
+  }
+  return out;
+}
+
+export function cueScrollBehavior(prefersReducedMotion: boolean): ScrollBehavior {
+  return prefersReducedMotion ? "auto" : "smooth";
+}
+
+export type CueFocusNode = {
+  focus: (options?: { preventScroll?: boolean }) => void;
+};
+
+export type CueFocusRoot = CueFocusNode & {
+  querySelector: (selector: string) => CueFocusNode | null;
+};
+
+export function cueJobSelector(jobId: string): string {
+  return '[data-job-id="' + jobId + '"]';
+}
+
+export function resolveCueFocusTarget(root: CueFocusRoot, jobId: string | undefined | null): CueFocusNode {
+  if (jobId) {
+    const node = root.querySelector(cueJobSelector(jobId));
+    if (node) return node;
+  }
+  return root;
+}
+
+/** Hide the cue once the scroller has reached the click target (job edge in view). */
+export function offHoursCueRevealed(side: "before" | "after", scrollLeft: number, targetScrollLeft: number): boolean {
+  if (side === "before") return scrollLeft > targetScrollLeft + 1;
+  return scrollLeft < targetScrollLeft - 1;
+}
+
+export type OffHoursCueInfo = {
+  count: number;
+  bandHour: number;
+  targetStartHour: number;
+  targetEndHour: number;
+  targetJobId?: string;
+};
+
+export function beforeHoursCue(
+  jobs: BoardLayoutJob[],
+  dateYmd: string,
+  tz: string,
+  dayStartHour: number
+): OffHoursCueInfo | null {
+  let count = 0;
+  let earliest = Infinity;
+  let earliestEnd = Infinity;
+  let targetJobId: string | undefined;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+    if (!slice) continue;
+    if (slice.startHour < dayStartHour) {
+      count += 1;
+      if (slice.startHour < earliest) {
+        earliest = slice.startHour;
+        earliestEnd = slice.endHour;
+        targetJobId = job.id;
+      }
+    }
+  }
+  if (count === 0) return null;
+  return {
+    count: count,
+    bandHour: dayStartHour,
+    targetStartHour: earliest,
+    targetEndHour: earliestEnd,
+    targetJobId: targetJobId,
+  };
+}
+
+export function afterHoursCue(
+  jobs: BoardLayoutJob[],
+  dateYmd: string,
+  tz: string,
+  dayEndHour: number
+): OffHoursCueInfo | null {
+  let count = 0;
+  let latestStart = -Infinity;
+  let latestEnd = -Infinity;
+  let targetJobId: string | undefined;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+    if (!slice) continue;
+    if (slice.endHour > dayEndHour) {
+      count += 1;
+      if (slice.endHour > latestEnd) {
+        latestStart = slice.startHour;
+        latestEnd = slice.endHour;
+        targetJobId = job.id;
+      }
+    }
+  }
+  if (count === 0) return null;
+  return {
+    count: count,
+    bandHour: dayEndHour,
+    targetStartHour: latestStart,
+    targetEndHour: latestEnd,
+    targetJobId: targetJobId,
+  };
+}
+
+export function offHoursCuePlainText(
+  side: "before" | "after",
+  count: number,
+  bandHour: number,
+  compact?: boolean
+): string {
+  if (compact) {
+    return count + (side === "before" ? " earlier" : " later");
+  }
+  const jobs = count === 1 ? "1 job" : count + " jobs";
+  const hour = formatHourHeader(bandHour);
+  if (side === "before") return jobs + " before " + hour;
+  return jobs + " after " + hour;
+}
+
+export function offHoursCueLabel(
+  side: "before" | "after",
+  count: number,
+  bandHour: number,
+  compact?: boolean
+): string {
+  const text = offHoursCuePlainText(side, count, bandHour, compact);
+  if (side === "before") return "← " + text;
+  return text + " →";
+}
+
+/** Accessible name: starts with the visible compact words and contains the full sentence. */
+export function offHoursCueAriaLabel(side: "before" | "after", count: number, bandHour: number): string {
+  return offHoursCuePlainText(side, count, bandHour, true) + ", " + offHoursCuePlainText(side, count, bandHour);
 }

@@ -149,7 +149,11 @@ export default function DashboardView() {
                         {formatTimeInZone(row.scheduledStart, data.timezone)}
                       </td>
                       <td className="py-2 pr-2">
-                        <Link href={serviceJobHref(row.jobId)} className="font-medium text-m-accent hover:underline">
+                        <Link
+                          href={serviceJobHref(row.jobId)}
+                          /* N3: Light is navy for AA on every scheme, not the scheme accent. N4: magenta Dark override in globals.css. */
+                          className="service-job-link font-medium text-blue-800 hover:underline dark:text-m-accent"
+                        >
                           {formatJobNumber(row.number)} {row.customerName}
                         </Link>
                         <p className="text-xs text-m-text-muted">{row.summary}</p>

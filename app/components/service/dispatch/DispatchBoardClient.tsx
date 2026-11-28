@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UiError, UiLoading } from "../../UiStates";
 import {
+  boardGridRange,
   COMPACT_PX_PER_HOUR,
   COMFORTABLE_PX_PER_HOUR,
   dropToStartHour,
@@ -131,6 +132,7 @@ export default function DispatchBoardClient({ date }: { date?: string }) {
     const grab = payload ? payload.grabOffset : 0;
     const lane = laneRef.current;
     const laneLeft = lane ? lane.getBoundingClientRect().left : TECH_COL_PX;
+    const grid = boardGridRange(board.jobs, board.date, board.timezone, board.dayStartHour, board.dayEndHour);
     const start = dropToStartHour(
       event.clientX,
       laneLeft,
@@ -138,7 +140,8 @@ export default function DispatchBoardClient({ date }: { date?: string }) {
       pxPerHour,
       board.dayStartHour,
       duration,
-      board.dayEndHour
+      board.dayEndHour,
+      grid.gridStart
     );
     assign(jobId, technicianId, start);
     dragRef.current = null;
@@ -191,9 +194,10 @@ export default function DispatchBoardClient({ date }: { date?: string }) {
           <UiError error={error.message} status={error.status} onRetry={function () { load(date); }} />
         </div>
       ) : board ? (
-        <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem]">
+        <div className="mt-4 grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem]">
           <BoardGrid
             board={board}
+            grid={boardGridRange(board.jobs, board.date, board.timezone, board.dayStartHour, board.dayEndHour)}
             pxPerHour={pxPerHour}
             overlapIds={overlapMap(board)}
             canDrag={canDrag}

@@ -1,16 +1,15 @@
 "use client";
 
 import { FormEvent, Suspense, useState } from "react";
-import {
-  AuthScreen,
-  authButtonClass,
-  authFieldClass,
-  authLabelClass,
-} from "../components/AuthScreen";
+import { AuthScreen, authFieldClass, authLabelClass } from "../components/AuthScreen";
 import { isAuthRedirectError, loginFormError, LOGIN_FAILED_MESSAGE } from "../lib/auth/loginFailure";
 import { loginAction } from "./actions";
 
 const LOGIN_SUBTITLE = "Use your username and password to open the command center.";
+
+/** Login-gate Sign in. Uses --m-btn-primary-* (#1565c0 / white) so text-on-fill is AA. */
+const LOGIN_SIGN_IN_BUTTON_CLASS =
+  "w-full min-h-11 rounded-xl bg-m-btn-primary px-3 text-sm font-semibold text-m-btn-primary-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-m-card";
 
 function LoginForm() {
   const [username, setUsername] = useState("");
@@ -85,7 +84,7 @@ function LoginForm() {
           aria-describedby={error ? "login-error" : undefined}
           className={authFieldClass + " mb-6"}
         />
-        <button type="submit" disabled={pending} className={authButtonClass} aria-busy={pending}>
+        <button type="submit" disabled={pending} className={LOGIN_SIGN_IN_BUTTON_CLASS} aria-busy={pending}>
           {pending ? "Signing in…" : "Sign in"}
         </button>
       </form>

@@ -4,6 +4,7 @@ import {
   appearanceTokens,
   applyAppearanceAttribute,
   normalizeAppearance,
+  primaryButtonPaint,
   readStoredAppearance,
   type Appearance,
 } from "./appearance";
@@ -31,6 +32,11 @@ export function applyThemeTokens(tokens: ThemeTokens, root: HTMLElement) {
     root.style.setProperty(cssVarName(key), hexToRgbChannels(hex));
     root.style.setProperty(cssHexVarName(key), hex);
   }
+  const paint = primaryButtonPaint(tokens);
+  root.style.setProperty("--m-btn-primary-bg", hexToRgbChannels(paint.bg));
+  root.style.setProperty("--m-btn-primary-bg-hex", paint.bg);
+  root.style.setProperty("--m-btn-primary-fg", hexToRgbChannels(paint.fg));
+  root.style.setProperty("--m-btn-primary-fg-hex", paint.fg);
 }
 
 export function applyThemeToDocument(themeId: unknown, appearance?: Appearance) {
@@ -86,6 +92,11 @@ function bootstrapScript(): string {
     map[COLOR_SCHEMES[i].id] = COLOR_SCHEMES[i].tokens;
   }
   const keys = THEME_TOKEN_KEYS.slice();
+  const paintById: Record<string, { bg: string; fg: string }> = {};
+  for (let i = 0; i < COLOR_SCHEMES.length; i++) {
+    paintById[COLOR_SCHEMES[i].id] = primaryButtonPaint(COLOR_SCHEMES[i].tokens);
+  }
+  paintById["login-gate"] = primaryButtonPaint(LOGIN_GATE_TOKENS);
   return (
     "(function(){try{" +
     "var KEY=" +
@@ -117,6 +128,10 @@ function bootstrapScript(): string {
     "r.setAttribute('data-color-scheme',gate?'login-gate':(THEMES[id]?id:DEFAULT));" +
     "if(mode==='light'&&!gate)return;" +
     "for(var i=0;i<KEYS.length;i++){var k=KEYS[i];r.style.setProperty(v(k),ch(t[k]));r.style.setProperty(v(k)+'-hex',t[k])}" +
+    "var PAINT=" +
+    JSON.stringify(paintById) +
+    ";var pid=gate?'login-gate':(THEMES[id]?id:DEFAULT);var p=PAINT[pid];" +
+    "if(p){r.style.setProperty('--m-btn-primary-bg',ch(p.bg));r.style.setProperty('--m-btn-primary-bg-hex',p.bg);r.style.setProperty('--m-btn-primary-fg',ch(p.fg));r.style.setProperty('--m-btn-primary-fg-hex',p.fg)}" +
     "}catch(e){}})();"
   );
 }

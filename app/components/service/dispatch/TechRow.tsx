@@ -2,7 +2,7 @@
 
 import type { DragEvent } from "react";
 import type { BoardJobDto, BoardTechnicianDto } from "../../../lib/service/jobsModel";
-import { TECH_COL_PX } from "../../../lib/service/dispatch";
+import { layoutJobOnBoard, TECH_COL_PX, workingHoursBand } from "../../../lib/service/dispatch";
 import { techAvatarStyle } from "../jobs/statusColors";
 import JobBlock from "./JobBlock";
 
@@ -17,8 +17,12 @@ export default function TechRow({
   jobs,
   hours,
   pxPerHour,
+  dateYmd,
+  timezone,
+  gridStart,
   dayStart,
-  dayHours,
+  dayEnd,
+  gridHours,
   overlapIds,
   loadCap,
   canDrag,
@@ -32,8 +36,12 @@ export default function TechRow({
   jobs: BoardJobDto[];
   hours: number[];
   pxPerHour: number;
+  dateYmd: string;
+  timezone: string;
+  gridStart: number;
   dayStart: number;
-  dayHours: number;
+  dayEnd: number;
+  gridHours: number;
   overlapIds: Record<string, boolean>;
   loadCap: number;
   canDrag: boolean;
@@ -46,6 +54,7 @@ export default function TechRow({
   const hue = tech.colorHue == null ? 200 : tech.colorHue;
   const avatar = techAvatarStyle(hue);
   const loadPct = loadCap > 0 ? Math.min(100, (tech.bookedHours / loadCap) * 100) : 0;
+  const band = workingHoursBand(dayStart, dayEnd, gridStart, pxPerHour);
   return (
     <div
       className="relative flex border-t border-m-border"
@@ -74,26 +83,33 @@ export default function TechRow({
           </div>
         </div>
       </div>
-      <div className="relative" style={{ width: dayHours * pxPerHour, minHeight: rowHeight }}>
+      <div className="relative" style={{ width: gridHours * pxPerHour, minHeight: rowHeight }}>
         {hours.map(function (h, i) {
+          const off = h < dayStart || h >= dayEnd;
           return (
             <div
               key={h}
-              className="absolute top-0 bottom-0 border-l border-m-border/60"
+              className={"absolute top-0 bottom-0 border-l border-m-border/60" + (off ? " svc-offhours" : "")}
               style={{ left: i * pxPerHour }}
             />
           );
         })}
+        <div
+          className="svc-hours-band pointer-events-none absolute top-0 bottom-0"
+          style={{ left: band.left, width: band.width }}
+        />
         {jobs.map(function (job) {
-          const start = Math.max(job.startHour, dayStart);
-          const left = (start - dayStart) * pxPerHour + 2;
-          const width = job.durationHours * pxPerHour - 4;
+          const laid = layoutJobOnBoard(job, dateYmd, timezone, gridStart, pxPerHour);
+          if (!laid) return null;
           return (
             <JobBlock
               key={job.id}
               job={job}
-              left={left}
-              width={width}
+              left={laid.left}
+              width={laid.width}
+              displayStartHour={laid.slice.startHour}
+              continuesBefore={laid.slice.continuesBefore}
+              continuesAfter={laid.slice.continuesAfter}
               overlapping={!!overlapIds[job.id]}
               draggable={canDrag}
               roomy={roomy}

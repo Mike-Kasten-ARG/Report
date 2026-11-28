@@ -30,3 +30,7 @@ test("USER_MASTER_CHANGE is a dedicated filterable action with a readable label"
   const list = readFileSync(join(root, "app/lib/audit/list.ts"), "utf8");
   assert.match(list, /AUDIT_ACTION_OPTIONS/);
 });
+
+test("SERVICE_ESTIMATE_REVISE is reserved for part D", function () {
+  assert.equal(AUDIT_ACTIONS.SERVICE_ESTIMATE_REVISE, "service.estimate.revise");
+});

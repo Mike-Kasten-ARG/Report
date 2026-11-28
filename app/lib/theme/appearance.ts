@@ -144,6 +144,35 @@ export function contrastRatio(foreground: string, background: string) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+/** Darken fill used when white-on-accent fails AA (classic-teal / login-gate / midnight-blue). */
+export const AA_DARK_PRIMARY_FILL = "#1565c0";
+export const AA_DARK_PRIMARY_ON = "#ffffff";
+
+export function blendHexOver(fgHex: string, bgHex: string, alpha: number) {
+  const fg = hexToRgb(fgHex);
+  const bg = hexToRgb(bgHex);
+  return rgbToHex(alpha * fg.r + (1 - alpha) * bg.r, alpha * fg.g + (1 - alpha) * bg.g, alpha * fg.b + (1 - alpha) * bg.b);
+}
+
+/** Text-on-fill after `hover:opacity-90` composites the whole button onto `surface`. */
+export function contrastOnHover(ink: string, fill: string, surface: string, opacity = 0.9) {
+  return contrastRatio(blendHexOver(ink, surface, opacity), blendHexOver(fill, surface, opacity));
+}
+
+export type PrimaryButtonPaint = { bg: string; fg: string };
+
+/**
+ * Dark primary fill/ink. Keep the scheme accent when onAccent already meets 4.5:1.
+ * Only classic-teal, login-gate, and midnight-blue (white-on-accent fails) get a darker
+ * fill, always paired with white so dark ink cannot land on #1565c0.
+ */
+export function primaryButtonPaint(tokens: ThemeTokens): PrimaryButtonPaint {
+  if (contrastRatio(tokens.onAccent, tokens.accent) >= 4.5) {
+    return { bg: tokens.accent, fg: tokens.onAccent };
+  }
+  return { bg: AA_DARK_PRIMARY_FILL, fg: AA_DARK_PRIMARY_ON };
+}
+
 function rgbToHex(r: number, g: number, b: number) {
   function byte(n: number) {
     const h = Math.max(0, Math.min(255, Math.round(n))).toString(16);

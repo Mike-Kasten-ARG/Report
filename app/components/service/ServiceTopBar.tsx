@@ -12,9 +12,10 @@ export function ServiceNewJobButton({ compact = false }: { compact?: boolean }) 
       href={SERVICE_NEW_JOB_HREF}
       data-testid="service-new-job"
       className={
-        compact
-          ? "inline-flex h-11 shrink-0 items-center rounded-lg bg-m-accent px-3 text-sm font-semibold text-m-on-accent hover:opacity-90"
-          : "inline-flex h-10 items-center gap-1 rounded-lg bg-m-accent px-4 text-sm font-semibold text-m-on-accent hover:opacity-90"
+        (compact
+          ? "inline-flex h-11 shrink-0 items-center rounded-lg bg-m-btn-primary px-3 text-sm font-semibold text-m-btn-primary-fg hover:opacity-90"
+          : "inline-flex h-10 items-center gap-1 rounded-lg bg-m-btn-primary px-4 text-sm font-semibold text-m-btn-primary-fg hover:opacity-90") +
+        " no-print"
       }
     >
       <span aria-hidden="true">+</span>

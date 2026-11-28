@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  boardGridRange,
+  COMPACT_PX_PER_HOUR,
   dayBoundsUtc,
+  hourColumnIndex,
   instantToZonedHour,
+  jobBlockLayout,
   localDateInTz,
+  visibleJobSlice,
   zonedHourToInstant,
 } from "./dispatch";
 
@@ -70,4 +75,60 @@ test("results are independent of process.env.TZ", function () {
   assert.equal(a, "2026-11-27T13:00:00.000Z");
   assert.equal(b, "2026-11-27");
   assert.ok(process.env.TZ === "UTC" || process.env.TZ === "America/New_York" || !process.env.TZ || true);
+});
+
+test("DST spring-forward: 1 AM job is not in the 7 AM column; 8 AM stays at 8", function () {
+  const tz = "America/New_York";
+  const day = "2026-03-08";
+  const px = COMPACT_PX_PER_HOUR;
+  const early = {
+    scheduledStart: zonedHourToInstant(day, 1, tz).toISOString(),
+    durationHours: 2,
+    startHour: 1,
+  };
+  const inside = {
+    scheduledStart: zonedHourToInstant(day, 8, tz).toISOString(),
+    durationHours: 2,
+    startHour: 8,
+  };
+  const earlySlice = visibleJobSlice(early.scheduledStart, early.durationHours, day, tz);
+  assert.ok(earlySlice);
+  assert.equal(earlySlice.startHour, 1);
+  const grid = boardGridRange([early, inside], day, tz, 7, 19);
+  assert.equal(grid.gridStart, 1);
+  assert.equal(hourColumnIndex(1, grid.gridStart), 0);
+  assert.equal(hourColumnIndex(7, grid.gridStart), 6);
+  assert.equal(hourColumnIndex(8, grid.gridStart), 7);
+  const eight = visibleJobSlice(inside.scheduledStart, inside.durationHours, day, tz);
+  assert.ok(eight);
+  assert.equal(eight.startHour, 8);
+  const eightBox = jobBlockLayout(eight, grid.gridStart, px);
+  assert.equal(eightBox.left, (8 - 1) * px + 2);
+});
+
+test("DST fall-back: 1 AM job is not in the 7 AM column; 8 AM stays at 8", function () {
+  const tz = "America/New_York";
+  const day = "2026-11-01";
+  const px = COMPACT_PX_PER_HOUR;
+  const early = {
+    scheduledStart: zonedHourToInstant(day, 1, tz).toISOString(),
+    durationHours: 2,
+    startHour: 1,
+  };
+  const inside = {
+    scheduledStart: zonedHourToInstant(day, 8, tz).toISOString(),
+    durationHours: 2,
+    startHour: 8,
+  };
+  const earlySlice = visibleJobSlice(early.scheduledStart, early.durationHours, day, tz);
+  assert.ok(earlySlice);
+  assert.equal(Math.floor(earlySlice.startHour), 1);
+  const grid = boardGridRange([early, inside], day, tz, 7, 19);
+  assert.ok(grid.gridStart <= 1);
+  assert.notEqual(hourColumnIndex(1, grid.gridStart), hourColumnIndex(7, grid.gridStart));
+  const eight = visibleJobSlice(inside.scheduledStart, inside.durationHours, day, tz);
+  assert.ok(eight);
+  assert.equal(eight.startHour, 8);
+  const eightBox = jobBlockLayout(eight, 7, px);
+  assert.equal(eightBox.left, (8 - 7) * px + 2);
 });

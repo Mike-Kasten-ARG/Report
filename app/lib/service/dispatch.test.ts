@@ -11,6 +11,7 @@ import {
   safeTimezone,
   snapHalfHour,
   startTimeOptions,
+  withDayDefaults,
 } from "./dispatch";
 
 test("snapHalfHour rounds to 30 minutes", function () {
@@ -32,6 +33,12 @@ test("dropToStartHour uses grab offset at 64 and 84 px/h", function () {
   assert.equal(dropToStartHour(100, 0, 32, 64, 7, 2, 19), 8);
   assert.equal(dropToStartHour(168, 0, 0, 84, 7, 2, 19), 9);
   assert.equal(dropToStartHour(168, 0, 42, 84, 7, 2, 19), 8.5);
+});
+
+test("dropToStartHour on a widened grid keeps working-hours clamp", function () {
+  assert.equal(dropToStartHour(9 * 64, 0, 0, 64, 7, 2, 19, 1), 10);
+  assert.equal(dropToStartHour(0, 0, 0, 64, 7, 2, 19, 1), 7);
+  assert.equal(dropToStartHour(22 * 64, 0, 0, 64, 7, 2, 19, 1), 17);
 });
 
 test("startTimeOptions for dur 2 from 7–19", function () {
@@ -113,4 +120,26 @@ test("safeTimezone falls back for invalid IANA names", function () {
   assert.equal(safeTimezone("America/Chicago"), "America/Chicago");
   assert.equal(safeTimezone("Not/AZone"), "America/New_York");
   assert.equal(safeTimezone(""), "America/New_York");
+});
+
+test("withDayDefaults: missing settings row is 7–19 America/New_York", function () {
+  assert.deepEqual(withDayDefaults(null), {
+    timezone: "America/New_York",
+    dayStartHour: 7,
+    dayEndHour: 19,
+  });
+  assert.deepEqual(withDayDefaults(undefined), {
+    timezone: "America/New_York",
+    dayStartHour: 7,
+    dayEndHour: 19,
+  });
+  assert.deepEqual(withDayDefaults({}), {
+    timezone: "America/New_York",
+    dayStartHour: 7,
+    dayEndHour: 19,
+  });
+  assert.equal(withDayDefaults({ timezone: "Not/AZone", dayStartHour: Number.NaN }).timezone, "America/New_York");
+  assert.equal(withDayDefaults({ timezone: "Not/AZone" }).dayStartHour, 7);
+  assert.equal(withDayDefaults({ timezone: "Not/AZone" }).dayEndHour, 19);
+  assert.equal(withDayDefaults({ timezone: "America/Chicago", dayStartHour: 6, dayEndHour: 18 }).timezone, "America/Chicago");
 });
