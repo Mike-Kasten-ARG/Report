@@ -35,6 +35,11 @@ test("settings admin UI toggles View cost & margin per technician", function () 
   assert.match(src, /onToggleCostMargin/);
   assert.match(src, /viewCostMargin: !tech\.viewCostMargin/);
   assert.match(src, /showCostMargin/);
+  assert.match(src, /Default \(On\)/);
+  assert.match(src, /Default \(Off\)/);
+  assert.match(src, /viewCostMarginExplicit/);
+  assert.match(src, /overflow-x-auto/);
+  assert.match(src, /min-w-\[40rem\]/);
 });
 
 test("estimate totals and option cards hide cost\/margin when keys are absent", function () {
