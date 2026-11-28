@@ -73,15 +73,16 @@ export async function lookupServiceTech(
 }
 
 /**
- * Any technician-role row for this user in this tenant, including inactive
- * and soft-deleted. Used only when lookupServiceTech found no live row.
+ * Any inactive or soft-deleted service_technicians row for this user in this
+ * tenant, regardless of service_role. Used only when lookupServiceTech found
+ * no live row. A throw must fail closed (never fall through to manager).
  */
-async function hasTechnicianRoleRow(sql: ServiceSql, tenantId: string, userId: string): Promise<boolean> {
+async function hasNonLiveServiceRow(sql: ServiceSql, tenantId: string, userId: string): Promise<boolean> {
   if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) return false;
   const rows = await sql(
     "SELECT 1 FROM public.service_technicians t WHERE " +
       serviceTenantSql("t", "$1") +
-      " AND t.user_id = $2::uuid AND t.service_role = 'technician' LIMIT 1",
+      " AND t.user_id = $2::uuid AND (t.deleted_at IS NOT NULL OR NOT t.active) LIMIT 1",
     [tenantId, userId]
   );
   return !!rows[0];
@@ -116,7 +117,7 @@ export async function requireServiceTenant(
   }
   if (!gated.isMaster && !tech) {
     try {
-      if (await hasTechnicianRoleRow(sql, tenantId, gated.userId)) {
+      if (await hasNonLiveServiceRow(sql, tenantId, gated.userId)) {
         return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
       }
     } catch (e) {

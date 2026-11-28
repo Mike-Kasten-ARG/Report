@@ -143,16 +143,18 @@ test("setRequireServiceSessionForTests is test-only and inert when null", functi
   assert.deepEqual(hits, []);
 });
 
-test("requireServiceTenant 403s a non-Master with only an inactive or deleted technician-role row", function () {
+test("requireServiceTenant 403s a non-Master with only an inactive or deleted service row", function () {
   const body = src("app/lib/service/auth.ts");
-  const start = body.indexOf("async function hasTechnicianRoleRow");
+  const start = body.indexOf("async function hasNonLiveServiceRow");
   const end = body.indexOf("export function serviceRoleCanManage");
   assert.ok(start >= 0 && end > start);
   const fn = body.slice(start, end);
   assert.match(fn, /serviceTenantSql\("t", "\$1"\)/);
-  assert.match(fn, /service_role = 'technician'/);
+  assert.match(fn, /deleted_at IS NOT NULL/);
+  assert.match(fn, /NOT t\.active/);
+  assert.equal(fn.indexOf("service_role = 'technician'"), -1);
   assert.match(fn, /!gated\.isMaster && !tech/);
-  assert.match(fn, /hasTechnicianRoleRow/);
+  assert.match(fn, /hasNonLiveServiceRow/);
   assert.match(fn, /serviceRole: gated\.isMaster \? "manager" : tech \? tech\.serviceRole : "manager"/);
   assert.equal(fn.indexOf("isServiceSetupSqlError"), -1);
 });

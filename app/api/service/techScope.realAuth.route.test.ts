@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { NextResponse } from "next/server";
+import { INTERNAL_ERROR_MESSAGE } from "../../lib/http/internalError";
 import { D_IDS, resetServicePglite, seedEst3101Catalog, seedEst3101Draft } from "../../lib/service/_d_pglite";
-import { setServiceSqlForTests as setASql } from "../../lib/service/db";
+import { SERVICE_SETUP_CODE, SERVICE_SETUP_COPY, setServiceSqlForTests as setASql } from "../../lib/service/db";
 import { setServiceSqlForTests as setDSql } from "../../lib/service/dSql";
 import { TECH_FORBIDDEN } from "../../lib/service/jobsModel";
+import { SERVICE_ROLES, type ServiceRole } from "../../lib/service/types";
 
 type ServiceAuthFail = { ok: false; response: Response };
 type ServiceTenantOk = {
@@ -112,9 +114,12 @@ let LIST_EST: (request: Request) => Promise<Response>;
 let LIST_JOBS: (request: Request) => Promise<Response>;
 let reportsGET: (request: Request) => Promise<Response>;
 let dashboardGET: (request: Request) => Promise<Response>;
+let LIST_INV: (request: Request) => Promise<Response>;
 let settingsGET: (request: Request) => Promise<Response>;
 let settingsPUT: (request: Request) => Promise<Response>;
 let techsGET: (request: Request) => Promise<Response>;
+let techsPATCH: IdHandler;
+let partsPOST: (request: Request) => Promise<Response>;
 
 before(async function () {
   const auth = await import("../../lib/service/auth.ts");
@@ -123,12 +128,15 @@ before(async function () {
   LIST_EST = (await import("./estimates/route.ts")).GET;
   GET_EST = (await import("./estimates/[id]/route.ts")).GET;
   LIST_JOBS = (await import("./jobs/route.ts")).GET;
+  LIST_INV = (await import("./invoices/route.ts")).GET;
+  partsPOST = (await import("./pricebook/parts/route.ts")).POST;
   reportsGET = (await import("./reports/route.ts")).GET;
   dashboardGET = (await import("./dashboard/route.ts")).GET;
   const settings = await import("./settings/route.ts");
   settingsGET = settings.GET;
   settingsPUT = settings.PUT;
   techsGET = (await import("./technicians/route.ts")).GET;
+  techsPATCH = (await import("./technicians/[id]/route.ts")).PATCH;
 });
 
 afterEach(function () {
@@ -247,6 +255,70 @@ async function assertRoute403(fn: (request: Request) => Promise<Response>, path:
   assert.equal(res.status, 403);
 }
 
+const LINK_ROLES: ServiceRole[] = ["manager", "advisor", "dispatcher", "office"];
+
+async function seedCatalogAndTarget(sql: (q: string, p?: unknown[]) => Promise<unknown[]>) {
+  await seedEst3101Catalog(sql);
+  await seedEst3101Draft(sql);
+  await sql(
+    "INSERT INTO public.service_technicians (id, tenant_id, name, user_id, service_role, active) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, 'technician', true)",
+    [TECH_B, D_IDS.tenant, "Tech B", USER_B]
+  );
+}
+
+async function upsertActorRow(
+  sql: (q: string, p?: unknown[]) => Promise<unknown[]>,
+  role: ServiceRole,
+  opts: { active: boolean; deleted: boolean }
+) {
+  await sql("DELETE FROM public.service_technicians WHERE user_id = $1::uuid", [USER_A]);
+  await sql(
+    "INSERT INTO public.service_technicians (id, tenant_id, name, user_id, service_role, active, deleted_at) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, " +
+      (opts.deleted ? "now()" : "NULL") +
+      ")",
+    [TECH_A, D_IDS.tenant, role, USER_A, role, opts.active]
+  );
+}
+
+async function assertDeniedWritesAndReads(label: string): Promise<void> {
+  await assertAuth403("/api/service/jobs");
+  await assertAuth403("/api/service/estimates");
+  await assertRoute403(LIST_JOBS, "/api/service/jobs");
+  await assertRoute403(LIST_EST, "/api/service/estimates");
+  await assertRoute403(LIST_INV, "/api/service/invoices");
+  const put = await jsonStatus(
+    await settingsPUT(
+      req("/api/service/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ laborCost: 99, targetMargin: 0.4 }),
+      })
+    )
+  );
+  assert.equal(put.status, 403, label + " settings PUT");
+  const patched = await jsonStatus(
+    await techsPATCH(
+      req("/api/service/technicians/" + TECH_B, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ viewCostMargin: true }),
+      }),
+      { params: { id: TECH_B } }
+    )
+  );
+  assert.equal(patched.status, 403, label + " viewCostMargin PATCH");
+  const created = await jsonStatus(
+    await partsPOST(
+      req("/api/service/pricebook/parts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sku: "CAP-X", name: "Cap", cost: 9, price: 40, laborHours: 0.2 }),
+      })
+    )
+  );
+  assert.equal(created.status, 403, label + " pricebook POST");
+}
+
 test("real requireServiceTenant: inactive technician-role row is 403 on jobs and estimates", async function () {
   const sql = await resetServicePglite();
   setSql(sql);
@@ -280,21 +352,103 @@ test("real requireServiceTenant: deleted technician-role row is 403 on jobs and 
   assert.equal(own.status, 403);
 });
 
-test("real requireServiceTenant: technician-role lookup throw is fail-closed", async function () {
+test("real requireServiceTenant: non-live service-row lookup throw is fail-closed", async function () {
   asNonMasterTech();
-  setSql(async function (q) {
-    if (String(q).indexOf("service_role = 'technician'") >= 0) {
-      throw new Error("technician-role lookup failed");
+  const leaked = "non-live lookup failed";
+  async function assertClosed(
+    status: number,
+    err: unknown,
+    errorText: string,
+    code?: string
+  ): Promise<void> {
+    setSql(async function (q) {
+      if (String(q).indexOf("deleted_at IS NULL AND active") >= 0) return [];
+      throw err;
+    });
+    const actor = await requireServiceTenant(req("/api/service/jobs"));
+    assert.equal(actor.ok, false);
+    if (actor.ok) {
+      assert.notEqual(actor.serviceRole, "manager");
+      return;
     }
-    return [];
-  });
-  const actor = await requireServiceTenant(req("/api/service/jobs"));
-  assert.equal(actor.ok, false);
-  if (actor.ok) {
-    assert.notEqual(actor.serviceRole, "manager");
-    return;
+    assert.equal(actor.response.status, status);
+    const body = (await actor.response.json()) as Record<string, unknown>;
+    assert.equal(body.error, errorText);
+    if (code) assert.equal(body.code, code);
+    assert.equal(JSON.stringify(body).indexOf(leaked), -1);
   }
-  assert.ok(actor.response.status >= 400);
+  await assertClosed(500, new Error(leaked), INTERNAL_ERROR_MESSAGE);
+  await assertClosed(
+    503,
+    Object.assign(new Error(leaked), { code: "42P01" }),
+    SERVICE_SETUP_COPY,
+    SERVICE_SETUP_CODE
+  );
+});
+
+test("real requireServiceTenant: inactive manager-only link gets 403 on cost & margin writes", async function () {
+  const sql = await resetServicePglite();
+  setSql(sql);
+  await seedCatalogAndTarget(sql);
+  asNonMasterTech();
+  await upsertActorRow(sql, "manager", { active: false, deleted: false });
+  await assertDeniedWritesAndReads("inactive manager");
+});
+
+test("real requireServiceTenant: inactive or deleted office-role rows fail closed", async function () {
+  const sql = await resetServicePglite();
+  setSql(sql);
+  await seedCatalogAndTarget(sql);
+  asNonMasterTech();
+  const states: Array<{ name: string; active: boolean; deleted: boolean }> = [
+    { name: "inactive", active: false, deleted: false },
+    { name: "deleted", active: true, deleted: true },
+  ];
+  for (let r = 0; r < LINK_ROLES.length; r++) {
+    for (let s = 0; s < states.length; s++) {
+      const role = LINK_ROLES[r];
+      const state = states[s];
+      await upsertActorRow(sql, role, { active: state.active, deleted: state.deleted });
+      await assertDeniedWritesAndReads(state.name + " " + role);
+    }
+  }
+});
+
+test("real requireServiceTenant: live row for each service role still authenticates", async function () {
+  const sql = await resetServicePglite();
+  setSql(sql);
+  await seedCatalogAndTarget(sql);
+  asNonMasterTech();
+  for (let i = 0; i < SERVICE_ROLES.length; i++) {
+    const role = SERVICE_ROLES[i];
+    await upsertActorRow(sql, role, { active: true, deleted: false });
+    const actor = await requireServiceTenant(req("/api/service/jobs"));
+    assert.equal(actor.ok, true, "live " + role);
+    if (!actor.ok) return;
+    assert.equal(actor.serviceRole, role);
+    assert.equal(actor.techId, TECH_A);
+    const jobs = await jsonStatus(await LIST_JOBS(req("/api/service/jobs")));
+    assert.equal(jobs.status, 200, "live " + role + " jobs");
+    const estimates = await jsonStatus(await LIST_EST(req("/api/service/estimates")));
+    assert.equal(estimates.status, 200, "live " + role + " estimates");
+    const invoices = await jsonStatus(await LIST_INV(req("/api/service/invoices")));
+    assert.equal(invoices.status, 200, "live " + role + " invoices");
+  }
+});
+
+test("real requireServiceTenant: non-Master with no service row is still manager", async function () {
+  const sql = await resetServicePglite();
+  setSql(sql);
+  await seedCatalogAndTarget(sql);
+  asNonMasterTech();
+  const actor = await requireServiceTenant(req("/api/service/jobs"));
+  assert.equal(actor.ok, true);
+  if (!actor.ok) return;
+  assert.equal(actor.isMaster, false);
+  assert.equal(actor.serviceRole, "manager");
+  assert.equal(actor.techId, null);
+  const jobs = await jsonStatus(await LIST_JOBS(req("/api/service/jobs")));
+  assert.equal(jobs.status, 200);
 });
 
 test("real requireServiceTenant: Master linked to a tech row still resolves to manager", async function () {
@@ -318,4 +472,36 @@ test("real requireServiceTenant: Master linked to a tech row still resolves to m
 
   const reports = await jsonStatus(await reportsGET(req("/api/service/reports")));
   assert.equal(reports.status, 200);
+});
+
+test("real requireServiceTenant: Master is unchanged with or without linked rows", async function () {
+  const sql = await resetServicePglite();
+  setSql(sql);
+  await seedCatalogAndTarget(sql);
+  asMasterLinkedToTech();
+
+  async function assertMaster(label: string, techId: string | null): Promise<void> {
+    const actor = await requireServiceTenant(req("/api/service/jobs"));
+    assert.equal(actor.ok, true, label);
+    if (!actor.ok) return;
+    assert.equal(actor.isMaster, true, label);
+    assert.equal(actor.serviceRole, "manager", label);
+    assert.equal(actor.techId, techId, label);
+    const jobs = await jsonStatus(await LIST_JOBS(req("/api/service/jobs")));
+    assert.equal(jobs.status, 200, label + " jobs");
+    const estimates = await jsonStatus(await LIST_EST(req("/api/service/estimates")));
+    assert.equal(estimates.status, 200, label + " estimates");
+    const invoices = await jsonStatus(await LIST_INV(req("/api/service/invoices")));
+    assert.equal(invoices.status, 200, label + " invoices");
+    const reports = await jsonStatus(await reportsGET(req("/api/service/reports")));
+    assert.equal(reports.status, 200, label + " reports");
+  }
+
+  await assertMaster("no row", null);
+  await upsertActorRow(sql, "technician", { active: true, deleted: false });
+  await assertMaster("live technician", TECH_A);
+  await upsertActorRow(sql, "manager", { active: false, deleted: false });
+  await assertMaster("inactive manager", null);
+  await upsertActorRow(sql, "office", { active: true, deleted: true });
+  await assertMaster("deleted office", null);
 });
