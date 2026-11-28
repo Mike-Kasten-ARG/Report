@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { demoJson } from "../../lib/demo/session";
 import { serviceHttpResponse } from "../../lib/service/db";
 import { requireServiceTenant } from "../../lib/service/dAuth";
+import { getSql } from "../../lib/service/dSql";
+import { serviceJsonPayload } from "../../lib/service/costMarginAccess";
 import type { ServiceRole } from "../../lib/service/types";
 import { writeAuditEvent, auditActorFromTenant } from "../../lib/audit";
 
@@ -41,7 +43,7 @@ export async function withServiceWrite<T>(
       serviceRole: scoped.serviceRole,
       isMaster: scoped.isMaster,
     });
-    return demoJson(data);
+    return demoJson(await serviceJsonPayload(scoped, data, getSql()));
   } catch (e: unknown) {
     return serviceHttpResponse(e, logLabel);
   }

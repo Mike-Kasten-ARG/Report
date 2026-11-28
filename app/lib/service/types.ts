@@ -138,6 +138,8 @@ export type ServiceTechnicianRow = Stamps &
     active: boolean;
     sortOrder: number;
     externalRef: string | null;
+    /** Resolved "View cost & margin" access. Absent on GET for non-managers. */
+    viewCostMargin?: boolean;
   };
 
 export type ServiceCustomerRow = Stamps &
@@ -522,6 +524,7 @@ export type ServiceTechnicianInput = {
   active?: boolean;
   sortOrder?: number;
   userId?: Uuid | null;
+  viewCostMargin?: boolean;
 };
 export type ServiceTechniciansResponse = { technicians: ServiceTechnicianRow[] };
 

@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { demoJson } from "../demo/session";
 import { requireServiceTenant, serviceRoleCanManage, type ServiceTenantOk } from "./auth";
+import { serviceJsonPayload } from "./costMarginAccess";
 import { getServiceSql, serviceHttpResponse, type ServiceSql } from "./db";
 
 export type ServiceManageKind = "settings" | "technicians";
@@ -23,9 +24,10 @@ export async function serviceApi(
     return NextResponse.json({ error: error }, { status: 403 });
   }
   try {
-    const body = await fn(auth, getServiceSql());
+    const sql = getServiceSql();
+    const body = await fn(auth, sql);
     if (body instanceof NextResponse) return body;
-    return demoJson(body);
+    return demoJson(await serviceJsonPayload(auth, body, sql));
   } catch (e) {
     return serviceHttpResponse(e, logLabel);
   }

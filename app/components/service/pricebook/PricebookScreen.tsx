@@ -11,15 +11,15 @@ import {
 import { btnGhost, btnPrimary, inputClass, inputNarrow, ServiceError, ServiceHeading, tdClass, thClass, UiLoading } from "../b/_ui";
 
 type Tab = "models" | "parts" | "services";
-type Settings = { laborRate: number; laborCost: number; taxRate: number; targetMargin: number };
-type Part = { id: string; sku: string; name: string; category: string; unit: string | null; cost: number; price: number; laborHours: number; installedPrice: number; margin: number; usedIn: string[]; warrantyMonths: number };
-type ServiceRow = { id: string; sku: string; name: string; cost: number; price: number; laborHours: number };
+type Settings = { laborRate: number; laborCost?: number; taxRate: number; targetMargin?: number };
+type Part = { id: string; sku: string; name: string; category: string; unit: string | null; cost?: number; price: number; laborHours: number; installedPrice: number; margin?: number; usedIn: string[]; warrantyMonths: number };
+type ServiceRow = { id: string; sku: string; name: string; cost?: number; price: number; laborHours: number };
 type BomLine = { partId: string; sku: string; name: string; qty: number; repairPrice: number; partPrice: number; laborHours: number; unit?: "lb" | null };
-type Model = { id: string; sku: string; brand: string | null; name: string; cost: number; price: number; installHours: number; componentCount: number; replaceTotal: number; allPartsRepaired: number; allPartsPctOfReplace: number | null; margin: number; bom: BomLine[] };
+type Model = { id: string; sku: string; brand: string | null; name: string; cost?: number; price: number; installHours: number; componentCount: number; replaceTotal: number; allPartsRepaired: number; allPartsPctOfReplace: number | null; margin?: number; bom: BomLine[] };
 
 export default function PricebookScreen() {
   const [tab, setTab] = useState<Tab>("models");
-  const [settings, setSettings] = useState<Settings>({ laborRate: 145, laborCost: 52, taxRate: 0.07, targetMargin: 0.5 });
+  const [settings, setSettings] = useState<Settings>({ laborRate: 145, taxRate: 0.07 });
   const [parts, setParts] = useState<Part[]>([]);
   const [services, setServices] = useState<ServiceRow[]>([]);
   const [models, setModels] = useState<Model[]>([]);
@@ -106,6 +106,9 @@ export default function PricebookScreen() {
 
   if (loading && !parts.length && !models.length && !services.length) return <UiLoading label="Loading pricebook" />;
 
+  const showCost = Object.prototype.hasOwnProperty.call(settings, "laborCost");
+  const modelCols = showCost ? 7 : 6;
+
   return (
     <div>
       {error ? <div className="mb-4"><ServiceError title="Pricebook" error={error} status={status} onRetry={load} /></div> : null}
@@ -114,11 +117,15 @@ export default function PricebookScreen() {
         title="Pricebook"
         sub="Equipment is built from components, so a full replacement and a component repair price from the same catalog."
       />
-      <div className="mb-6 grid gap-3 rounded-lg border border-m-border bg-m-card p-4 sm:grid-cols-4">
+      <div className={"mb-6 grid gap-3 rounded-lg border border-m-border bg-m-card p-4 " + (showCost ? "sm:grid-cols-4" : "sm:grid-cols-2")}>
         <div><p className="text-xs text-m-text-muted">Labor rate (billed)</p><p className="text-white">{formatMoney(settings.laborRate)}/h</p></div>
-        <div><p className="text-xs text-m-text-muted">Labor cost (burdened)</p><p className="text-white">{formatMoney(settings.laborCost)}/h</p></div>
+        {showCost ? (
+          <div><p className="text-xs text-m-text-muted">Labor cost (burdened)</p><p className="text-white">{formatMoney(settings.laborCost)}/h</p></div>
+        ) : null}
         <div><p className="text-xs text-m-text-muted">Sales tax on materials</p><p className="text-white">{Math.round(settings.taxRate * 10000) / 100}%</p></div>
-        <div><p className="text-xs text-m-text-muted">Target margin</p><p className="text-white">{Math.round(settings.targetMargin * 10000) / 100}%</p></div>
+        {showCost ? (
+          <div><p className="text-xs text-m-text-muted">Target margin</p><p className="text-white">{Math.round((settings.targetMargin || 0) * 10000) / 100}%</p></div>
+        ) : null}
       </div>
       <div className="mb-4 flex flex-wrap gap-2">
         <button type="button" className={tab === "models" ? btnPrimary : btnGhost} onClick={function () { setTab("models"); }}>Equipment ({models.length})</button>
@@ -136,7 +143,9 @@ export default function PricebookScreen() {
               <input className={inputClass} placeholder="Name" value={modelForm.name} onChange={function (e) { setModelForm({ ...modelForm, name: e.target.value }); }} />
               <input className={inputClass} placeholder="SKU" value={modelForm.sku} onChange={function (e) { setModelForm({ ...modelForm, sku: e.target.value }); }} />
               <input className={inputClass} placeholder="Brand" value={modelForm.brand} onChange={function (e) { setModelForm({ ...modelForm, brand: e.target.value }); }} />
-              <input className={inputClass} placeholder="Cost" value={modelForm.cost} onChange={function (e) { setModelForm({ ...modelForm, cost: e.target.value }); }} />
+              {showCost ? (
+                <input className={inputClass} placeholder="Cost" value={modelForm.cost} onChange={function (e) { setModelForm({ ...modelForm, cost: e.target.value }); }} />
+              ) : null}
               <input className={inputClass} placeholder="Price" value={modelForm.price} onChange={function (e) { setModelForm({ ...modelForm, price: e.target.value }); }} />
               <input className={inputClass} placeholder="Install hours" value={modelForm.installHours} onChange={function (e) { setModelForm({ ...modelForm, installHours: e.target.value }); }} />
               <FormSaveError />
@@ -149,7 +158,9 @@ export default function PricebookScreen() {
           <div className="overflow-x-auto rounded-lg border border-m-border">
             <table className="min-w-full text-sm">
               <thead className="bg-m-card"><tr>
-                <th className={thClass}>Model</th><th className={thClass}>Cost</th><th className={thClass}>Price</th><th className={thClass}>Install h</th><th className={thClass}>Replace</th><th className={thClass}>All parts</th><th className={thClass}></th>
+                <th className={thClass}>Model</th>
+                {showCost ? <th className={thClass}>Cost</th> : null}
+                <th className={thClass}>Price</th><th className={thClass}>Install h</th><th className={thClass}>Replace</th><th className={thClass}>All parts</th><th className={thClass}></th>
               </tr></thead>
               <tbody>
                 {models.map(function (row) {
@@ -162,7 +173,9 @@ export default function PricebookScreen() {
                             <span className="block text-xs text-m-text-muted">{row.sku} · {row.componentCount} components</span>
                           </button>
                         </td>
-                        <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.cost} onBlur={function (e) { saveModelField(row.id, "cost", e.target.value); }} /></td>
+                        {showCost ? (
+                          <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.cost} onBlur={function (e) { saveModelField(row.id, "cost", e.target.value); }} /></td>
+                        ) : null}
                         <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.price} onBlur={function (e) { saveModelField(row.id, "price", e.target.value); }} /></td>
                         <td className={tdClass}><input className={inputClass + " w-20"} defaultValue={row.installHours} onBlur={function (e) { saveModelField(row.id, "installHours", e.target.value); }} /></td>
                         <td className={tdClass}>{formatMoney(row.replaceTotal)}</td>
@@ -171,7 +184,7 @@ export default function PricebookScreen() {
                       </tr>
                       {openModel === row.id ? (
                         <tr key={row.id + "-bom"} className="border-t border-m-border bg-m-dark/40">
-                          <td className={tdClass} colSpan={7}>
+                          <td className={tdClass} colSpan={modelCols}>
                             <p className="mb-2 text-xs uppercase text-m-text-muted">Bill of materials</p>
                             {saveError ? <p className="mb-2 text-sm text-alert-critical" role="alert">{saveError}</p> : null}
                             <table className="min-w-full text-sm">
@@ -277,7 +290,9 @@ export default function PricebookScreen() {
                 <option value="">Each</option>
                 <option value="lb">Pound</option>
               </select>
-              <input className={inputClass} placeholder="Cost" value={partForm.cost} onChange={function (e) { setPartForm({ ...partForm, cost: e.target.value }); }} />
+              {showCost ? (
+                <input className={inputClass} placeholder="Cost" value={partForm.cost} onChange={function (e) { setPartForm({ ...partForm, cost: e.target.value }); }} />
+              ) : null}
               <input className={inputClass} placeholder="Price" value={partForm.price} onChange={function (e) { setPartForm({ ...partForm, price: e.target.value }); }} />
               <input className={inputClass} placeholder="Labor h" value={partForm.laborHours} onChange={function (e) { setPartForm({ ...partForm, laborHours: e.target.value }); }} />
               <FormSaveError />
@@ -290,7 +305,9 @@ export default function PricebookScreen() {
           <div className="overflow-x-auto rounded-lg border border-m-border">
             <table className="min-w-full text-sm">
               <thead className="bg-m-card"><tr>
-                <th className={thClass}>Name</th><th className={thClass}>SKU</th><th className={thClass}>Cost</th><th className={thClass}>Price</th><th className={thClass}>Labor h</th><th className={thClass}>Installed</th><th className={thClass}></th>
+                <th className={thClass}>Name</th><th className={thClass}>SKU</th>
+                {showCost ? <th className={thClass}>Cost</th> : null}
+                <th className={thClass}>Price</th><th className={thClass}>Labor h</th><th className={thClass}>Installed</th><th className={thClass}></th>
               </tr></thead>
               <tbody>
                 {parts.map(function (row) {
@@ -298,7 +315,9 @@ export default function PricebookScreen() {
                     <tr key={row.id} className="border-t border-m-border">
                       <td className={tdClass}>{row.name}{row.unit === "lb" ? <span className="ml-1 text-xs text-m-text-muted">per lb</span> : null}</td>
                       <td className={tdClass}>{row.sku}<div className="text-xs text-m-text-muted">{row.category}{row.usedIn.length ? " · " + row.usedIn.join(", ") : ""}</div></td>
-                      <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.cost} onBlur={function (e) { savePartField(row.id, "cost", e.target.value); }} /></td>
+                      {showCost ? (
+                        <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.cost} onBlur={function (e) { savePartField(row.id, "cost", e.target.value); }} /></td>
+                      ) : null}
                       <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.price} onBlur={function (e) { savePartField(row.id, "price", e.target.value); }} /></td>
                       <td className={tdClass}><input className={inputClass + " w-20"} defaultValue={row.laborHours} onBlur={function (e) { savePartField(row.id, "laborHours", e.target.value); }} /></td>
                       <td className={tdClass}>{formatMoney(row.installedPrice)}</td>
@@ -318,7 +337,9 @@ export default function PricebookScreen() {
             <div className="mb-4 grid gap-2 rounded-lg border border-m-border bg-m-card p-4 sm:grid-cols-3">
               <input className={inputClass} placeholder="Name" value={serviceForm.name} onChange={function (e) { setServiceForm({ ...serviceForm, name: e.target.value }); }} />
               <input className={inputClass} placeholder="SKU" value={serviceForm.sku} onChange={function (e) { setServiceForm({ ...serviceForm, sku: e.target.value }); }} />
-              <input className={inputClass} placeholder="Cost" value={serviceForm.cost} onChange={function (e) { setServiceForm({ ...serviceForm, cost: e.target.value }); }} />
+              {showCost ? (
+                <input className={inputClass} placeholder="Cost" value={serviceForm.cost} onChange={function (e) { setServiceForm({ ...serviceForm, cost: e.target.value }); }} />
+              ) : null}
               <input className={inputClass} placeholder="Price" value={serviceForm.price} onChange={function (e) { setServiceForm({ ...serviceForm, price: e.target.value }); }} />
               <input className={inputClass} placeholder="Labor h" value={serviceForm.laborHours} onChange={function (e) { setServiceForm({ ...serviceForm, laborHours: e.target.value }); }} />
               <FormSaveError />
@@ -331,7 +352,9 @@ export default function PricebookScreen() {
           <div className="overflow-x-auto rounded-lg border border-m-border">
             <table className="min-w-full text-sm">
               <thead className="bg-m-card"><tr>
-                <th className={thClass}>Name</th><th className={thClass}>SKU</th><th className={thClass}>Cost</th><th className={thClass}>Price</th><th className={thClass}>Labor h</th><th className={thClass}></th>
+                <th className={thClass}>Name</th><th className={thClass}>SKU</th>
+                {showCost ? <th className={thClass}>Cost</th> : null}
+                <th className={thClass}>Price</th><th className={thClass}>Labor h</th><th className={thClass}></th>
               </tr></thead>
               <tbody>
                 {services.map(function (row) {
@@ -339,7 +362,9 @@ export default function PricebookScreen() {
                     <tr key={row.id} className="border-t border-m-border">
                       <td className={tdClass}>{row.name}</td>
                       <td className={tdClass}>{row.sku}</td>
-                      <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.cost} onBlur={function (e) { saveServiceField(row.id, "cost", e.target.value); }} /></td>
+                      {showCost ? (
+                        <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.cost} onBlur={function (e) { saveServiceField(row.id, "cost", e.target.value); }} /></td>
+                      ) : null}
                       <td className={tdClass}><input className={inputClass + " w-24"} defaultValue={row.price} onBlur={function (e) { saveServiceField(row.id, "price", e.target.value); }} /></td>
                       <td className={tdClass}><input className={inputClass + " w-20"} defaultValue={row.laborHours} onBlur={function (e) { saveServiceField(row.id, "laborHours", e.target.value); }} /></td>
                       <td className={tdClass}><button type="button" className={btnGhost} onClick={async function () { if (!window.confirm("Delete this service?")) return; await patchJson(SERVICE_PRICEBOOK_SERVICES_API + "/" + row.id, "DELETE"); load(); }}>Delete</button></td>

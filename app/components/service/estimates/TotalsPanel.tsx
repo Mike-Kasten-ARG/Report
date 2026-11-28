@@ -18,8 +18,9 @@ export default function TotalsPanel({
     return <aside className="rounded-xl border border-m-border bg-m-card p-4 text-sm text-m-text-muted">Select an option.</aside>;
   }
   const t = option.totals;
-  const tone = marginTone(t.margin, settings.targetMargin);
-  const bar = Math.max(0, Math.min(100, t.margin * 100));
+  const showCost = Object.prototype.hasOwnProperty.call(t, "cost");
+  const tone = showCost ? marginTone(t.margin, settings.targetMargin) : "good";
+  const bar = showCost ? Math.max(0, Math.min(100, t.margin * 100)) : 0;
   return (
     <aside className="rounded-xl border border-m-border bg-m-card p-4">
       <p className="font-semibold">{option.name}</p>
@@ -56,28 +57,36 @@ export default function TotalsPanel({
         </div>
       </dl>
       <div className="mt-4 space-y-1 text-xs text-m-text-muted">
-        <div className="flex justify-between">
-          <span>Your cost (parts + labor)</span>
-          <span className="tabular-nums">{formatMoney(t.cost)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span>Gross profit</span>
-          <span className="tabular-nums">{formatMoney(t.profit)}</span>
-        </div>
+        {showCost ? (
+          <div className="flex justify-between">
+            <span>Your cost (parts + labor)</span>
+            <span className="tabular-nums">{formatMoney(t.cost)}</span>
+          </div>
+        ) : null}
+        {showCost ? (
+          <div className="flex justify-between">
+            <span>Gross profit</span>
+            <span className="tabular-nums">{formatMoney(t.profit)}</span>
+          </div>
+        ) : null}
         <div className="flex justify-between">
           <span>Labor</span>
           <span>{formatHours(t.hrs)}</span>
         </div>
-        <div className="mt-2 h-2 rounded-full bg-white/10">
-          <div
-            className={`h-2 rounded-full ${tone === "good" ? "bg-emerald-400" : tone === "warn" ? "bg-amber-400" : "bg-rose-400"}`}
-            style={{ width: bar + "%" }}
-          />
-        </div>
-        <div className="flex justify-between">
-          <span>{Math.round(t.margin * 1000) / 10}% margin</span>
-          <span>target {Math.round(settings.targetMargin * 100)}%</span>
-        </div>
+        {showCost ? (
+          <div className="mt-2 h-2 rounded-full bg-white/10">
+            <div
+              className={`h-2 rounded-full ${tone === "good" ? "bg-emerald-400" : tone === "warn" ? "bg-amber-400" : "bg-rose-400"}`}
+              style={{ width: bar + "%" }}
+            />
+          </div>
+        ) : null}
+        {showCost ? (
+          <div className="flex justify-between">
+            <span>{Math.round(t.margin * 1000) / 10}% margin</span>
+            <span>target {Math.round(settings.targetMargin * 100)}%</span>
+          </div>
+        ) : null}
       </div>
     </aside>
   );

@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+/**
+ * Mutants for View cost & margin gates. Restores sources after each mutant.
+ * Each gate's strip is removed; the matching test must fail (kill).
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+const tsxCli = require.resolve("tsx/cli");
+
+const FILES = {
+  routeHandler: join(root, "app/lib/service/routeHandler.ts"),
+  bApi: join(root, "app/lib/service/b/api.ts"),
+  dWrite: join(root, "app/api/service/_d.ts"),
+};
+
+const originals = {};
+for (const key of Object.keys(FILES)) originals[key] = readFileSync(FILES[key], "utf8");
+
+function restore() {
+  for (const key of Object.keys(FILES)) writeFileSync(FILES[key], originals[key]);
+}
+
+function patch(key, find, replace, label) {
+  const src = originals[key];
+  if (!src.includes(find)) throw new Error(label + ": needle not found in " + key);
+  writeFileSync(FILES[key], src.split(find).join(replace));
+}
+
+const tests = [
+  "app/lib/service/costMarginAccess.test.ts",
+  "app/lib/service/costMargin.b.api.test.ts",
+  "app/lib/service/costMargin.d.api.test.ts",
+];
+
+function runTests() {
+  const result = spawnSync(
+    process.execPath,
+    [tsxCli, "--test", "--test-timeout=120000", "--test-force-exit", "--experimental-test-module-mocks"].concat(tests),
+    { cwd: root, encoding: "utf8", env: { ...process.env, TZ: "UTC" } }
+  );
+  const out = (result.stdout || "") + (result.stderr || "");
+  const failMatch = out.match(/# fail (\d+)/) || out.match(/info fail (\d+)/) || out.match(/fail (\d+)/);
+  const failCount = failMatch ? Number(failMatch[1]) : 0;
+  const failed = result.status !== 0 || failCount > 0;
+  return { failed: failed, failCount: failCount, out: out.split("\n").slice(-12).join(" | ") };
+}
+
+const mutants = [
+  {
+    id: "CM1",
+    name: "serviceApi strip (settings/technicians)",
+    apply: function () {
+      patch(
+        "routeHandler",
+        "return demoJson(await serviceJsonPayload(auth, body, sql));",
+        "return demoJson(body);",
+        "CM1"
+      );
+    },
+  },
+  {
+    id: "CM2",
+    name: "withServiceRead strip (pricebook GET)",
+    apply: function () {
+      patch(
+        "bApi",
+        "return demoJson(await serviceJsonPayload(scoped, await fn(scoped)));",
+        "return demoJson(await fn(scoped));",
+        "CM2"
+      );
+    },
+  },
+  {
+    id: "CM3",
+    name: "withServiceWrite strip (pricebook POST)",
+    apply: function () {
+      patch(
+        "bApi",
+        "return demoJson(await serviceJsonPayload(scoped, await fn({ ...scoped, request: request })));",
+        "return demoJson(await fn({ ...scoped, request: request }));",
+        "CM3"
+      );
+    },
+  },
+  {
+    id: "CM4",
+    name: "_d withServiceWrite strip (estimates GET)",
+    apply: function () {
+      patch(
+        "dWrite",
+        "return demoJson(await serviceJsonPayload(scoped, data, getSql()));",
+        "return demoJson(data);",
+        "CM4"
+      );
+    },
+  },
+];
+
+restore();
+const baseline = runTests();
+if (baseline.failed) {
+  console.error("baseline red; not running mutants");
+  console.error(baseline.out);
+  process.exit(1);
+}
+console.log("baseline green");
+
+let killed = 0;
+const results = [];
+try {
+  for (let i = 0; i < mutants.length; i++) {
+    const m = mutants[i];
+    restore();
+    m.apply();
+    const run = runTests();
+    const ok = run.failed;
+    if (ok) killed += 1;
+    results.push({ id: m.id, name: m.name, killed: ok, failCount: run.failCount });
+    console.log((ok ? "KILL" : "LIVE") + " " + m.id + " " + m.name + " fail=" + run.failCount);
+    if (!ok) console.log(run.out);
+  }
+} finally {
+  restore();
+}
+
+console.log("killed " + killed + "/" + mutants.length);
+if (killed !== mutants.length) process.exit(1);

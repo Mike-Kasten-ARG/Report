@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { demoJson } from "../../demo/session";
 import { requireServiceTenant, serviceRoleCanManage, type ServiceTenantOk } from "../auth";
+import { serviceJsonPayload } from "../costMarginAccess";
 import { serviceClientError, serviceHttpResponse } from "../db";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export async function withServiceRead(
     if (!scoped.ok) return scoped.response;
     const denied = rejectIfCannotManage(scoped, opts);
     if (denied) return denied;
-    return demoJson(await fn(scoped));
+    return demoJson(await serviceJsonPayload(scoped, await fn(scoped)));
   } catch (e: unknown) {
     return serviceHttpResponse(e, logLabel);
   }
@@ -50,7 +51,7 @@ export async function withServiceWrite(
     if (!scoped.ok) return scoped.response;
     const denied = rejectIfCannotManage(scoped, opts);
     if (denied) return denied;
-    return demoJson(await fn({ ...scoped, request: request }));
+    return demoJson(await serviceJsonPayload(scoped, await fn({ ...scoped, request: request })));
   } catch (e: unknown) {
     return serviceHttpResponse(e, logLabel);
   }
