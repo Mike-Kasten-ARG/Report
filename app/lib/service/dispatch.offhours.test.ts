@@ -140,10 +140,7 @@ test("layout helper: day-1 clip of 22:00+4h is 22:00–24:00 continuesAfter", fu
   assert.equal(box1.width, 2 * PX - 4);
 });
 
-// Helper-only: loadBoard still returns jobs that start on the displayed day, so
-// the board does not paint this 00:00 tail. Day 2 matches main until Coder 1
-// returns spill-in rows.
-test("layout helper only (board does not paint the tail): day-2 clip of 22:00+4h is 00:00–02:00 continuesBefore", function () {
+test("day-2 clip of 22:00+4h is 00:00–02:00 continuesBefore (spill-in tail)", function () {
   const start = zonedHourToInstant(DAY, 22, TZ);
   const next = "2026-11-28";
   const day2 = visibleJobSlice(start, 4, next, TZ);
@@ -203,6 +200,7 @@ test("BoardGrid and DispatchBoardClient use boardGridRange", function () {
   assert.match(gridSrc, /workingHoursBand/);
   assert.match(gridSrc, /grid\.gridStart/);
   assert.match(clientSrc, /boardGridRange/);
+  assert.match(clientSrc, /boardJobsForGrid/);
   assert.match(clientSrc, /grid\.gridStart/);
   assert.match(blockSrc, /formatHour\(displayStartHour\)/);
   assert.doesNotMatch(blockSrc, /formatHour\(job\.startHour\)/);
@@ -461,6 +459,7 @@ test("BoardGrid applies opening scroll via shouldApplyInitialScroll and a view-k
   assert.match(src, /prefers-reduced-motion: reduce/);
   assert.match(src, /aria-hidden="true"/);
   assert.match(blockSrc, /data-job-id=\{job\.id\}/);
+  assert.match(blockSrc, /data-svc-spillin=\{spillIn \? "true" : undefined\}/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /\.svc-offhours-cue:focus-visible/);
   assert.match(css, /outline:\s*2px solid var\(--m-text-hex, #102033\)/);

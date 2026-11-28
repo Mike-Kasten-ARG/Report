@@ -364,9 +364,8 @@ export type BoardLayoutJob = {
  * Cross-midnight work returns the on-this-day piece (22:00–24:00 / 00:00–02:00).
  * Does not clamp into the tenant working-hours window.
  *
- * The day-2 00:00 tail is helper-only until loadBoard returns spill-in jobs
- * (jobs that started the previous day). The board currently matches main:
- * only jobs that start on the displayed day are painted.
+ * Day-2 tails (`continuesBefore`) are painted as display-only spill-in blocks
+ * from `loadBoard().spillIns`. They are not in `jobs` and do not affect bookedHours.
  */
 export function visibleJobSlice(
   scheduledStart: string | Date | null | undefined,
@@ -428,6 +427,49 @@ export function boardGridRange(
   if (gridEnd > 24) gridEnd = 24;
   if (gridEnd <= gridStart) return { gridStart: dayStartHour, gridEnd: dayEndHour };
   return { gridStart: gridStart, gridEnd: gridEnd };
+}
+
+/** Jobs plus display-only spill-in tails, for grid range / opening scroll. Empty spillIns returns `jobs`. */
+export function boardJobsForGrid<T>(board: { jobs: T[]; spillIns?: T[] | null }): T[] {
+  const extra = board.spillIns;
+  if (!extra || extra.length === 0) return board.jobs;
+  return board.jobs.concat(extra);
+}
+
+/** True when the job started before local midnight on `dateYmd` and is still running after it. */
+export function isSpillInOnDay(
+  scheduledStart: string | Date | null | undefined,
+  durationHours: number,
+  dateYmd: string,
+  tz: string
+): boolean {
+  const slice = visibleJobSlice(scheduledStart, durationHours, dateYmd, tz);
+  return !!(slice && slice.continuesBefore);
+}
+
+export function formatShortMonthDay(dateYmd: string, tz: string): string {
+  const instant = zonedHourToInstant(dateYmd, 12, tz);
+  return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(instant);
+}
+
+/** Accessible name for a display-only spill-in tail, e.g. "Job #1060 Alvarez, continued from Nov 26, until 2:00 AM". */
+export function spillInAriaLabel(
+  jobNumber: number,
+  customerLastName: string,
+  previousDateYmd: string,
+  untilHour: number,
+  tz: string
+): string {
+  const who = customerLastName ? " " + customerLastName : "";
+  return (
+    "Job #" +
+    jobNumber +
+    who +
+    ", continued from " +
+    formatShortMonthDay(previousDateYmd, tz) +
+    ", until " +
+    formatHour(untilHour)
+  );
 }
 
 export function hourColumns(gridStart: number, gridEnd: number): number[] {
@@ -587,43 +629,77 @@ export function offHoursCueRevealed(side: "before" | "after", scrollLeft: number
 }
 
 export type OffHoursCueInfo = {
+  /** On-this-day jobs only. Spill-in tails are not counted in cue labels. */
   count: number;
+  /** Spill-in tails that sit before/after the working band. Used as scroll targets, not label counts. */
+  spillInCount: number;
   bandHour: number;
   targetStartHour: number;
   targetEndHour: number;
   targetJobId?: string;
 };
 
+function considerBeforeCue(
+  job: BoardLayoutJob,
+  dateYmd: string,
+  tz: string,
+  dayStartHour: number,
+  state: { count: number; spillInCount: number; earliest: number; earliestEnd: number; targetJobId?: string },
+  isSpillIn: boolean
+) {
+  const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+  if (!slice) return;
+  if (slice.startHour < dayStartHour) {
+    if (isSpillIn) state.spillInCount += 1;
+    else state.count += 1;
+    if (slice.startHour < state.earliest) {
+      state.earliest = slice.startHour;
+      state.earliestEnd = slice.endHour;
+      state.targetJobId = job.id;
+    }
+  }
+}
+
+function considerAfterCue(
+  job: BoardLayoutJob,
+  dateYmd: string,
+  tz: string,
+  dayEndHour: number,
+  state: { count: number; spillInCount: number; latestStart: number; latestEnd: number; targetJobId?: string },
+  isSpillIn: boolean
+) {
+  const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
+  if (!slice) return;
+  if (slice.endHour > dayEndHour) {
+    if (isSpillIn) state.spillInCount += 1;
+    else state.count += 1;
+    if (slice.endHour > state.latestEnd) {
+      state.latestStart = slice.startHour;
+      state.latestEnd = slice.endHour;
+      state.targetJobId = job.id;
+    }
+  }
+}
+
 export function beforeHoursCue(
   jobs: BoardLayoutJob[],
   dateYmd: string,
   tz: string,
-  dayStartHour: number
+  dayStartHour: number,
+  spillIns?: BoardLayoutJob[]
 ): OffHoursCueInfo | null {
-  let count = 0;
-  let earliest = Infinity;
-  let earliestEnd = Infinity;
-  let targetJobId: string | undefined;
-  for (let i = 0; i < jobs.length; i++) {
-    const job = jobs[i];
-    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
-    if (!slice) continue;
-    if (slice.startHour < dayStartHour) {
-      count += 1;
-      if (slice.startHour < earliest) {
-        earliest = slice.startHour;
-        earliestEnd = slice.endHour;
-        targetJobId = job.id;
-      }
-    }
-  }
-  if (count === 0) return null;
+  const state = { count: 0, spillInCount: 0, earliest: Infinity, earliestEnd: Infinity, targetJobId: undefined as string | undefined };
+  for (let i = 0; i < jobs.length; i++) considerBeforeCue(jobs[i], dateYmd, tz, dayStartHour, state, false);
+  const extra = spillIns || [];
+  for (let i = 0; i < extra.length; i++) considerBeforeCue(extra[i], dateYmd, tz, dayStartHour, state, true);
+  if (state.count === 0 && state.spillInCount === 0) return null;
   return {
-    count: count,
+    count: state.count,
+    spillInCount: state.spillInCount,
     bandHour: dayStartHour,
-    targetStartHour: earliest,
-    targetEndHour: earliestEnd,
-    targetJobId: targetJobId,
+    targetStartHour: state.earliest,
+    targetEndHour: state.earliestEnd,
+    targetJobId: state.targetJobId,
   };
 }
 
@@ -631,32 +707,27 @@ export function afterHoursCue(
   jobs: BoardLayoutJob[],
   dateYmd: string,
   tz: string,
-  dayEndHour: number
+  dayEndHour: number,
+  spillIns?: BoardLayoutJob[]
 ): OffHoursCueInfo | null {
-  let count = 0;
-  let latestStart = -Infinity;
-  let latestEnd = -Infinity;
-  let targetJobId: string | undefined;
-  for (let i = 0; i < jobs.length; i++) {
-    const job = jobs[i];
-    const slice = visibleJobSlice(job.scheduledStart, job.durationHours, dateYmd, tz, job.startHour);
-    if (!slice) continue;
-    if (slice.endHour > dayEndHour) {
-      count += 1;
-      if (slice.endHour > latestEnd) {
-        latestStart = slice.startHour;
-        latestEnd = slice.endHour;
-        targetJobId = job.id;
-      }
-    }
-  }
-  if (count === 0) return null;
+  const state = {
+    count: 0,
+    spillInCount: 0,
+    latestStart: -Infinity,
+    latestEnd: -Infinity,
+    targetJobId: undefined as string | undefined,
+  };
+  for (let i = 0; i < jobs.length; i++) considerAfterCue(jobs[i], dateYmd, tz, dayEndHour, state, false);
+  const extra = spillIns || [];
+  for (let i = 0; i < extra.length; i++) considerAfterCue(extra[i], dateYmd, tz, dayEndHour, state, true);
+  if (state.count === 0 && state.spillInCount === 0) return null;
   return {
-    count: count,
+    count: state.count,
+    spillInCount: state.spillInCount,
     bandHour: dayEndHour,
-    targetStartHour: latestStart,
-    targetEndHour: latestEnd,
-    targetJobId: targetJobId,
+    targetStartHour: state.latestStart,
+    targetEndHour: state.latestEnd,
+    targetJobId: state.targetJobId,
   };
 }
 
@@ -666,6 +737,10 @@ export function offHoursCuePlainText(
   bandHour: number,
   compact?: boolean
 ): string {
+  if (count < 1) {
+    if (compact) return side === "before" ? "earlier" : "later";
+    return "continued from previous day";
+  }
   if (compact) {
     return count + (side === "before" ? " earlier" : " later");
   }
