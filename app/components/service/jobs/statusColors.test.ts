@@ -172,7 +172,7 @@ test("cue pill border is ≥3:1 against the page for 11 schemes × Light/Dark", 
 });
 
 test("spill-in notch is ≥3:1 on the card for 11 schemes × Light/Dark", function () {
-  const notch = block(css, ".svc-job-spillin {", ".svc-job-block:focus-visible");
+  const notch = block(css, ".svc-job-spillin {", ".svc-job-spillin.svc-job-continues-before::before");
   assert.match(notch, /box-shadow:\s*inset 4px 0 0 var\(--m-text-hex, #102033\)/);
   assert.doesNotMatch(notch, /--m-border-hex/);
   assert.equal(COLOR_SCHEMES.length, 11);
@@ -185,6 +185,15 @@ test("spill-in notch is ≥3:1 on the card for 11 schemes × Light/Dark", functi
       assert.ok(ratio >= 3, scheme.id + " " + modes[m] + " spill-in notch on card " + ratio.toFixed(2));
     }
   }
+});
+
+test("spill-in continue fade starts after the 4px notch", function () {
+  const fade = block(css, ".svc-job-spillin.svc-job-continues-before::before {", ".svc-job-block:focus-visible");
+  assert.match(fade, /left:\s*4px/);
+  assert.doesNotMatch(fade, /left:\s*0/);
+  assert.doesNotMatch(fade, /display:\s*none/);
+  const generic = block(css, "\n.svc-job-continues-before::before {", ".svc-job-continues-after::after");
+  assert.match(generic, /left:\s*0/);
 });
 
 test("accent-tint chips use theme text at ≥4.5 on 12% tint for 11 schemes × 2 themes", function () {

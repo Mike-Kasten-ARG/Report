@@ -216,6 +216,10 @@ html[data-theme="light"] {
   box-shadow: inset 4px 0 0 var(--m-text-hex, #102033);
 }
 
+.svc-job-spillin.svc-job-continues-before::before {
+  left: 4px;
+}
+
 .svc-job-block:focus-visible {
   outline: 2px solid var(--m-text-hex, #102033);
   outline-offset: 2px;

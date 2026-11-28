@@ -512,13 +512,33 @@ test("after-cue for a spill-in tail past the band describes later work, not prev
   assert.equal(offHoursCueLabel("before", 0, 7), "← continued from previous day");
 });
 
-test("cue strip mounts only when at least one cue button is shown", function () {
+test("cue strip stays reserved all day from before||after, even after buttons hide", function () {
   assert.equal(offHoursCueStripMounted(false, false), false);
   assert.equal(offHoursCueStripMounted(true, false), true);
   assert.equal(offHoursCueStripMounted(false, true), true);
   assert.equal(offHoursCueStripMounted(true, true), true);
+
   const src = readFileSync(join(repoRoot, "app/components/service/dispatch/BoardGrid.tsx"), "utf8");
-  assert.match(src, /offHoursCueStripMounted\(\!\!\(showBeforeCue && before\),\s*\!\!\(showAfterCue && after\)\)/);
+  assert.match(src, /offHoursCueStripMounted\(\!\!before,\s*\!\!after\)/);
+  assert.doesNotMatch(
+    src,
+    /offHoursCueStripMounted\(\!\!\(showBeforeCue && before\),\s*\!\!\(showAfterCue && after\)\)/
+  );
+
+  const stripStart = src.indexOf('data-svc-offhours-cue-strip="true"');
+  const stripEnd = src.indexOf('data-svc-board-scroll="true"');
+  assert.ok(stripStart >= 0 && stripEnd > stripStart, "cue strip wraps both slots");
+  const strip = src.slice(stripStart, stripEnd);
+  const slots = strip.match(/svc-offhours-cue-slot/g);
+  assert.equal(slots && slots.length, 2);
+  assert.match(strip, /showBeforeCue && before \?/);
+  assert.match(strip, /showAfterCue && after \?/);
+  assert.match(strip, /className="svc-offhours-cue-slot"/);
+
+  const inHours = jobAt(DAY, 8, 2);
+  assert.equal(beforeHoursCue([inHours], DAY, TZ, 7), null);
+  assert.equal(afterHoursCue([inHours], DAY, TZ, 19), null);
+  assert.equal(offHoursCueStripMounted(false, false), false);
 });
 
 test("fractional working hours round the grid outward so columns match the lane", function () {

@@ -206,7 +206,7 @@ export default function BoardGrid({
 
   return (
     <div className="svc-board-frame relative min-w-0 max-w-full">
-      {offHoursCueStripMounted(!!(showBeforeCue && before), !!(showAfterCue && after)) ? (
+      {offHoursCueStripMounted(!!before, !!after) ? (
         <div className="svc-offhours-cue-strip" data-svc-offhours-cue-strip="true">
           {showBeforeCue && before ? (
             <button

@@ -796,10 +796,10 @@ export function offHoursCueAriaLabel(side: "before" | "after", count: number, ba
 }
 
 /**
- * Cue strip is reserved only while a cue button is mounted. In-hours days and
- * days where every cue target is already in view render no strip (same height).
- * Trade-off: scrolling a target out of view can shift layout by ~46px.
+ * Cue strip is reserved for the whole day when off-hours cue info exists
+ * (`before || after`). Hidden buttons leave empty slots of the same footprint,
+ * so nothing shifts within the day. In-hours-only days render no strip.
  */
-export function offHoursCueStripMounted(showBefore: boolean, showAfter: boolean): boolean {
-  return showBefore || showAfter;
+export function offHoursCueStripMounted(hasBefore: boolean, hasAfter: boolean): boolean {
+  return hasBefore || hasAfter;
 }
