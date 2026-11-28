@@ -4,7 +4,6 @@ import { createServiceItem, listServices } from "../../../../lib/service/pricebo
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** D3: technicians may GET the pricebook (read-only). Writes stay SERVICE_B_MANAGE. */
 export async function GET(request: Request) {
   return withServiceRead(request, "service/pricebook/services", async function (auth) {
     const { searchParams } = new URL(request.url);

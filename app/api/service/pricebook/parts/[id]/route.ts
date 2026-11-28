@@ -5,7 +5,6 @@ import { deletePart, getPart, updatePart } from "../../../../../lib/service/pric
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** D3: technicians may GET the pricebook (read-only). Writes stay SERVICE_B_MANAGE. */
 export async function GET(request: Request, context: { params: { id: string } }) {
   return withServiceRead(request, "service/pricebook/parts/id", async function (auth) {
     const part = await getPart(auth.tenantId, context.params.id);
