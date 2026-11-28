@@ -52,6 +52,7 @@ import {
   text,
   ymd,
 } from "./dSql";
+import { pushOwnAssignedJob, pushOwnJobExists } from "./techScope";
 
 function asStatus(value: unknown): EstimateStatus {
   const raw = String(value || "");
@@ -322,29 +323,44 @@ function dtoToInput(line: {
   return { kind: "service", serviceId: String(line.serviceId || ""), qty: line.qty || 1 };
 }
 
-export async function listEstimates(tenantId: string, jobId?: string | null): Promise<EstimateListRow[]> {
+export async function listEstimates(
+  tenantId: string,
+  jobId?: string | null,
+  techId?: string | null
+): Promise<EstimateListRow[]> {
   const sql = getSql();
-  const rows = jobId
-    ? await sql("SELECT e.id, e.number, e.name, e.status, e.job_id, e.presented_at, e.signed_by, e.signed_at, e.created_at,\n e.sold_option_id,\n j.number AS job_number, c.id AS customer_id, c.name AS customer_name\n FROM public.service_estimates e\n JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id\n JOIN public.service_customers c ON c.id = j.customer_id AND c.tenant_id = e.tenant_id\n WHERE e.tenant_id = $1::uuid AND e.deleted_at IS NULL AND e.job_id = $2::uuid\n ORDER BY e.number DESC", [tenantId, jobId])
-    : await sql("SELECT e.id, e.number, e.name, e.status, e.job_id, e.presented_at, e.signed_by, e.signed_at, e.created_at,\n e.sold_option_id,\n j.number AS job_number, c.id AS customer_id, c.name AS customer_name\n FROM public.service_estimates e\n JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id\n JOIN public.service_customers c ON c.id = j.customer_id AND c.tenant_id = e.tenant_id\n WHERE e.tenant_id = $1::uuid AND e.deleted_at IS NULL\n ORDER BY e.number DESC", [tenantId]);
+  const listParams: unknown[] = [tenantId];
+  const jobFilter = jobId || null;
+  if (jobFilter) listParams.push(jobFilter);
+  const ownJob = pushOwnAssignedJob("j", techId, listParams);
+  const rows = jobFilter
+    ? await sql("SELECT e.id, e.number, e.name, e.status, e.job_id, e.presented_at, e.signed_by, e.signed_at, e.created_at,\n e.sold_option_id,\n j.number AS job_number, c.id AS customer_id, c.name AS customer_name\n FROM public.service_estimates e\n JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id\n JOIN public.service_customers c ON c.id = j.customer_id AND c.tenant_id = e.tenant_id\n WHERE e.tenant_id = $1::uuid AND e.deleted_at IS NULL AND e.job_id = $2::uuid" + ownJob + "\n ORDER BY e.number DESC", listParams)
+    : await sql("SELECT e.id, e.number, e.name, e.status, e.job_id, e.presented_at, e.signed_by, e.signed_at, e.created_at,\n e.sold_option_id,\n j.number AS job_number, c.id AS customer_id, c.name AS customer_name\n FROM public.service_estimates e\n JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id\n JOIN public.service_customers c ON c.id = j.customer_id AND c.tenant_id = e.tenant_id\n WHERE e.tenant_id = $1::uuid AND e.deleted_at IS NULL" + ownJob + "\n ORDER BY e.number DESC", listParams);
   if (!rows.length) return [];
   const catalog = await loadCatalog(tenantId);
   const settings = await loadSettings(tenantId);
   const ids = rows.map(function (r) {
     return String(r.id);
   });
-  const optionRows = jobId
+  const optionParams: unknown[] = [tenantId];
+  if (jobFilter) optionParams.push(jobFilter);
+  const ownOpt = pushOwnJobExists("e", techId, optionParams);
+  const optionRows = jobFilter
     ? await sql(
         "SELECT o.* FROM public.service_estimate_options o\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = o.tenant_id\n WHERE " +
           serviceTenantSql("o", "$1") +
-          " AND e.job_id = $2::uuid AND e.deleted_at IS NULL\n ORDER BY o.sort_order, o.created_at",
-        [tenantId, jobId]
+          " AND e.job_id = $2::uuid AND e.deleted_at IS NULL" +
+          ownOpt +
+          "\n ORDER BY o.sort_order, o.created_at",
+        optionParams
       )
     : await sql(
         "SELECT o.* FROM public.service_estimate_options o\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = o.tenant_id\n WHERE " +
           serviceTenantSql("o", "$1") +
-          " AND e.deleted_at IS NULL\n ORDER BY o.sort_order, o.created_at",
-        [tenantId]
+          " AND e.deleted_at IS NULL" +
+          ownOpt +
+          "\n ORDER BY o.sort_order, o.created_at",
+        optionParams
       );
   const idSet: Record<string, boolean> = {};
   for (let i = 0; i < ids.length; i++) idSet[ids[i]] = true;
@@ -469,10 +485,16 @@ function hydrateSnapLines(lines: EstimateLineDto[], locked: boolean): EstimateLi
   });
 }
 
-export async function getEstimate(tenantId: string, estimateId: string): Promise<EstimateDetailDto> {
+export async function getEstimate(
+  tenantId: string,
+  estimateId: string,
+  techId?: string | null
+): Promise<EstimateDetailDto> {
   const id = requireUuid(estimateId, "Estimate not found");
   const sql = getSql();
-  const rows = await sql("SELECT e.*, j.number AS job_number, j.summary AS job_summary, j.job_type, j.status AS job_status,\n j.customer_id, j.location_id,\n c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,\n loc.label AS location_label, loc.address, loc.city, loc.state, loc.zip\n FROM public.service_estimates e\n JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id\n JOIN public.service_customers c ON c.id = j.customer_id AND c.tenant_id = e.tenant_id\n JOIN public.service_locations loc ON loc.id = j.location_id AND loc.tenant_id = e.tenant_id\n WHERE " + serviceTenantSql("e", "$1") + " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1", [tenantId, id]);
+  const getParams: unknown[] = [tenantId, id];
+  const ownJob = pushOwnAssignedJob("j", techId, getParams);
+  const rows = await sql("SELECT e.*, j.number AS job_number, j.summary AS job_summary, j.job_type, j.status AS job_status,\n j.customer_id, j.location_id,\n c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,\n loc.label AS location_label, loc.address, loc.city, loc.state, loc.zip\n FROM public.service_estimates e\n JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id\n JOIN public.service_customers c ON c.id = j.customer_id AND c.tenant_id = e.tenant_id\n JOIN public.service_locations loc ON loc.id = j.location_id AND loc.tenant_id = e.tenant_id\n WHERE " + serviceTenantSql("e", "$1") + " AND e.id = $2::uuid AND e.deleted_at IS NULL" + ownJob + "\n LIMIT 1", getParams);
   if (!rows[0]) throw serviceClientError(404, "Estimate not found");
   const e = rows[0];
   const status = asStatus(e.status);
@@ -619,22 +641,37 @@ export async function loadJobContext(
   };
 }
 
-async function requireJob(tenantId: string, jobId: string): Promise<void> {
+async function requireJob(tenantId: string, jobId: string, techId?: string | null): Promise<void> {
   const sql = getSql();
+  const params: unknown[] = [tenantId, jobId];
+  const ownJob = pushOwnAssignedJob("j", techId, params);
   const rows = await sql(
-    "SELECT j.id FROM public.service_jobs j\n WHERE " + serviceTenantSql("j", "$1") + " AND j.id = $2::uuid AND j.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, jobId]
+    "SELECT j.id FROM public.service_jobs j\n WHERE " +
+      serviceTenantSql("j", "$1") +
+      " AND j.id = $2::uuid AND j.deleted_at IS NULL" +
+      ownJob +
+      "\n LIMIT 1",
+    params
   );
   if (!rows[0]) throw serviceClientError(404, "Job not found");
 }
 
-async function throwIfNotDraft(tenantId: string, estimateId: string, missing: string): Promise<never> {
+async function throwIfNotDraft(
+  tenantId: string,
+  estimateId: string,
+  missing: string,
+  techId?: string | null
+): Promise<never> {
   const sql = getSql();
+  const params: unknown[] = [tenantId, estimateId];
+  const ownSql = pushOwnJobExists("e", techId, params);
   const rows = await sql(
     "SELECT e.status FROM public.service_estimates e\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, estimateId]
+      " AND e.id = $2::uuid AND e.deleted_at IS NULL" +
+      ownSql +
+      "\n LIMIT 1",
+    params
   );
   if (!rows[0]) throw serviceClientError(404, "Estimate not found");
   const status = asStatus(rows[0].status);
@@ -643,13 +680,21 @@ async function throwIfNotDraft(tenantId: string, estimateId: string, missing: st
   throw serviceClientError(404, missing);
 }
 
-async function requireWritableEstimate(tenantId: string, estimateId: string): Promise<EstimateStatus> {
+async function requireWritableEstimate(
+  tenantId: string,
+  estimateId: string,
+  techId?: string | null
+): Promise<EstimateStatus> {
   const sql = getSql();
+  const params: unknown[] = [tenantId, estimateId];
+  const ownSql = pushOwnJobExists("e", techId, params);
   const rows = await sql(
     "SELECT e.status FROM public.service_estimates e\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, estimateId]
+      " AND e.id = $2::uuid AND e.deleted_at IS NULL" +
+      ownSql +
+      "\n LIMIT 1",
+    params
   );
   if (!rows[0]) throw serviceClientError(404, "Estimate not found");
   const status = asStatus(rows[0].status);
@@ -662,12 +707,14 @@ async function requireWritableEstimate(tenantId: string, estimateId: string): Pr
  * Lock the parent estimate (draft CAS) first, then write the child FROM p.
  * Empty p → no child write. Tag makes each lock a single-guard mutant needle.
  */
-function parentLock(statusLine: string): string {
+function parentLock(statusLine: string, techId?: string | null, params?: unknown[]): string {
+  const ownSql = params ? pushOwnJobExists("e", techId, params) : "";
   return (
     "p AS (\n UPDATE public.service_estimates e SET updated_at = clock_timestamp()\n WHERE " +
     serviceTenantSql("e", "$1") +
     " AND e.id = $2::uuid " +
     statusLine +
+    (ownSql ? "\n" + ownSql : "") +
     "\n RETURNING e.id, e.tenant_id\n)"
   );
 }
@@ -696,40 +743,61 @@ function partsJson(parts: Record<string, number> | null | undefined): string {
 
 export async function createEstimate(
   tenantId: string,
-  input: { jobId: string; name?: string; createdBy?: string }
+  input: { jobId: string; name?: string; createdBy?: string },
+  techId?: string | null
 ): Promise<EstimateDetailDto> {
   const jobId = requireUuidParam(input.jobId, "jobId is required");
-  await requireJob(tenantId, jobId);
+  await requireJob(tenantId, jobId, techId);
   const sql = getSql();
   const id = newServiceId();
   const number = await nextNumber(sql, tenantId, "estimate");
   const name = text(input.name, "Estimate");
-  await sql("INSERT INTO public.service_estimates (id, tenant_id, number, job_id, name, status, created_by)\n VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7)", [id, tenantId, number, jobId, name, "draft", text(input.createdBy) || null]);
+  const insertParams: unknown[] = [id, tenantId, number, jobId, name, "draft", text(input.createdBy) || null];
+  const ownJob = pushOwnAssignedJob("j", techId, insertParams);
+  const inserted = await sql(
+    "INSERT INTO public.service_estimates (id, tenant_id, number, job_id, name, status, created_by)\n SELECT $1::uuid, j.tenant_id, $3, j.id, $5, $6, $7\n FROM public.service_jobs j\n WHERE " +
+      serviceTenantSql("j", "$2") +
+      " AND j.id = $4::uuid AND j.deleted_at IS NULL" +
+      ownJob +
+      "\n RETURNING id",
+    insertParams
+  );
+  if (!inserted[0]) throw serviceClientError(404, "Job not found");
   const optionId = newServiceId();
   await sql("INSERT INTO public.service_estimate_options (id, tenant_id, estimate_id, name, discount_pct, sort_order)\n VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6)", [optionId, tenantId, id, "Good", 0, 0]);
-  return getEstimate(tenantId, id);
+  return getEstimate(tenantId, id, techId);
 }
 
-export async function renameEstimate(tenantId: string, estimateId: string, name: string): Promise<EstimateDetailDto> {
+export async function renameEstimate(
+  tenantId: string,
+  estimateId: string,
+  name: string,
+  techId?: string | null
+): Promise<EstimateDetailDto> {
   const id = requireUuid(estimateId, "Estimate not found");
   const sql = getSql();
+  const params: unknown[] = [tenantId, id, text(name, "Estimate")];
+  const ownSql = pushOwnJobExists("e", techId, params);
   const rows = await sql(
     "UPDATE public.service_estimates e\n SET name = $3, updated_at = now()\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.status = 'draft' AND e.deleted_at IS NULL\n RETURNING e.id",
-    [tenantId, id, text(name, "Estimate")]
+      " AND e.id = $2::uuid AND e.status = 'draft' AND e.deleted_at IS NULL" +
+      ownSql +
+      "\n RETURNING e.id",
+    params
   );
-  if (!rows[0]) await throwIfNotDraft(tenantId, id, "Estimate not found");
-  return getEstimate(tenantId, id);
+  if (!rows[0]) await throwIfNotDraft(tenantId, id, "Estimate not found", techId);
+  return getEstimate(tenantId, id, techId);
 }
 
 export async function addOption(
   tenantId: string,
   estimateId: string,
-  input: { name?: string; duplicateFrom?: string | null }
+  input: { name?: string; duplicateFrom?: string | null },
+  techId?: string | null
 ): Promise<EstimateDetailDto> {
   const id = requireUuid(estimateId, "Estimate not found");
-  await requireWritableEstimate(tenantId, id);
+  await requireWritableEstimate(tenantId, id, techId);
   const sql = getSql();
   const maxRows = await sql(
     "SELECT COALESCE(MAX(o.sort_order), -1) AS m FROM public.service_estimate_options o\n WHERE " +
@@ -741,105 +809,125 @@ export async function addOption(
   const names = ["Good", "Better", "Best"];
   const name = text(input.name, names[Math.min(sortOrder, names.length - 1)] || "Option");
   const optionId = newServiceId();
+  const insertParams: unknown[] = [tenantId, id, optionId, name, 0, sortOrder];
   const inserted = await sql(
     "WITH " +
-      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOption") +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOption", techId, insertParams) +
       ",\n wrote AS (\n INSERT INTO public.service_estimate_options (id, tenant_id, estimate_id, name, discount_pct, sort_order)\n SELECT $3::uuid, p.tenant_id, p.id, $4, $5, $6 FROM p\n RETURNING id, estimate_id, tenant_id\n)\n SELECT wrote.id FROM wrote",
-    [tenantId, id, optionId, name, 0, sortOrder]
+    insertParams
   );
-  if (!inserted[0]) await throwIfNotDraft(tenantId, id, "Estimate not found");
+  if (!inserted[0]) await throwIfNotDraft(tenantId, id, "Estimate not found", techId);
   if (input.duplicateFrom) {
     const srcId = requireUuid(input.duplicateFrom, "Option not found");
+    const srcParams: unknown[] = [tenantId, id, srcId];
+    const srcOwn = pushOwnJobExists("e", techId, srcParams);
     const src = await sql(
       "SELECT o.* FROM public.service_estimate_options o\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = o.tenant_id\n WHERE " +
         serviceTenantSql("o", "$1") +
-        " AND e.id = $2::uuid AND e.status = 'draft' AND o.id = $3::uuid\n LIMIT 1",
-      [tenantId, id, srcId]
+        " AND e.id = $2::uuid AND e.status = 'draft' AND o.id = $3::uuid" +
+        srcOwn +
+        "\n LIMIT 1",
+      srcParams
     );
     if (!src[0]) throw serviceClientError(404, "Option not found");
+    const copyParams: unknown[] = [tenantId, id, name || text(src[0].name) + " copy", num(src[0].discount_pct), optionId];
     await sql(
       "WITH " +
-        parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionCopy") +
+        parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionCopy", techId, copyParams) +
         ",\n wrote AS (\n UPDATE public.service_estimate_options o SET name = $3, discount_pct = $4, updated_at = now()\n FROM p\n WHERE " +
         serviceTenantSql("o", "$1") +
         " AND o.id = $5::uuid AND o.estimate_id = p.id AND o.tenant_id = p.tenant_id\n RETURNING o.id, o.estimate_id, o.tenant_id\n)\n SELECT wrote.id FROM wrote",
-      [tenantId, id, name || text(src[0].name) + " copy", num(src[0].discount_pct), optionId]
+      copyParams
     );
+    const lineParams: unknown[] = [tenantId, id, srcId];
+    const lineOwn = pushOwnJobExists("e", techId, lineParams);
     const lines = await sql(
       "SELECT l.* FROM public.service_estimate_lines l\n JOIN public.service_estimate_options o ON o.id = l.option_id AND o.tenant_id = l.tenant_id\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = l.tenant_id\n WHERE " +
         serviceTenantSql("l", "$1") +
-        " AND e.id = $2::uuid AND e.status = 'draft' AND l.option_id = $3::uuid\n ORDER BY l.sort_order",
-      [tenantId, id, srcId]
+        " AND e.id = $2::uuid AND e.status = 'draft' AND l.option_id = $3::uuid" +
+        lineOwn +
+        "\n ORDER BY l.sort_order",
+      lineParams
     );
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       const newLineId = newServiceId();
+      const newLineParams: unknown[] = [
+        tenantId,
+        id,
+        newLineId,
+        optionId,
+        String(line.kind),
+        line.model_id ? String(line.model_id) : null,
+        line.installed_equipment_id ? String(line.installed_equipment_id) : null,
+        line.mode == null ? null : String(line.mode),
+        line.part_id ? String(line.part_id) : null,
+        line.service_id ? String(line.service_id) : null,
+        num(line.qty, 1),
+        num(line.sort_order),
+      ];
       await sql(
         "WITH " +
-          parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionLine") +
+          parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionLine", techId, newLineParams) +
           ",\n wrote AS (\n INSERT INTO public.service_estimate_lines (\n id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, part_id, service_id, qty, sort_order\n ) SELECT $3::uuid, p.tenant_id, $4::uuid, $5,\n $6::uuid, $7::uuid, $8, $9::uuid, $10::uuid, $11, $12 FROM p\n RETURNING id\n)\n SELECT wrote.id FROM wrote",
-        [
-          tenantId,
-          id,
-          newLineId,
-          optionId,
-          String(line.kind),
-          line.model_id ? String(line.model_id) : null,
-          line.installed_equipment_id ? String(line.installed_equipment_id) : null,
-          line.mode == null ? null : String(line.mode),
-          line.part_id ? String(line.part_id) : null,
-          line.service_id ? String(line.service_id) : null,
-          num(line.qty, 1),
-          num(line.sort_order),
-        ]
+        newLineParams
       );
       const parts = await sql(
         "SELECT p.part_id, p.qty FROM public.service_estimate_line_parts p\n WHERE " + serviceTenantSql("p", "$1") + " AND p.line_id = $2::uuid",
         [tenantId, String(line.id)]
       );
       for (let p = 0; p < parts.length; p++) {
+        const partParams: unknown[] = [tenantId, id, newLineId, String(parts[p].part_id), num(parts[p].qty)];
         await sql(
           "WITH " +
-            parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionPart") +
+            parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addOptionPart", techId, partParams) +
             ",\n wrote AS (\n INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty)\n SELECT p.tenant_id, $3::uuid, $4::uuid, $5 FROM p\n RETURNING line_id AS id\n)\n SELECT wrote.id FROM wrote",
-          [tenantId, id, newLineId, String(parts[p].part_id), num(parts[p].qty)]
+          partParams
         );
       }
     }
   }
-  return getEstimate(tenantId, id);
+  return getEstimate(tenantId, id, techId);
 }
 
 export async function updateOption(
   tenantId: string,
   estimateId: string,
   optionId: string,
-  input: { name?: string; discountPct?: number }
+  input: { name?: string; discountPct?: number },
+  techId?: string | null
 ): Promise<EstimateDetailDto> {
   const eid = requireUuid(estimateId, "Estimate not found");
   const oid = requireUuid(optionId, "Option not found");
   const sql = getSql();
   const name = input.name != null ? text(input.name, "Option") : null;
   const discount = input.discountPct != null ? clampDiscountPct(input.discountPct) : null;
+  const params: unknown[] = [tenantId, eid, oid, name, discount];
   const rows = await sql(
     "WITH " +
-      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:updateOption") +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:updateOption", techId, params) +
       ",\n wrote AS (\n UPDATE public.service_estimate_options o\n SET name = COALESCE($4, o.name),\n discount_pct = COALESCE($5, o.discount_pct),\n updated_at = now()\n FROM p\n WHERE " +
       serviceTenantSql("o", "$1") +
       " AND o.id = $3::uuid AND o.estimate_id = p.id AND o.tenant_id = p.tenant_id -- url:updateOption\n RETURNING o.id, o.estimate_id, o.tenant_id\n)\n SELECT wrote.id FROM wrote",
-    [tenantId, eid, oid, name, discount]
+    params
   );
-  if (!rows[0]) await throwIfNotDraft(tenantId, eid, "Option not found");
-  return getEstimate(tenantId, eid);
+  if (!rows[0]) await throwIfNotDraft(tenantId, eid, "Option not found", techId);
+  return getEstimate(tenantId, eid, techId);
 }
 
-export async function deleteOption(tenantId: string, estimateId: string, optionId: string): Promise<EstimateDetailDto> {
+export async function deleteOption(
+  tenantId: string,
+  estimateId: string,
+  optionId: string,
+  techId?: string | null
+): Promise<EstimateDetailDto> {
   const eid = requireUuid(estimateId, "Estimate not found");
   const oid = requireUuid(optionId, "Option not found");
   const sql = getSql();
+  const params: unknown[] = [tenantId, eid, oid];
   const rows = await sql(
     "WITH " +
-      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:deleteOption") +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:deleteOption", techId, params) +
       ",\n" +
       "count_ok AS (\n SELECT 1 AS ok FROM public.service_estimate_options o\n JOIN p ON p.id = o.estimate_id AND p.tenant_id = o.tenant_id\n WHERE " +
       serviceTenantSql("o", "$1") +
@@ -856,19 +944,22 @@ export async function deleteOption(tenantId: string, estimateId: string, optionI
       "deleted AS (\n DELETE FROM public.service_estimate_options o\n USING opt\n WHERE " +
       serviceTenantSql("o", "$1") +
       " AND o.id = opt.id\n RETURNING o.id, o.estimate_id, o.tenant_id\n)\n SELECT deleted.id FROM deleted",
-    [tenantId, eid, oid]
+    params
   );
   if (!rows[0]) {
+    const countParams: unknown[] = [tenantId, eid];
+    const countOwn = pushOwnJobExists("e", techId, countParams);
     const countRows = await sql(
       "SELECT o.id FROM public.service_estimate_options o\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = o.tenant_id\n WHERE " +
         serviceTenantSql("o", "$1") +
-        " AND e.id = $2::uuid AND e.status = 'draft'",
-      [tenantId, eid]
+        " AND e.id = $2::uuid AND e.status = 'draft'" +
+        countOwn,
+      countParams
     );
     if (countRows.length === 1) throw serviceClientError(400, "Cannot delete the last option");
-    await throwIfNotDraft(tenantId, eid, "Option not found");
+    await throwIfNotDraft(tenantId, eid, "Option not found", techId);
   }
-  return getEstimate(tenantId, eid);
+  return getEstimate(tenantId, eid, techId);
 }
 
 export async function addLine(
@@ -884,7 +975,8 @@ export async function addLine(
     serviceId?: string | null;
     qty?: number;
     parts?: Record<string, number> | null;
-  }
+  },
+  techId?: string | null
 ): Promise<EstimateDetailDto> {
   const eid = requireUuid(estimateId, "Estimate not found");
   const oid = requireUuid(optionId, "Option not found");
@@ -902,9 +994,23 @@ export async function addLine(
     [tenantId, oid]
   );
   const lineId = newServiceId();
+  const addParams: unknown[] = [
+    tenantId,
+    eid,
+    oid,
+    lineId,
+    kind,
+    modelId,
+    installedId,
+    mode,
+    partId,
+    serviceId,
+    qty,
+    num(maxRows[0] && maxRows[0].m) + 1,
+  ];
   const rows = await sql(
     "WITH " +
-      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addLine") +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:addLine", techId, addParams) +
       ",\n wrote AS (\n INSERT INTO public.service_estimate_lines (\n id, tenant_id, option_id, kind, model_id, installed_equipment_id, mode, part_id, service_id, qty, sort_order\n ) SELECT $4::uuid, p.tenant_id, o.id, $5,\n $6::uuid, $7::uuid, $8, $9::uuid, $10::uuid, $11, $12\n FROM p\n JOIN public.service_estimate_options o ON o.estimate_id = p.id AND o.tenant_id = p.tenant_id AND o.id = $3::uuid\n WHERE " +
       serviceTenantSql("o", "$1") +
       "\n AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_equipment_models m WHERE " +
@@ -916,20 +1022,7 @@ export async function addLine(
       " AND pt.id = $9::uuid))\n AND ($10::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_services s WHERE " +
       serviceTenantSql("s", "$1") +
       " AND s.id = $10::uuid))\n RETURNING id\n)\n SELECT wrote.id FROM wrote",
-    [
-      tenantId,
-      eid,
-      oid,
-      lineId,
-      kind,
-      modelId,
-      installedId,
-      mode,
-      partId,
-      serviceId,
-      qty,
-      num(maxRows[0] && maxRows[0].m) + 1,
-    ]
+    addParams
   );
   if (!rows[0]) {
     if (partId) {
@@ -962,12 +1055,12 @@ export async function addLine(
       );
       if (!ie[0]) throw serviceClientError(404, "Installed equipment not found");
     }
-    await throwIfNotDraft(tenantId, eid, "Option not found");
+    await throwIfNotDraft(tenantId, eid, "Option not found", techId);
   }
   if (kind === "assembly" && input.parts) {
-    await replaceLineParts(tenantId, eid, lineId, input.parts);
+    await replaceLineParts(tenantId, eid, lineId, input.parts, techId);
   }
-  return getEstimate(tenantId, eid);
+  return getEstimate(tenantId, eid, techId);
 }
 
 export async function updateLine(
@@ -981,7 +1074,8 @@ export async function updateLine(
     serviceId?: string | null;
     modelId?: string | null;
     parts?: Record<string, number> | null;
-  }
+  },
+  techId?: string | null
 ): Promise<EstimateDetailDto> {
   const eid = requireUuid(estimateId, "Estimate not found");
   const lid = requireUuid(lineId, "Line not found");
@@ -990,13 +1084,17 @@ export async function updateLine(
   const serviceId = input.serviceId === undefined ? undefined : input.serviceId ? requireUuid(input.serviceId, "Service not found") : null;
   const modelId = input.modelId === undefined ? undefined : input.modelId ? requireUuid(input.modelId, "Model not found") : null;
   const sql = getSql();
+  const currentParams: unknown[] = [tenantId, eid, lid];
+  const currentOwn = pushOwnJobExists("e", techId, currentParams);
   const current = await sql(
     "SELECT l.kind, l.mode, l.qty, l.part_id, l.service_id, l.model_id\n FROM public.service_estimate_lines l\n JOIN public.service_estimate_options o ON o.id = l.option_id AND o.tenant_id = l.tenant_id\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = l.tenant_id\n WHERE " +
       serviceTenantSql("l", "$1") +
-      " AND l.id = $3::uuid AND e.deleted_at IS NULL AND $2::uuid IS NOT NULL\n LIMIT 1",
-    [tenantId, eid, lid]
+      " AND l.id = $3::uuid AND e.deleted_at IS NULL AND $2::uuid IS NOT NULL" +
+      currentOwn +
+      "\n LIMIT 1",
+    currentParams
   );
-  if (!current[0]) await throwIfNotDraft(tenantId, eid, "Line not found");
+  if (!current[0]) await throwIfNotDraft(tenantId, eid, "Line not found", techId);
   const kind = asKind(current[0].kind);
   const mode = input.mode !== undefined ? (kind === "assembly" ? asMode(input.mode) : null) : current[0].mode;
   const qty = input.qty != null ? Number(input.qty) : num(current[0].qty, 1);
@@ -1004,9 +1102,10 @@ export async function updateLine(
   const nextPart = partId !== undefined ? partId : current[0].part_id ? String(current[0].part_id) : null;
   const nextService = serviceId !== undefined ? serviceId : current[0].service_id ? String(current[0].service_id) : null;
   const nextModel = modelId !== undefined ? modelId : current[0].model_id ? String(current[0].model_id) : null;
+  const updateParams: unknown[] = [tenantId, eid, lid, mode == null ? null : String(mode), qty, nextPart, nextService, nextModel];
   const rows = await sql(
     "WITH " +
-      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:updateLine") +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:updateLine", techId, updateParams) +
       ",\n wrote AS (\n UPDATE public.service_estimate_lines l\n SET mode = $4,\n qty = $5,\n part_id = $6::uuid,\n service_id = $7::uuid,\n model_id = $8::uuid,\n updated_at = now()\n FROM p, public.service_estimate_options o\n WHERE " +
       serviceTenantSql("l", "$1") +
       " AND l.id = $3::uuid AND o.id = l.option_id AND o.tenant_id = l.tenant_id\n AND o.estimate_id = p.id AND o.tenant_id = p.tenant_id -- url:updateLine\n AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_parts pt WHERE " +
@@ -1016,7 +1115,7 @@ export async function updateLine(
       " AND s.id = $7::uuid))\n AND ($8::uuid IS NULL OR EXISTS (SELECT 1 FROM public.service_equipment_models m WHERE " +
       serviceTenantSql("m", "$1") +
       " AND m.id = $8::uuid))\n RETURNING l.id\n)\n SELECT wrote.id FROM wrote",
-    [tenantId, eid, lid, mode == null ? null : String(mode), qty, nextPart, nextService, nextModel]
+    updateParams
   );
   if (!rows[0]) {
     if (nextPart) {
@@ -1040,35 +1139,38 @@ export async function updateLine(
       );
       if (!m[0]) throw serviceClientError(404, "Model not found");
     }
-    await throwIfNotDraft(tenantId, eid, "Line not found");
+    await throwIfNotDraft(tenantId, eid, "Line not found", techId);
   }
-  if (input.parts) await replaceLineParts(tenantId, eid, lid, input.parts);
-  return getEstimate(tenantId, eid);
+  if (input.parts) await replaceLineParts(tenantId, eid, lid, input.parts, techId);
+  return getEstimate(tenantId, eid, techId);
 }
 
 export async function setLineParts(
   tenantId: string,
   estimateId: string,
   lineId: string,
-  parts: Record<string, number>
+  parts: Record<string, number>,
+  techId?: string | null
 ): Promise<EstimateDetailDto> {
   const eid = requireUuid(estimateId, "Estimate not found");
   const lid = requireUuid(lineId, "Line not found");
-  await replaceLineParts(tenantId, eid, lid, parts);
-  return getEstimate(tenantId, eid);
+  await replaceLineParts(tenantId, eid, lid, parts, techId);
+  return getEstimate(tenantId, eid, techId);
 }
 
 async function replaceLineParts(
   tenantId: string,
   estimateId: string,
   lineId: string,
-  parts: Record<string, number>
+  parts: Record<string, number>,
+  techId?: string | null
 ): Promise<void> {
   const json = partsJson(parts);
   const sql = getSql();
+  const params: unknown[] = [tenantId, estimateId, lineId, json];
   const rows = await sql(
     "WITH " +
-      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:setLineParts") +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:setLineParts", techId, params) +
       ",\n line AS (\n SELECT l.id, p.id AS estimate_id, p.tenant_id FROM p\n JOIN public.service_estimate_options o ON o.estimate_id = p.id AND o.tenant_id = p.tenant_id\n JOIN public.service_estimate_lines l ON l.option_id = o.id AND l.tenant_id = p.tenant_id\n WHERE " +
       serviceTenantSql("l", "$1") +
       " AND l.id = $3::uuid\n),\n" +
@@ -1082,7 +1184,7 @@ async function replaceLineParts(
       " AND pr.line_id = line.id\n AND NOT EXISTS (SELECT 1 FROM ok WHERE ok.part_id = pr.part_id)\n RETURNING pr.part_id\n),\n" +
       "ins AS (\n INSERT INTO public.service_estimate_line_parts (tenant_id, line_id, part_id, qty)\n SELECT p.tenant_id, line.id, ok.part_id, ok.qty FROM p, line, ok, gate\n ON CONFLICT (line_id, part_id) DO UPDATE SET qty = EXCLUDED.qty\n RETURNING part_id\n)\n" +
       "SELECT line.id FROM line JOIN gate ON true",
-    [tenantId, estimateId, lineId, json]
+    params
   );
   if (!rows[0]) {
     const wanted = JSON.parse(json) as { part_id: string }[];
@@ -1096,17 +1198,23 @@ async function replaceLineParts(
       );
       if (found.length !== ids.length) throw serviceClientError(404, "Part not found");
     }
-    await throwIfNotDraft(tenantId, estimateId, "Line not found");
+    await throwIfNotDraft(tenantId, estimateId, "Line not found", techId);
   }
 }
 
-export async function deleteLine(tenantId: string, estimateId: string, lineId: string): Promise<EstimateDetailDto> {
+export async function deleteLine(
+  tenantId: string,
+  estimateId: string,
+  lineId: string,
+  techId?: string | null
+): Promise<EstimateDetailDto> {
   const eid = requireUuid(estimateId, "Estimate not found");
   const lid = requireUuid(lineId, "Line not found");
   const sql = getSql();
+  const params: unknown[] = [tenantId, eid, lid];
   const rows = await sql(
     "WITH " +
-      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:deleteLine") +
+      parentLock("AND e.status = 'draft' AND e.deleted_at IS NULL -- lock:deleteLine", techId, params) +
       ",\n line AS (\n SELECT l.id, p.id AS estimate_id, p.tenant_id FROM p\n JOIN public.service_estimate_options o ON o.estimate_id = p.id AND o.tenant_id = p.tenant_id\n JOIN public.service_estimate_lines l ON l.option_id = o.id AND l.tenant_id = p.tenant_id\n WHERE " +
       serviceTenantSql("l", "$1") +
       " AND l.id = $3::uuid -- wrote:deleteLine\n),\n" +
@@ -1116,10 +1224,10 @@ export async function deleteLine(tenantId: string, estimateId: string, lineId: s
       "deleted AS (\n DELETE FROM public.service_estimate_lines l USING line, p -- wrote:deleteLine\n WHERE " +
       serviceTenantSql("l", "$1") +
       " AND l.id = line.id AND line.estimate_id = p.id\n RETURNING l.id\n)\n SELECT deleted.id FROM deleted",
-    [tenantId, eid, lid]
+    params
   );
-  if (!rows[0]) await throwIfNotDraft(tenantId, eid, "Line not found");
-  return getEstimate(tenantId, eid);
+  if (!rows[0]) await throwIfNotDraft(tenantId, eid, "Line not found", techId);
+  return getEstimate(tenantId, eid, techId);
 }
 
 type SnapOptionRow = {
@@ -1210,14 +1318,22 @@ async function computeSnapshotPayload(
   return { options: options, lines: lines };
 }
 
-export async function presentEstimate(tenantId: string, estimateId: string): Promise<EstimateDetailDto> {
+export async function presentEstimate(
+  tenantId: string,
+  estimateId: string,
+  techId?: string | null
+): Promise<EstimateDetailDto> {
   const id = requireUuid(estimateId, "Estimate not found");
   const sql = getSql();
+  const currentParams: unknown[] = [tenantId, id];
+  const currentOwn = pushOwnJobExists("e", techId, currentParams);
   const current = await sql(
     "SELECT e.status, e.updated_at::text AS updated_at FROM public.service_estimates e\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, id]
+      " AND e.id = $2::uuid AND e.deleted_at IS NULL" +
+      currentOwn +
+      "\n LIMIT 1",
+    currentParams
   );
   if (!current[0]) throw serviceClientError(404, "Estimate not found");
   const status = asStatus(current[0].status);
@@ -1226,32 +1342,46 @@ export async function presentEstimate(tenantId: string, estimateId: string): Pro
   }
   const payload = await computeSnapshotPayload(tenantId, id);
   if (presentRaceHookForTests) await presentRaceHookForTests();
+  const presentParams: unknown[] = [
+    tenantId,
+    id,
+    casTimestamp(current[0].updated_at),
+    JSON.stringify(payload.options),
+    JSON.stringify(payload.lines),
+  ];
+  const presentOwn = pushOwnJobExists("est", techId, presentParams);
   const rows = await sql(
     "WITH e AS (\n UPDATE public.service_estimates est\n SET status = 'presented', presented_at = now(), updated_at = clock_timestamp()\n WHERE " +
       serviceTenantSql("est", "$1") +
-      " AND est.id = $2::uuid AND est.status = 'draft' AND est.deleted_at IS NULL AND est.updated_at = $3::timestamptz\n RETURNING est.id\n),\n" +
+      " AND est.id = $2::uuid AND est.status = 'draft' AND est.deleted_at IS NULL AND est.updated_at = $3::timestamptz" +
+      presentOwn +
+      "\n RETURNING est.id\n),\n" +
       "opts AS (\n UPDATE public.service_estimate_options o\n SET snap_subtotal = x.snap_subtotal, snap_discount = x.snap_discount, snap_tax = x.snap_tax,\n snap_total = x.snap_total, snap_cost = x.snap_cost, snap_hours = x.snap_hours,\n snapped_at = x.snapped_at, updated_at = now()\n FROM e, jsonb_to_recordset($4::jsonb) AS x(id uuid, snap_subtotal numeric, snap_discount numeric, snap_tax numeric, snap_total numeric, snap_cost numeric, snap_hours numeric, snapped_at timestamptz)\n WHERE " +
       serviceTenantSql("o", "$1") +
       " AND o.id = x.id AND o.estimate_id = e.id\n RETURNING o.id\n),\n" +
       "lines AS (\n UPDATE public.service_estimate_lines l\n SET snap_title = x.snap_title, snap_detail = x.snap_detail, snap_price = x.snap_price,\n snap_cost = x.snap_cost, snap_materials = x.snap_materials, snap_hours = x.snap_hours, updated_at = now()\n FROM e, jsonb_to_recordset($5::jsonb) AS x(id uuid, snap_title text, snap_detail jsonb, snap_price numeric, snap_cost numeric, snap_materials numeric, snap_hours numeric), public.service_estimate_options o\n WHERE " +
       serviceTenantSql("l", "$1") +
       " AND l.id = x.id AND o.id = l.option_id AND o.estimate_id = e.id AND o.tenant_id = l.tenant_id\n RETURNING l.id\n)\n SELECT e.id FROM e",
-    [tenantId, id, casTimestamp(current[0].updated_at), JSON.stringify(payload.options), JSON.stringify(payload.lines)]
+    presentParams
   );
   if (!rows[0]) {
+    const againParams: unknown[] = [tenantId, id];
+    const againOwn = pushOwnJobExists("e", techId, againParams);
     const again = await sql(
       "SELECT e.status FROM public.service_estimates e\n WHERE " +
         serviceTenantSql("e", "$1") +
-        " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
-      [tenantId, id]
+        " AND e.id = $2::uuid AND e.deleted_at IS NULL" +
+        againOwn +
+        "\n LIMIT 1",
+      againParams
     );
-    if (again[0] && asStatus(again[0].status) === "presented") return getEstimate(tenantId, id);
+    if (again[0] && asStatus(again[0].status) === "presented") return getEstimate(tenantId, id, techId);
     if (again[0] && (asStatus(again[0].status) === "sold" || asStatus(again[0].status) === "declined")) {
       throw serviceClientError(400, "Cannot present a sold or declined estimate");
     }
     throw serviceClientError(409, "Estimate was updated by another request");
   }
-  return getEstimate(tenantId, id);
+  return getEstimate(tenantId, id, techId);
 }
 
 export async function signEstimate(
@@ -1264,7 +1394,8 @@ export async function signEstimate(
     ip?: string | null;
     expectedTotal?: number | string | null;
     snappedAt?: string | null;
-  }
+  },
+  techId?: string | null
 ): Promise<EstimateDetailDto> {
   const id = requireUuid(estimateId, "Estimate not found");
   if (!input.agreed) throw serviceClientError(400, "Approval checkbox is required");
@@ -1278,25 +1409,33 @@ export async function signEstimate(
   const snappedAt = text(input.snappedAt);
   if (!snappedAt) throw serviceClientError(400, "snappedAt is required");
   const sql = getSql();
+  const signParams: unknown[] = [tenantId, id, optionId, signedBy, input.ip || null, snappedAt, expectedTotal];
+  const signOwn = pushOwnJobExists("e", techId, signParams);
   const rows = await sql(
     "UPDATE public.service_estimates e\n SET status = 'sold',\n sold_option_id = $3::uuid,\n signed_by = $4,\n signed_at = now(),\n signature_ip = $5,\n updated_at = now()\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.status = 'presented' AND e.sold_option_id IS NULL AND e.deleted_at IS NULL\n AND EXISTS (\n SELECT 1 FROM public.service_estimate_options o\n WHERE o.id = $3::uuid AND o.estimate_id = e.id AND o.tenant_id = e.tenant_id\n AND o.snapped_at = $6::timestamptz AND o.snap_total = $7::numeric\n )\n RETURNING e.id",
-    [tenantId, id, optionId, signedBy, input.ip || null, snappedAt, expectedTotal]
+      " AND e.id = $2::uuid AND e.status = 'presented' AND e.sold_option_id IS NULL AND e.deleted_at IS NULL" +
+      signOwn +
+      "\n AND EXISTS (\n SELECT 1 FROM public.service_estimate_options o\n WHERE o.id = $3::uuid AND o.estimate_id = e.id AND o.tenant_id = e.tenant_id\n AND o.snapped_at = $6::timestamptz AND o.snap_total = $7::numeric\n )\n RETURNING e.id",
+    signParams
   );
-  if (rows[0]) return getEstimate(tenantId, id);
+  if (rows[0]) return getEstimate(tenantId, id, techId);
+  const againParams: unknown[] = [tenantId, id];
+  const againOwn = pushOwnJobExists("e", techId, againParams);
   const again = await sql(
     "SELECT e.status, e.sold_option_id, e.signed_by FROM public.service_estimates e\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, id]
+      " AND e.id = $2::uuid AND e.deleted_at IS NULL" +
+      againOwn +
+      "\n LIMIT 1",
+    againParams
   );
   if (!again[0]) throw serviceClientError(404, "Estimate not found");
   const status = asStatus(again[0].status);
   if (status === "declined") throw serviceClientError(400, "Cannot sign a declined estimate");
   if (status === "sold") {
     if (String(again[0].sold_option_id || "") === optionId && text(again[0].signed_by) === signedBy) {
-      return getEstimate(tenantId, id);
+      return getEstimate(tenantId, id, techId);
     }
     throw serviceClientError(409, "Estimate was updated by another request");
   }
@@ -1310,49 +1449,73 @@ export async function signEstimate(
   throw serviceClientError(409, "Estimate was updated by another request");
 }
 
-export async function declineEstimate(tenantId: string, estimateId: string): Promise<EstimateDetailDto> {
+export async function declineEstimate(
+  tenantId: string,
+  estimateId: string,
+  techId?: string | null
+): Promise<EstimateDetailDto> {
   const id = requireUuid(estimateId, "Estimate not found");
   const sql = getSql();
+  const declineParams: unknown[] = [tenantId, id];
+  const declineOwn = pushOwnJobExists("e", techId, declineParams);
   const rows = await sql(
     "UPDATE public.service_estimates e\n SET status = 'declined', declined_at = now(), updated_at = now()\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.status IN ('draft', 'presented') AND e.deleted_at IS NULL\n RETURNING e.id",
-    [tenantId, id]
+      " AND e.id = $2::uuid AND e.status IN ('draft', 'presented') AND e.deleted_at IS NULL" +
+      declineOwn +
+      "\n RETURNING e.id",
+    declineParams
   );
-  if (rows[0]) return getEstimate(tenantId, id);
+  if (rows[0]) return getEstimate(tenantId, id, techId);
+  const againParams: unknown[] = [tenantId, id];
+  const againOwn = pushOwnJobExists("e", techId, againParams);
   const again = await sql(
     "SELECT e.status FROM public.service_estimates e\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, id]
+      " AND e.id = $2::uuid AND e.deleted_at IS NULL" +
+      againOwn +
+      "\n LIMIT 1",
+    againParams
   );
   if (!again[0]) throw serviceClientError(404, "Estimate not found");
-  if (asStatus(again[0].status) === "declined") return getEstimate(tenantId, id);
+  if (asStatus(again[0].status) === "declined") return getEstimate(tenantId, id, techId);
   throw serviceClientError(400, "Cannot edit a sold or declined estimate");
 }
 
 /** D1: presented → draft, clear snap_* so prices re-lock on the next present. */
-export async function reviseEstimate(tenantId: string, estimateId: string): Promise<EstimateDetailDto> {
+export async function reviseEstimate(
+  tenantId: string,
+  estimateId: string,
+  techId?: string | null
+): Promise<EstimateDetailDto> {
   const id = requireUuid(estimateId, "Estimate not found");
   const sql = getSql();
+  const reviseParams: unknown[] = [tenantId, id];
+  const reviseOwn = pushOwnJobExists("est", techId, reviseParams);
   const rows = await sql(
     "WITH e AS (\n UPDATE public.service_estimates est\n SET status = 'draft', presented_at = NULL, updated_at = now()\n WHERE " +
       serviceTenantSql("est", "$1") +
-      " AND est.id = $2::uuid AND est.status = 'presented' AND est.deleted_at IS NULL\n RETURNING est.id\n),\n" +
+      " AND est.id = $2::uuid AND est.status = 'presented' AND est.deleted_at IS NULL" +
+      reviseOwn +
+      "\n RETURNING est.id\n),\n" +
       "opts AS (\n UPDATE public.service_estimate_options o\n SET snap_subtotal = NULL, snap_discount = NULL, snap_tax = NULL, snap_total = NULL,\n snap_cost = NULL, snap_hours = NULL, snapped_at = NULL, updated_at = now()\n FROM e\n WHERE " +
       serviceTenantSql("o", "$1") +
       " AND o.estimate_id = e.id\n RETURNING o.id\n),\n" +
       "lines AS (\n UPDATE public.service_estimate_lines l\n SET snap_title = NULL, snap_detail = NULL, snap_price = NULL, snap_cost = NULL,\n snap_materials = NULL, snap_hours = NULL, updated_at = now()\n FROM e, public.service_estimate_options o\n WHERE " +
       serviceTenantSql("l", "$1") +
       " AND o.id = l.option_id AND o.estimate_id = e.id AND o.tenant_id = l.tenant_id\n RETURNING l.id\n)\n SELECT e.id FROM e",
-    [tenantId, id]
+    reviseParams
   );
   if (!rows[0]) {
+    const againParams: unknown[] = [tenantId, id];
+    const againOwn = pushOwnJobExists("e", techId, againParams);
     const again = await sql(
       "SELECT e.status FROM public.service_estimates e\n WHERE " +
         serviceTenantSql("e", "$1") +
-        " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
-      [tenantId, id]
+        " AND e.id = $2::uuid AND e.deleted_at IS NULL" +
+        againOwn +
+        "\n LIMIT 1",
+      againParams
     );
     if (!again[0]) throw serviceClientError(404, "Estimate not found");
     const status = asStatus(again[0].status);
@@ -1361,24 +1524,25 @@ export async function reviseEstimate(tenantId: string, estimateId: string): Prom
     }
     throw serviceClientError(409, "Estimate was updated by another request");
   }
-  return getEstimate(tenantId, id);
+  return getEstimate(tenantId, id, techId);
 }
 
 export async function quickAddEstimate(
   tenantId: string,
-  input: { jobId: string; installedEquipmentId: string; mode: string; createdBy?: string }
+  input: { jobId: string; installedEquipmentId: string; mode: string; createdBy?: string },
+  techId?: string | null
 ): Promise<EstimateDetailDto> {
   const jobId = requireUuidParam(input.jobId, "jobId is required");
   const installedEquipmentId = requireUuidParam(input.installedEquipmentId, "installedEquipmentId is required");
   const mode = asMode(input.mode);
   if (!mode) throw serviceClientError(400, "mode must be full or repair");
-  await requireJob(tenantId, jobId);
+  await requireJob(tenantId, jobId, techId);
   const sql = getSql();
   const equip = await sql(
-    "SELECT ie.id, ie.model_id FROM public.service_installed_equipment ie\n WHERE " +
+    "SELECT ie.id, ie.model_id FROM public.service_installed_equipment ie\n JOIN public.service_jobs j ON j.tenant_id = ie.tenant_id AND j.location_id = ie.location_id AND j.id = $3::uuid\n WHERE " +
       serviceTenantSql("ie", "$1") +
-      " AND ie.id = $2::uuid AND ie.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, installedEquipmentId]
+      " AND ie.id = $2::uuid AND ie.deleted_at IS NULL AND j.deleted_at IS NULL\n LIMIT 1",
+    [tenantId, installedEquipmentId, jobId]
   );
   if (!equip[0]) throw serviceClientError(404, "Installed equipment not found");
   const open = await sql(
@@ -1401,24 +1565,34 @@ export async function quickAddEstimate(
         "A presented estimate already exists on this job. Revise it to edit, or create a new draft from Estimates."
       );
     }
-    const created = await createEstimate(tenantId, {
-      jobId: jobId,
-      name: mode === "full" ? "Replace" : "Repair",
-      createdBy: input.createdBy,
-    });
+    const created = await createEstimate(
+      tenantId,
+      {
+        jobId: jobId,
+        name: mode === "full" ? "Replace" : "Repair",
+        createdBy: input.createdBy,
+      },
+      techId
+    );
     estimateId = created.id;
   }
-  const detail = await getEstimate(tenantId, estimateId);
+  const detail = await getEstimate(tenantId, estimateId, techId);
   const optionId = detail.options[0] && detail.options[0].id;
   if (!optionId) throw serviceClientError(400, "optionId is required");
-  return addLine(tenantId, estimateId, optionId, {
-    kind: "assembly",
-    modelId: equip[0].model_id ? String(equip[0].model_id) : null,
-    installedEquipmentId: installedEquipmentId,
-    mode: mode,
-    qty: 1,
-    parts: {},
-  });
+  return addLine(
+    tenantId,
+    estimateId,
+    optionId,
+    {
+      kind: "assembly",
+      modelId: equip[0].model_id ? String(equip[0].model_id) : null,
+      installedEquipmentId: installedEquipmentId,
+      mode: mode,
+      qty: 1,
+      parts: {},
+    },
+    techId
+  );
 }
 
 export { ymd };

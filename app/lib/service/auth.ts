@@ -17,7 +17,7 @@ import {
   requireExplicitTenantForWrite,
   requireSingleTenantScope,
 } from "../tenant-scope";
-import { getServiceSql, isServiceSetupSqlError, serviceHttpResponse, type ServiceSql } from "./db";
+import { getServiceSql, isServiceSetupSqlError, serviceHttpResponse, serviceTenantSql, type ServiceSql } from "./db";
 import { SERVICE_OPEN_TO_TENANTS } from "./productAccess";
 import { SERVICE_ROLES, type ServiceActor, type ServiceRole } from "./types";
 
@@ -28,6 +28,7 @@ export type ServiceAuthFail = { ok: false; response: NextResponse };
 export async function requireServiceSession(): Promise<
   { ok: true; userId: string; username: string; isMaster: boolean } | ServiceAuthFail
 > {
+  if (sessionForTests) return sessionForTests();
   if (!SERVICE_OPEN_TO_TENANTS) {
     const gated = await requireMasterSession();
     if (!gated.ok) {
@@ -72,6 +73,22 @@ export async function lookupServiceTech(
 }
 
 /**
+ * Any inactive or soft-deleted service_technicians row for this user in this
+ * tenant, regardless of service_role. Used only when lookupServiceTech found
+ * no live row. A throw must fail closed (never fall through to manager).
+ */
+async function hasNonLiveServiceRow(sql: ServiceSql, tenantId: string, userId: string): Promise<boolean> {
+  if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) return false;
+  const rows = await sql(
+    "SELECT 1 FROM public.service_technicians t WHERE " +
+      serviceTenantSql("t", "$1") +
+      " AND t.user_id = $2::uuid AND (t.deleted_at IS NOT NULL OR NOT t.active) LIMIT 1",
+    [tenantId, userId]
+  );
+  return !!rows[0];
+}
+
+/**
  * Gate + single tenant + actor. Masters (and unlinked users) are "manager" (full UI); a login
  * linked to a tech row gets that row's techId (Masters keep "manager" so they can test My Day).
  */
@@ -91,11 +108,21 @@ export async function requireServiceTenant(
   if (!tenantId) {
     return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
   }
+  const sql = (opts && opts.sql) || getServiceSql();
   let tech: { techId: string; serviceRole: ServiceRole } | null = null;
   try {
-    tech = await lookupServiceTech((opts && opts.sql) || getServiceSql(), tenantId, gated.userId);
+    tech = await lookupServiceTech(sql, tenantId, gated.userId);
   } catch (e) {
     return { ok: false, response: serviceHttpResponse(e, "service/auth") };
+  }
+  if (!gated.isMaster && !tech) {
+    try {
+      if (await hasNonLiveServiceRow(sql, tenantId, gated.userId)) {
+        return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+      }
+    } catch (e) {
+      return { ok: false, response: serviceHttpResponse(e, "service/auth") };
+    }
   }
   return {
     ok: true,
@@ -112,4 +139,18 @@ export async function requireServiceTenant(
 /** Writes that only office/manager roles may do (settings, technicians, pricebook edits). */
 export function serviceRoleCanManage(role: ServiceRole): boolean {
   return role === "manager" || role === "office" || role === "dispatcher" || role === "advisor";
+}
+
+type ServiceSessionOk = { ok: true; userId: string; username: string; isMaster: boolean };
+let sessionForTests: (() => Promise<ServiceSessionOk | ServiceAuthFail>) | null = null;
+
+/**
+ * Test-only. Lets a non-Master session reach requireServiceTenant without
+ * flipping SERVICE_OPEN_TO_TENANTS. No-op when null. Does not change the
+ * Master-as-manager mapping in requireServiceTenant.
+ */
+export function setRequireServiceSessionForTests(
+  fn: (() => Promise<ServiceSessionOk | ServiceAuthFail>) | null
+): void {
+  sessionForTests = fn;
 }

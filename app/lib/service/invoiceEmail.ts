@@ -250,9 +250,10 @@ export async function claimInvoiceEmailSend(tenantId: string, invoiceId: string,
 export async function emailInvoiceCsv(
   tenantId: string,
   invoiceId: string,
-  toEmail: unknown
+  toEmail: unknown,
+  techId?: string | null
 ): Promise<{ invoice: InvoiceDetailDto } & ServiceMailResult> {
-  const invoice = await getInvoice(tenantId, invoiceId);
+  const invoice = await getInvoice(tenantId, invoiceId, techId);
   if (invoice.status === "void") throw serviceClientError(400, "Invoice is void");
   const to = asEmailAddress(toEmail);
   if (!to) throw serviceClientError(400, "A valid To email is required");

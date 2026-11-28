@@ -29,6 +29,7 @@ import {
   text,
   ymd,
 } from "./dSql";
+import { pushOwnAssignedJob, pushOwnJobExists } from "./techScope";
 
 /**
  * Statuses that flip to `invoiced` on invoice create.
@@ -88,21 +89,31 @@ export function derivedInvoiceTaxRate(snapTax: number, taxable: number, preferre
   return rounded;
 }
 
-export async function listInvoices(tenantId: string, jobId?: string | null): Promise<InvoiceListRow[]> {
+export async function listInvoices(
+  tenantId: string,
+  jobId?: string | null,
+  techId?: string | null
+): Promise<InvoiceListRow[]> {
   const sql = getSql();
   const jobFilter = jobId ? requireUuid(jobId, "Job not found") : null;
+  const listParams: unknown[] = jobFilter ? [tenantId, jobFilter] : [tenantId];
+  const ownJob = pushOwnAssignedJob("j", techId, listParams);
   const rows = jobFilter
     ? await sql(
         "SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status, i.external_ref,\n j.number AS job_number, c.name AS customer_name\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n WHERE " +
           serviceTenantSql("i", "$1") +
-          " AND i.job_id = $2::uuid AND i.voided_at IS NULL\n ORDER BY i.number DESC",
-        [tenantId, jobFilter]
+          " AND i.job_id = $2::uuid AND i.voided_at IS NULL" +
+          ownJob +
+          "\n ORDER BY i.number DESC",
+        listParams
       )
     : await sql(
         "SELECT i.id, i.number, i.job_id, i.customer_id, i.invoice_date, i.total, i.paid_total, i.status, i.external_ref,\n j.number AS job_number, c.name AS customer_name\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n WHERE " +
           serviceTenantSql("i", "$1") +
-          " AND i.voided_at IS NULL\n ORDER BY i.number DESC",
-        [tenantId]
+          " AND i.voided_at IS NULL" +
+          ownJob +
+          "\n ORDER BY i.number DESC",
+        listParams
       );
   return rows.map(function (r) {
     const total = num(r.total);
@@ -124,14 +135,22 @@ export async function listInvoices(tenantId: string, jobId?: string | null): Pro
   });
 }
 
-export async function getInvoice(tenantId: string, invoiceId: string): Promise<InvoiceDetailDto> {
+export async function getInvoice(
+  tenantId: string,
+  invoiceId: string,
+  techId?: string | null
+): Promise<InvoiceDetailDto> {
   const id = requireUuid(invoiceId, "Invoice not found");
   const sql = getSql();
+  const getParams: unknown[] = [tenantId, id];
+  const ownJob = pushOwnAssignedJob("j", techId, getParams);
   const rows = await sql(
     "SELECT i.*, j.number AS job_number, c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,\n loc.address, loc.city, e.number AS estimate_number, e.signed_by\n FROM public.service_invoices i\n JOIN public.service_customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id\n LEFT JOIN public.service_jobs j ON j.id = i.job_id AND j.tenant_id = i.tenant_id\n LEFT JOIN public.service_locations loc ON loc.id = i.location_id AND loc.tenant_id = i.tenant_id\n LEFT JOIN public.service_estimates e ON e.id = i.estimate_id AND e.tenant_id = i.tenant_id\n WHERE " +
       serviceTenantSql("i", "$1") +
-      " AND i.id = $2::uuid\n LIMIT 1",
-    [tenantId, id]
+      " AND i.id = $2::uuid" +
+      ownJob +
+      "\n LIMIT 1",
+    getParams
   );
   if (!rows[0]) throw serviceClientError(404, "Invoice not found");
   const i = rows[0];
@@ -250,15 +269,20 @@ export function setInvoiceCreateRaceHookForTests(fn: null | (() => Promise<void>
 
 export async function createInvoiceFromSoldEstimate(
   tenantId: string,
-  input: { estimateId: string; createdBy?: string; invoiceDate?: string | null }
+  input: { estimateId: string; createdBy?: string; invoiceDate?: string | null },
+  techId?: string | null
 ): Promise<InvoiceCreateResult> {
   const estimateId = requireUuidParam(input.estimateId, "estimateId is required");
   const sql = getSql();
+  const headerParams: unknown[] = [tenantId, estimateId];
+  const headerOwn = pushOwnJobExists("e", techId, headerParams);
   const header = await sql(
     "SELECT e.id, e.status, e.updated_at::text AS updated_at, e.job_id, e.sold_option_id,\n o.name AS option_name, o.discount_pct,\n o.snap_subtotal, o.snap_discount, o.snap_tax, o.snap_total\n FROM public.service_estimates e\n LEFT JOIN public.service_estimate_options o ON o.id = e.sold_option_id AND o.tenant_id = e.tenant_id\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, estimateId]
+      " AND e.id = $2::uuid AND e.deleted_at IS NULL" +
+      headerOwn +
+      "\n LIMIT 1",
+    headerParams
   );
   if (!header[0]) throw serviceClientError(404, "Estimate not found");
   if (text(header[0].status) !== "sold" || !header[0].sold_option_id) {
@@ -270,7 +294,7 @@ export async function createInvoiceFromSoldEstimate(
       " AND i.estimate_id = $2::uuid AND i.voided_at IS NULL\n LIMIT 1",
     [tenantId, estimateId]
   );
-  if (existing[0]) return { invoice: await getInvoice(tenantId, String(existing[0].id)), existing: true };
+  if (existing[0]) return { invoice: await getInvoice(tenantId, String(existing[0].id), techId), existing: true };
   if (invoiceCreateRaceHookForTests) await invoiceCreateRaceHookForTests();
   const snapTotal = roundMoney(num(header[0].snap_total));
   const snapSubtotal = roundMoney(num(header[0].snap_subtotal));
@@ -294,47 +318,58 @@ export async function createInvoiceFromSoldEstimate(
   const invoiceDate = ymd(input.invoiceDate) || ymd(new Date()) || "1970-01-01";
   const createdBy = text(input.createdBy) || null;
   const start = SERVICE_SEQUENCE_START.invoice;
+  const createParams: unknown[] = [
+    tenantId,
+    estimateId,
+    casTimestamp(header[0].updated_at),
+    start,
+    id,
+    text(header[0].option_name) || null,
+    invoiceDate,
+    snapSubtotal,
+    taxable,
+    taxRate,
+    snapTax,
+    snapTotal,
+    createdBy,
+    JSON.stringify(drafts),
+  ];
+  const lockOwn = pushOwnJobExists("e", techId, createParams);
+  const jobOwn = pushOwnAssignedJob("j", techId, createParams);
   const rows = await sql(
     "WITH lock AS (\n UPDATE public.service_estimates e\n SET updated_at = clock_timestamp()\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.status = 'sold' AND e.deleted_at IS NULL AND e.updated_at = $3::timestamptz\n AND NOT EXISTS (\n SELECT 1 FROM public.service_invoices i\n WHERE i.tenant_id = e.tenant_id AND i.estimate_id = e.id AND i.voided_at IS NULL\n )\n RETURNING e.id, e.job_id, e.tenant_id\n),\n" +
+      " AND e.id = $2::uuid AND e.status = 'sold' AND e.deleted_at IS NULL AND e.updated_at = $3::timestamptz\n AND NOT EXISTS (\n SELECT 1 FROM public.service_invoices i\n WHERE i.tenant_id = e.tenant_id AND i.estimate_id = e.id AND i.voided_at IS NULL\n )" +
+      lockOwn +
+      "\n RETURNING e.id, e.job_id, e.tenant_id\n),\n" +
       // N7: one UPDATE locks the job and flips invoiceable statuses. A second
       // UPDATE of the same row in this statement matches 0 rows.
-      "joblock AS (\n UPDATE public.service_jobs j\n SET status = CASE WHEN prev.status IN ('scheduled','dispatched','working','done') THEN 'invoiced' ELSE prev.status END -- lock:invoice-job-flip\n, updated_at = clock_timestamp()\n FROM lock, public.service_jobs prev\n WHERE j.id = lock.job_id AND j.tenant_id = lock.tenant_id\n AND prev.ctid = j.ctid\n AND prev.tenant_id = j.tenant_id\n AND prev.status IN ('scheduled','dispatched','working','done','canceled','invoiced') -- lock:invoice-job\n RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value\n),\n" +
+      "joblock AS (\n UPDATE public.service_jobs j\n SET status = CASE WHEN prev.status IN ('scheduled','dispatched','working','done') THEN 'invoiced' ELSE prev.status END -- lock:invoice-job-flip\n, updated_at = clock_timestamp()\n FROM lock, public.service_jobs prev\n WHERE j.id = lock.job_id AND j.tenant_id = lock.tenant_id\n AND prev.ctid = j.ctid\n AND prev.tenant_id = j.tenant_id\n AND prev.status IN ('scheduled','dispatched','working','done','canceled','invoiced') -- lock:invoice-job\n" +
+      jobOwn +
+      "\n RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value\n),\n" +
       "seq AS (\n INSERT INTO public.service_sequences (tenant_id, kind, next_value)\n SELECT lock.tenant_id, 'invoice', $4::bigint + 1 FROM lock, joblock\n WHERE joblock.tenant_id = lock.tenant_id AND joblock.id = lock.job_id\n ON CONFLICT (tenant_id, kind) DO UPDATE SET next_value = public.service_sequences.next_value + 1\n RETURNING next_value - 1 AS value, tenant_id\n),\n" +
       "inv AS (\n INSERT INTO public.service_invoices (\n id, tenant_id, number, job_id, customer_id, location_id, estimate_id, option_name,\n invoice_date, status, subtotal, taxable, tax_rate, tax, total, paid_total, created_by\n ) SELECT $5::uuid, lock.tenant_id, seq.value, lock.job_id, j.customer_id, j.location_id, lock.id, $6,\n $7::date, 'unpaid', $8, $9, $10, $11, $12, 0, $13\n FROM lock\n JOIN seq ON seq.tenant_id = lock.tenant_id\n JOIN joblock ON joblock.id = lock.job_id AND joblock.tenant_id = lock.tenant_id\n JOIN public.service_jobs j ON j.id = lock.job_id AND j.tenant_id = lock.tenant_id\n RETURNING id, tenant_id, job_id\n),\n" +
       "lines AS (\n INSERT INTO public.service_invoice_lines (id, tenant_id, invoice_id, description, qty, amount, taxable, sort_order)\n SELECT x.id, inv.tenant_id, inv.id, x.description, x.qty, x.amount, x.taxable, x.sort_order\n FROM inv, jsonb_to_recordset($14::jsonb) AS x(id uuid, description text, qty numeric, amount numeric, taxable numeric, sort_order int)\n RETURNING id\n),\n" +
       "ev AS (\n INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, actor)\n SELECT joblock.tenant_id, joblock.id, 'status:invoiced', joblock.from_value, joblock.to_value, $13\n FROM joblock, inv\n WHERE joblock.to_value = 'invoiced' AND joblock.from_value IS DISTINCT FROM joblock.to_value\n RETURNING id\n)\n SELECT inv.id FROM inv",
-    [
-      tenantId,
-      estimateId,
-      casTimestamp(header[0].updated_at),
-      start,
-      id,
-      text(header[0].option_name) || null,
-      invoiceDate,
-      snapSubtotal,
-      taxable,
-      taxRate,
-      snapTax,
-      snapTotal,
-      createdBy,
-      JSON.stringify(drafts),
-    ]
+    createParams
   );
-  if (rows[0]) return { invoice: await getInvoice(tenantId, String(rows[0].id)), existing: false };
+  if (rows[0]) return { invoice: await getInvoice(tenantId, String(rows[0].id), techId), existing: false };
   const raced = await sql(
     "SELECT i.id FROM public.service_invoices i\n WHERE " +
       serviceTenantSql("i", "$1") +
       " AND i.estimate_id = $2::uuid AND i.voided_at IS NULL\n LIMIT 1",
     [tenantId, estimateId]
   );
-  if (raced[0]) return { invoice: await getInvoice(tenantId, String(raced[0].id)), existing: true };
+  if (raced[0]) return { invoice: await getInvoice(tenantId, String(raced[0].id), techId), existing: true };
+  const jobRowParams: unknown[] = [tenantId, estimateId];
+  const jobRowOwn = pushOwnAssignedJob("j", techId, jobRowParams);
   const jobRow = await sql(
     "SELECT j.status FROM public.service_estimates e\n JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id\n WHERE " +
       serviceTenantSql("e", "$1") +
-      " AND e.id = $2::uuid AND e.status = 'sold' AND e.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, estimateId]
+      " AND e.id = $2::uuid AND e.status = 'sold' AND e.deleted_at IS NULL" +
+      jobRowOwn +
+      "\n LIMIT 1",
+    jobRowParams
   );
   if (jobRow[0] && (INVOICE_CREATE_JOB_STATUSES as readonly string[]).indexOf(text(jobRow[0].status)) < 0) {
     throw serviceClientError(409, "Job cannot be invoiced in its current status");
@@ -351,7 +386,8 @@ export async function recordPayment(
     reference?: string | null;
     receivedOn?: string | null;
     createdBy?: string;
-  }
+  },
+  techId?: string | null
 ): Promise<InvoiceDetailDto> {
   const invoiceId = requireUuidParam(input.invoiceId, "invoiceId is required");
   const method = parsePaymentMethod(input.method);
@@ -361,18 +397,26 @@ export async function recordPayment(
   const payId = newServiceId();
   const receivedOn = ymd(input.receivedOn) || ymd(new Date()) || "1970-01-01";
   const createdBy = text(input.createdBy) || null;
+  const payParams: unknown[] = [tenantId, invoiceId, amount, receivedOn, payId, method, text(input.reference) || null, createdBy];
+  const payOwn = pushOwnJobExists("i", techId, payParams);
   const rows = await sql(
     "WITH u AS (\n UPDATE public.service_invoices i\n SET paid_total = i.paid_total + $3::numeric,\n status = CASE\n WHEN i.paid_total + $3::numeric >= i.total THEN 'paid'\n WHEN i.paid_total + $3::numeric <= 0 THEN 'unpaid'\n ELSE 'partial'\n END,\n paid_on = CASE WHEN i.paid_total + $3::numeric >= i.total THEN $4::date ELSE i.paid_on END,\n updated_at = now()\n WHERE " +
       serviceTenantSql("i", "$1") +
-      " AND i.id = $2::uuid AND i.status <> 'void' AND i.voided_at IS NULL\n AND i.paid_total + $3::numeric <= i.total\n AND i.paid_total + $3::numeric >= 0\n RETURNING i.id, i.tenant_id\n)\n INSERT INTO public.service_payments (id, tenant_id, invoice_id, amount, method, reference, received_on, created_by)\n SELECT $5::uuid, u.tenant_id, u.id, $3::numeric, $6, $7, $4::date, $8\n FROM u\n RETURNING id",
-    [tenantId, invoiceId, amount, receivedOn, payId, method, text(input.reference) || null, createdBy]
+      " AND i.id = $2::uuid AND i.status <> 'void' AND i.voided_at IS NULL\n AND i.paid_total + $3::numeric <= i.total\n AND i.paid_total + $3::numeric >= 0" +
+      payOwn +
+      "\n RETURNING i.id, i.tenant_id\n)\n INSERT INTO public.service_payments (id, tenant_id, invoice_id, amount, method, reference, received_on, created_by)\n SELECT $5::uuid, u.tenant_id, u.id, $3::numeric, $6, $7, $4::date, $8\n FROM u\n RETURNING id",
+    payParams
   );
-  if (rows[0]) return getInvoice(tenantId, invoiceId);
+  if (rows[0]) return getInvoice(tenantId, invoiceId, techId);
+  const againParams: unknown[] = [tenantId, invoiceId];
+  const againOwn = pushOwnJobExists("i", techId, againParams);
   const again = await sql(
     "SELECT i.id, i.status, i.total, i.paid_total FROM public.service_invoices i\n WHERE " +
       serviceTenantSql("i", "$1") +
-      " AND i.id = $2::uuid\n LIMIT 1",
-    [tenantId, invoiceId]
+      " AND i.id = $2::uuid" +
+      againOwn +
+      "\n LIMIT 1",
+    againParams
   );
   if (!again[0]) throw serviceClientError(404, "Invoice not found");
   if (asInvoiceStatus(again[0].status) === "void") throw serviceClientError(400, "Invoice not found");

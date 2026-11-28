@@ -24,6 +24,15 @@ mock.module(new URL("../demo/session.ts", import.meta.url).href, {
 });
 
 const TECH_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const TECH_USER = "11111111-1111-1111-1111-111111111111";
+
+async function seedLiveTechOnJob(sql: (q: string, p?: unknown[]) => Promise<unknown[]>) {
+  await sql(
+    "INSERT INTO public.service_technicians (id, tenant_id, name, user_id, service_role, active) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, 'technician', true)",
+    [TECH_ID, D_IDS.tenant, "Alex", TECH_USER]
+  );
+  await sql("UPDATE public.service_jobs SET technician_id = $2::uuid WHERE id = $1::uuid", [D_IDS.job, TECH_ID]);
+}
 
 function auth(role: ServiceRole, techId: string | null = null) {
   return {
@@ -74,6 +83,7 @@ test("estimate GET/list/present: technician default strips cost/margin; manager 
   const managerBody = await managerRes.json();
   assertHasCostKeys(managerBody, ["cost", "margin", "laborCost", "targetMargin", "snapCost", "profit"]);
 
+  await seedLiveTechOnJob(sql);
   setRequireServiceTenantForTests(async function () {
     return auth("technician", TECH_ID);
   });
@@ -133,10 +143,7 @@ test("estimate GET: technician with explicit ON keeps cost keys", async function
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
-  await sql(
-    "INSERT INTO public.service_technicians (id, tenant_id, name, service_role, active) VALUES ($1::uuid, $2::uuid, 'Alex', 'technician', true)",
-    [TECH_ID, D_IDS.tenant]
-  );
+  await seedLiveTechOnJob(sql);
   await setViewCostMarginOverride(sql, D_IDS.tenant, "11111111-1111-1111-1111-111111111111", true);
   setRequireServiceTenantForTests(async function () {
     return auth("technician", TECH_ID);
@@ -153,6 +160,7 @@ test("POST create and GET draft/presented strip nested cost keys when OFF", asyn
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
+  await seedLiveTechOnJob(sql);
   setRequireServiceTenantForTests(async function () {
     return auth("technician", TECH_ID);
   });
@@ -248,6 +256,7 @@ test("invoice GET strips company laborCost and targetMargin when OFF", async fun
   const managerBody = await managerInv.json();
   assertHasCostKeys(managerBody.invoice.company, ["laborCost", "targetMargin"]);
 
+  await seedLiveTechOnJob(sql);
   setRequireServiceTenantForTests(async function () {
     return auth("technician", TECH_ID);
   });

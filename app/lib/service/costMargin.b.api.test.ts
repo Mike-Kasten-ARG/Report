@@ -203,7 +203,7 @@ async function withPglite(
 }
 
 test("pricebook and settings GET: technician default strips keys; manager keeps them", async function () {
-  await withPglite(async function () {
+  await withPglite(async function (db) {
     const part = await createPart(TENANT, {
       sku: "CAP-455-440",
       name: "Dual run capacitor",
@@ -267,9 +267,22 @@ test("pricebook and settings GET: technician default strips keys; manager keeps 
     assertAbsent(techModelsBody.settings, "targetMargin", "GET models settings.targetMargin");
     assertNoCostKeys(techModelsBody);
 
-    const techSettings = await settingsGET(new Request("http://local.test/api/service/settings"));
-    assert.equal(techSettings.status, 200);
-    const settingsBody = await techSettings.json();
+    // Settings GET is office-only (#684). Strip cost/margin with an office actor whose flag is OFF.
+    const officeId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const officeUser = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const sql = async function (q: string, p?: unknown[]) {
+      return (await db.query(q, p)).rows as Record<string, unknown>[];
+    };
+    await ensureLogin(sql, officeUser);
+    await sql(
+      "INSERT INTO public.service_technicians (id, tenant_id, name, user_id, service_role, active) VALUES ($1::uuid, $2::uuid, 'Pat', $3::uuid, 'office', true)",
+      [officeId, TENANT, officeUser]
+    );
+    await setViewCostMarginOverride(sql, TENANT, officeUser, false);
+    asRole("office", officeId, TENANT, false, officeUser);
+    const officeSettings = await settingsGET(new Request("http://local.test/api/service/settings"));
+    assert.equal(officeSettings.status, 200);
+    const settingsBody = await officeSettings.json();
     assert.ok(settingsBody.settings);
     assert.equal(Object.prototype.hasOwnProperty.call(settingsBody.settings, "laborRate"), true);
     assertAbsent(settingsBody.settings, "laborCost", "GET settings.laborCost");

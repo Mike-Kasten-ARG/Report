@@ -9,6 +9,7 @@ import {
 } from "../../../lib/service/costMarginAccess";
 import { serviceApi } from "../../../lib/service/routeHandler";
 import { createServiceTechnician, listServiceTechnicians } from "../../../lib/service/settingsStore";
+import { requireOfficeOnly } from "../../../lib/service/techScope";
 import type { ServiceTechnicianInput } from "../../../lib/service/types";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   return serviceApi(request, "service/technicians", async function (auth, sql) {
+    await requireOfficeOnly(auth);
     const technicians = await listServiceTechnicians(sql, auth.tenantId);
     if (!(await actorCanToggleCostMargin(auth, sql))) return { technicians: technicians };
     return { technicians: await attachViewCostMarginFlags(sql, auth.tenantId, technicians) };
