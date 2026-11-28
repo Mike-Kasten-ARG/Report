@@ -19,6 +19,46 @@ test("pricebook save errors stay on the form; load keeps the Retry banner", func
   assert.match(src, /Couldn't load/);
 });
 
+test("pricebook hides cost columns and labor-cost tiles when the payload is stripped", function () {
+  const src = read("app/components/service/pricebook/PricebookScreen.tsx");
+  assert.match(src, /const showCost = Object\.prototype\.hasOwnProperty\.call\(settings, "laborCost"\)/);
+  assert.match(src, /\{showCost \? <th className=\{thClass\}>Cost<\/th> : null\}/);
+  assert.match(src, /Labor cost \(burdened\)/);
+  assert.match(src, /Target margin/);
+  assert.match(src, /\{showCost \?\s*\(\s*<input className=\{inputClass\} placeholder="Cost"/);
+  assert.match(src, /\{showCost \?\s*\(\s*<td className=\{tdClass\}><input className=\{inputClass \+ " w-24"\} defaultValue=\{row\.cost\}/);
+});
+
+test("settings admin UI toggles View cost & margin per technician", function () {
+  const src = read("app/components/service/settings/SettingsView.tsx");
+  assert.match(src, /View cost &amp; margin/);
+  assert.match(src, /onToggleCostMargin/);
+  assert.match(src, /viewCostMargin: !tech\.viewCostMargin/);
+  assert.match(src, /showCostMargin/);
+  assert.match(src, /Default \(On\)/);
+  assert.match(src, /Default \(Off\)/);
+  assert.match(src, /viewCostMarginExplicit/);
+  assert.match(src, /overflow-x-auto/);
+  assert.match(src, /min-w-\[40rem\]/);
+  assert.match(src, /onResetCostMargin/);
+  assert.match(src, /Reset to default/);
+  assert.match(src, /viewCostMargin: null/);
+  assert.match(src, /tech\.userId/);
+  assert.match(src, /Link a login first/);
+  assert.match(
+    src,
+    /Name<\/th>[\s\S]*View cost &amp; margin[\s\S]*Trade<\/th>/
+  );
+});
+
+test("estimate totals and option cards hide cost\/margin when keys are absent", function () {
+  const totals = read("app/components/service/estimates/TotalsPanel.tsx");
+  const cards = read("app/components/service/estimates/OptionCards.tsx");
+  assert.match(totals, /const showCost = Object\.prototype\.hasOwnProperty\.call\(t, "cost"\)/);
+  assert.match(totals, /Your cost \(parts \+ labor\)/);
+  assert.match(cards, /Object\.prototype\.hasOwnProperty\.call\(option\.totals, "margin"\)/);
+});
+
 test("BOM editor matches prototype screen 12 columns, part price, labor, and qty stepper", function () {
   const src = read("app/components/service/pricebook/PricebookScreen.tsx");
   assert.match(src, />Component</);

@@ -44,8 +44,12 @@ export default function OptionCards({
             <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(option.totals.total)}</p>
             <p className="mt-1 text-xs text-m-text-muted">{option.mix}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-m-text-muted">
-              <MarginChip margin={option.totals.margin} settings={settings} />
-              <span>{formatMoney(option.totals.profit)} profit</span>
+              {Object.prototype.hasOwnProperty.call(option.totals, "margin") ? (
+                <MarginChip margin={option.totals.margin} settings={settings} />
+              ) : null}
+              {Object.prototype.hasOwnProperty.call(option.totals, "profit") ? (
+                <span>{formatMoney(option.totals.profit)} profit</span>
+              ) : null}
               <span>{formatHours(option.totals.hrs)}</span>
             </div>
           </button>

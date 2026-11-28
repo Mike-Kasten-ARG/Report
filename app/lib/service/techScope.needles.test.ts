@@ -133,6 +133,13 @@ test("setRequireServiceSessionForTests is test-only and inert when null", functi
     }
   }
   for (let i = 0; i < roots.length; i++) walk(roots[i]);
+  const top = readdirSync(".", { withFileTypes: true });
+  for (let i = 0; i < top.length; i++) {
+    const entry = top[i];
+    if (!entry.isFile() || !/\.(ts|tsx|js|mjs)$/.test(entry.name)) continue;
+    if (entry.name.endsWith(".test.ts") || entry.name.endsWith(".test.tsx")) continue;
+    if (src(entry.name).indexOf(setter) >= 0) hits.push(entry.name);
+  }
   assert.deepEqual(hits, []);
 });
 
@@ -147,4 +154,5 @@ test("requireServiceTenant 403s a non-Master with only an inactive or deleted te
   assert.match(fn, /!gated\.isMaster && !tech/);
   assert.match(fn, /hasTechnicianRoleRow/);
   assert.match(fn, /serviceRole: gated\.isMaster \? "manager" : tech \? tech\.serviceRole : "manager"/);
+  assert.equal(fn.indexOf("isServiceSetupSqlError"), -1);
 });

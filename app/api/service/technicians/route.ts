@@ -1,5 +1,12 @@
+import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS } from "../../../lib/audit/actions";
 import { auditActorFromTenant, writeAuditEvent } from "../../../lib/audit/write";
+import {
+  actorCanToggleCostMargin,
+  attachViewCostMarginFlags,
+  setViewCostMarginOverride,
+  techniciansWriteError,
+} from "../../../lib/service/costMarginAccess";
 import { serviceApi } from "../../../lib/service/routeHandler";
 import { createServiceTechnician, listServiceTechnicians } from "../../../lib/service/settingsStore";
 import { requireOfficeOnly } from "../../../lib/service/techScope";
@@ -11,7 +18,9 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   return serviceApi(request, "service/technicians", async function (auth, sql) {
     await requireOfficeOnly(auth);
-    return { technicians: await listServiceTechnicians(sql, auth.tenantId) };
+    const technicians = await listServiceTechnicians(sql, auth.tenantId);
+    if (!(await actorCanToggleCostMargin(auth, sql))) return { technicians: technicians };
+    return { technicians: await attachViewCostMarginFlags(sql, auth.tenantId, technicians) };
   });
 }
 
@@ -23,11 +32,18 @@ export async function POST(request: Request) {
       const body = await request.json().catch(function () {
         return {};
       });
-      const technician = await createServiceTechnician(
-        sql,
-        auth.tenantId,
-        (body && typeof body === "object" ? body : {}) as ServiceTechnicianInput
-      );
+      const input = (body && typeof body === "object" ? body : {}) as ServiceTechnicianInput;
+      const blocked = await techniciansWriteError(auth, sql, null, input.userId);
+      if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
+      const technician = await createServiceTechnician(sql, auth.tenantId, input);
+      if (
+        technician.userId &&
+        Object.prototype.hasOwnProperty.call(input, "viewCostMargin") &&
+        input.viewCostMargin != null
+      ) {
+        await setViewCostMarginOverride(sql, auth.tenantId, technician.userId, !!input.viewCostMargin);
+      }
+      const flagged = (await attachViewCostMarginFlags(sql, auth.tenantId, [technician]))[0] || technician;
       const actor = auditActorFromTenant({
         userId: auth.userId,
         username: auth.username,
@@ -42,9 +58,9 @@ export async function POST(request: Request) {
         entityType: "service_technician",
         entityId: technician.id,
         summary: "Created technician " + technician.name,
-        after: technician,
+        after: flagged,
       });
-      return { technician: technician };
+      return { technician: flagged };
     },
     { manage: "technicians" }
   );

@@ -18,6 +18,21 @@ function probeBeforeCreate(src: string, table: string) {
   assert.ok(probe < create, table + " must be probed before CREATE");
 }
 
+test("membership_field_permissions is never CREATE-ed at runtime", function () {
+  const store = read("app/lib/auth/fieldPermissions.ts");
+  const sql = read("app/lib/auth/fieldPermissions.sql");
+  const rollback = read("app/lib/auth/fieldPermissions.rollback.sql");
+  assert.doesNotMatch(store, /CREATE TABLE IF NOT EXISTS/i);
+  assert.doesNotMatch(store, /ALTER TABLE/i);
+  assert.match(store, /42P01|isUndefinedTable/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.membership_field_permissions/);
+  assert.match(sql, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.membership_field_permissions TO authenticator/);
+  assert.match(rollback, /DROP TABLE IF EXISTS public\.membership_field_permissions/);
+  assert.match(rollback, /REVOKE SELECT, INSERT, UPDATE, DELETE ON public\.membership_field_permissions FROM authenticator/);
+  assert.doesNotMatch(read("app/lib/service/owner-setup.sql"), /membership_field_permissions/);
+  assert.doesNotMatch(read("app/lib/tenants/schema.sql"), /membership_field_permissions/);
+});
+
 test("crm_user_salesman is probed on BI and never CREATE-ed", function () {
   const store = read("app/lib/auth/crmRolesStore.ts");
   const admin = read("app/lib/auth/crmSalesmanAdmin.ts");

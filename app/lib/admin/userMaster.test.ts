@@ -166,6 +166,10 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.doesNotMatch(editor, /Save CRM role/);
   assert.doesNotMatch(editor, /crmBooks/);
   assert.match(editor, /CRM User Master/);
+  assert.match(editor, /View cost &amp; margin/);
+  assert.match(editor, /viewCostMargin/);
+  assert.match(detailApi, /requestTouchesViewCostMargin/);
+  assert.match(listApi, /requestTouchesViewCostMargin/);
   assert.match(editor, /admin-user-email/);
   assert.match(editor, /admin-user-email-error/);
   assert.match(editor, /adminUserEmailFieldError/);
@@ -193,6 +197,7 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   const masterSettingsApi = read("app/api/master-settings/users/route.ts");
   assert.doesNotMatch(masterSettingsApi, /setUserMasterFlag/);
   assert.doesNotMatch(masterSettingsApi, /typeof body\.isMaster/);
+  assert.match(masterSettingsApi, /requestTouchesViewCostMargin/);
   const list = read("app/components/admin/UserMasterList.tsx");
   assert.match(list, />Email</);
   assert.doesNotMatch(listApi, /ALTER TABLE nte_/i);

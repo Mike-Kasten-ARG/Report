@@ -38,6 +38,7 @@ test("present load POSTs /present before returning a draft with prices", async f
   const loaded = await loadEstimateForCustomer("est-1", fetcher);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].method, "GET");
+  assert.match(calls[0].url, /view=present/);
   assert.equal(calls[1].method, "POST");
   assert.ok(calls[1].url.endsWith("/est-1/present"));
   assert.equal(loaded.estimate.status, "presented");

@@ -280,6 +280,23 @@ test("real requireServiceTenant: deleted technician-role row is 403 on jobs and 
   assert.equal(own.status, 403);
 });
 
+test("real requireServiceTenant: technician-role lookup throw is fail-closed", async function () {
+  asNonMasterTech();
+  setSql(async function (q) {
+    if (String(q).indexOf("service_role = 'technician'") >= 0) {
+      throw new Error("technician-role lookup failed");
+    }
+    return [];
+  });
+  const actor = await requireServiceTenant(req("/api/service/jobs"));
+  assert.equal(actor.ok, false);
+  if (actor.ok) {
+    assert.notEqual(actor.serviceRole, "manager");
+    return;
+  }
+  assert.ok(actor.response.status >= 400);
+});
+
 test("real requireServiceTenant: Master linked to a tech row still resolves to manager", async function () {
   const sql = await resetServicePglite();
   setSql(sql);

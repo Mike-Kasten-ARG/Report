@@ -193,6 +193,9 @@ mock.module(new URL("../../../lib/admin/userMasterLoad.ts", import.meta.url).hre
         };
       });
     },
+    attachViewCostMarginToUsers: async function (users: unknown[]) {
+      return users;
+    },
     catalogPayload: function () {
       return {};
     },

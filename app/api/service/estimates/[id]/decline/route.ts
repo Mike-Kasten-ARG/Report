@@ -1,5 +1,6 @@
 import { auditService, withServiceWrite } from "../../../_d";
 import { AUDIT_ACTIONS } from "../../../../../lib/audit/actions";
+import { servicePresentPayload } from "../../../../../lib/service/costMarginAccess";
 import { declineEstimate } from "../../../../../lib/service/estimatesStore";
 import { ownJobScope } from "../../../../../lib/service/techScope";
 
@@ -19,6 +20,6 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       estimate.id,
       "Declined EST-" + estimate.number
     );
-    return { estimate: estimate };
+    return servicePresentPayload({ estimate: estimate });
   });
 }

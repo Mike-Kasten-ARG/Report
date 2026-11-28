@@ -1,4 +1,5 @@
 import { withServiceWrite, readJson } from "../../_d";
+import { servicePresentPayload } from "../../../../lib/service/costMarginAccess";
 import { getEstimate, loadCatalog, loadSettings, renameEstimate } from "../../../../lib/service/estimatesStore";
 import { ownJobScope } from "../../../../lib/service/techScope";
 
@@ -11,7 +12,8 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
     const estimate = await getEstimate(auth.tenantId, ctx.params.id, scope.techId);
     const catalog = await loadCatalog(auth.tenantId);
     const settings = await loadSettings(auth.tenantId);
-    return { estimate: estimate, catalog: catalog, settings: settings };
+    const data = { estimate: estimate, catalog: catalog, settings: settings };
+    return new URL(request.url).searchParams.get("view") === "present" ? servicePresentPayload(data) : data;
   });
 }
 

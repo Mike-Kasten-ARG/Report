@@ -78,18 +78,13 @@ export async function lookupServiceTech(
  */
 async function hasTechnicianRoleRow(sql: ServiceSql, tenantId: string, userId: string): Promise<boolean> {
   if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) return false;
-  try {
-    const rows = await sql(
-      "SELECT 1 FROM public.service_technicians t WHERE " +
-        serviceTenantSql("t", "$1") +
-        " AND t.user_id = $2::uuid AND t.service_role = 'technician' LIMIT 1",
-      [tenantId, userId]
-    );
-    return !!rows[0];
-  } catch (e) {
-    if (isServiceSetupSqlError(e)) return false;
-    throw e;
-  }
+  const rows = await sql(
+    "SELECT 1 FROM public.service_technicians t WHERE " +
+      serviceTenantSql("t", "$1") +
+      " AND t.user_id = $2::uuid AND t.service_role = 'technician' LIMIT 1",
+    [tenantId, userId]
+  );
+  return !!rows[0];
 }
 
 /**

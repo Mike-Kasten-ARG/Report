@@ -18,6 +18,8 @@ import {
   listInactiveMembershipTenantIds,
   type ListedUser,
 } from "../auth/users";
+import { getFieldSql } from "../auth/fieldPermissions";
+import { attachMembershipViewCostMargin } from "../service/costMarginAccess";
 import { GRANTABLE_TABS } from "../nav/tabs";
 import {
   filterUserMasterRows,
@@ -161,6 +163,14 @@ export function parseFiltersFromSearch(searchParams: URLSearchParams) {
     role: searchParams.get("role"),
     kind: searchParams.get("kind"),
   });
+}
+
+export async function attachViewCostMarginToUsers(users: ListedUser[]): Promise<ListedUser[]> {
+  try {
+    return (await attachMembershipViewCostMargin(getFieldSql(), users)) as ListedUser[];
+  } catch {
+    return users;
+  }
 }
 
 export function serializeListedUsers(users: ListedUser[], filters?: UserMasterFilters) {
