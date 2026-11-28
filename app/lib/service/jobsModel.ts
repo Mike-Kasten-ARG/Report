@@ -26,6 +26,31 @@ export const JOB_DURATIONS = [1, 1.5, 2, 3, 4, 6, 8] as const;
 export type JobDurationHours = (typeof JOB_DURATIONS)[number];
 export const MAX_DURATION_HOURS = 8;
 
+/** Labels match the Duration select: "1 h", "1.5 h", "24 h". */
+export function formatDurationHoursLabel(hours: number): string {
+  return String(hours) + " h";
+}
+
+/**
+ * JOB_DURATIONS plus the current value when it isn't in that list (imports / 24h rows).
+ * Does not change which durations new jobs can pick.
+ */
+export function durationSelectHours(current: number): number[] {
+  const out: number[] = [];
+  let found = false;
+  for (let i = 0; i < JOB_DURATIONS.length; i++) {
+    out.push(JOB_DURATIONS[i]);
+    if (JOB_DURATIONS[i] === current) found = true;
+  }
+  if (Number.isFinite(current) && !found) {
+    out.push(current);
+    out.sort(function (a, b) {
+      return a - b;
+    });
+  }
+  return out;
+}
+
 export const ARRIVAL_WINDOWS = [60, 120, 240] as const;
 export type ArrivalWindowMinutes = (typeof ARRIVAL_WINDOWS)[number];
 

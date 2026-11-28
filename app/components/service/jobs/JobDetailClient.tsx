@@ -148,13 +148,16 @@ export default function JobDetailClient({
     }
   }
 
-  async function savePatch(body: Record<string, unknown>) {
+  async function savePatch(body: Record<string, unknown>): Promise<string | null> {
     try {
       const data = await patchJob(jobId, body);
       setDetail(data.job);
       setToast("Saved");
+      return null;
     } catch (err: unknown) {
-      setToast(err instanceof Error ? err.message : "Couldn't save.");
+      const message = err instanceof Error ? err.message : "Couldn't save.";
+      setToast(message);
+      return message;
     }
   }
 

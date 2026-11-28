@@ -1,9 +1,11 @@
 "use client";
 
+import { useId, useState } from "react";
 import { formatArrivalWindow } from "../../../lib/service/dispatch";
 import {
   ARRIVAL_WINDOWS,
-  JOB_DURATIONS,
+  durationSelectHours,
+  formatDurationHoursLabel,
   JOB_PRIORITIES,
   JOB_TYPES,
   telHref,
@@ -11,6 +13,58 @@ import {
   type JobDetailDto,
 } from "../../../lib/service/jobsModel";
 import PriorityChip from "./PriorityChip";
+
+export async function resolvePatchError(result: unknown): Promise<string | null> {
+  try {
+    const value = await result;
+    if (typeof value === "string" && value) return value;
+    return null;
+  } catch (err: unknown) {
+    return err instanceof Error ? err.message : "Couldn't save.";
+  }
+}
+
+export function JobDurationSelect({
+  value,
+  disabled,
+  error,
+  onChange,
+}: {
+  value: number;
+  disabled?: boolean;
+  error: string | null;
+  onChange: (hours: number) => void;
+}) {
+  const errorId = useId();
+  const options = durationSelectHours(value);
+  return (
+    <>
+      <select
+        className="min-h-11 rounded-lg border border-m-border bg-m-dark px-2 text-sm text-m-text"
+        value={value}
+        disabled={disabled}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onChange={function (e) {
+          onChange(Number(e.target.value));
+        }}
+      >
+        {options.map(function (d) {
+          return (
+            <option key={d} value={d}>
+              {formatDurationHoursLabel(d)}
+            </option>
+          );
+        })}
+      </select>
+      {error ? (
+        <p id={errorId} className="mt-1 text-xs" style={{ color: "var(--svc-bad, #f06b5f)" }} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
 
 export default function JobScheduleCard({
   detail,
@@ -25,9 +79,10 @@ export default function JobScheduleCard({
   timezone: string;
   readOnly?: boolean;
   onAssign: (technicianId: string | null) => void;
-  onPatch: (body: Record<string, unknown>) => void;
+  onPatch: (body: Record<string, unknown>) => void | Promise<unknown>;
 }) {
   const job = detail.job;
+  const [durationError, setDurationError] = useState<string | null>(null);
   const arrival = formatArrivalWindow(job.scheduledStart, job.durationHours, job.arrivalWindowMinutes, timezone);
   const phone = telHref(detail.customer.phone);
   return (
@@ -108,22 +163,17 @@ export default function JobScheduleCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <dt className="text-m-text-muted">Duration</dt>
           <dd>
-            <select
-              className="min-h-11 rounded-lg border border-m-border bg-m-dark px-2 text-sm text-m-text"
+            <JobDurationSelect
               value={job.durationHours}
               disabled={readOnly}
-              onChange={function (e) {
-                onPatch({ durationHours: Number(e.target.value) });
+              error={durationError}
+              onChange={function (hours) {
+                const pending = onPatch({ durationHours: hours });
+                resolvePatchError(pending).then(function (message) {
+                  setDurationError(message);
+                });
               }}
-            >
-              {JOB_DURATIONS.map(function (d) {
-                return (
-                  <option key={d} value={d}>
-                    {d} h
-                  </option>
-                );
-              })}
-            </select>
+            />
           </dd>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">

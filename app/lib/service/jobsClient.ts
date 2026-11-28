@@ -36,6 +36,13 @@ export function isSetupNeededError(err: unknown): boolean {
   return err instanceof JobsRequestError && (err.code === "service_setup_needed" || err.status === 503);
 }
 
+/** Server copy when present; otherwise a create-form fallback. */
+export function createJobErrorMessage(err: unknown): string {
+  if (err instanceof JobsRequestError && err.message) return err.message;
+  if (err instanceof Error && err.message) return err.message;
+  return "Couldn't create the job.";
+}
+
 async function readBody(res: Response): Promise<Record<string, unknown>> {
   try {
     const data = await res.json();
