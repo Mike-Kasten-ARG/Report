@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const date = new URL(request.url).searchParams.get("date");
   return serviceApi(request, "service/dashboard", async function (auth, sql) {
-    requireOfficeOnly(auth);
+    await requireOfficeOnly(auth);
     return loadServiceDashboard(sql, auth.tenantId, { date: date });
   });
 }

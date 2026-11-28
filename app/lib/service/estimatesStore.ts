@@ -1539,10 +1539,10 @@ export async function quickAddEstimate(
   await requireJob(tenantId, jobId, techId);
   const sql = getSql();
   const equip = await sql(
-    "SELECT ie.id, ie.model_id FROM public.service_installed_equipment ie\n WHERE " +
+    "SELECT ie.id, ie.model_id FROM public.service_installed_equipment ie\n JOIN public.service_jobs j ON j.tenant_id = ie.tenant_id AND j.location_id = ie.location_id AND j.id = $3::uuid\n WHERE " +
       serviceTenantSql("ie", "$1") +
-      " AND ie.id = $2::uuid AND ie.deleted_at IS NULL\n LIMIT 1",
-    [tenantId, installedEquipmentId]
+      " AND ie.id = $2::uuid AND ie.deleted_at IS NULL AND j.deleted_at IS NULL\n LIMIT 1",
+    [tenantId, installedEquipmentId, jobId]
   );
   if (!equip[0]) throw serviceClientError(404, "Installed equipment not found");
   const open = await sql(

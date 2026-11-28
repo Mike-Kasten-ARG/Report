@@ -3,20 +3,26 @@ import { afterEach, test } from "node:test";
 import { ServiceClientError } from "./db";
 import { setServiceSqlForTests } from "./dSql";
 import { TECH_FORBIDDEN } from "./jobsModel";
-import { ownJobScope, pushOwnAssignedJob, pushOwnJobExists, requireOfficeOnly } from "./techScope";
+import {
+  DENIED_OWN_JOB_TECH_ID,
+  ownJobScope,
+  pushOwnAssignedJob,
+  pushOwnJobExists,
+  requireOfficeOnly,
+} from "./techScope";
 
 afterEach(function () {
   setServiceSqlForTests(null);
 });
 
-test("requireOfficeOnly 403s technicians and lets office through", function () {
-  requireOfficeOnly({ isMaster: true, serviceRole: "technician" });
-  requireOfficeOnly({ isMaster: false, serviceRole: "dispatcher" });
-  requireOfficeOnly({ isMaster: false, serviceRole: "office" });
-  requireOfficeOnly({ isMaster: false, serviceRole: "manager" });
-  requireOfficeOnly({ isMaster: false, serviceRole: "advisor" });
+test("requireOfficeOnly 403s technicians and lets office through", async function () {
+  await requireOfficeOnly({ isMaster: true, serviceRole: "technician" });
+  await requireOfficeOnly({ isMaster: false, serviceRole: "dispatcher" });
+  await requireOfficeOnly({ isMaster: false, serviceRole: "office" });
+  await requireOfficeOnly({ isMaster: false, serviceRole: "manager" });
+  await requireOfficeOnly({ isMaster: false, serviceRole: "advisor" });
   try {
-    requireOfficeOnly({ isMaster: false, serviceRole: "technician" });
+    await requireOfficeOnly({ isMaster: false, serviceRole: "technician" });
     assert.fail("expected 403");
   } catch (err) {
     assert.ok(err instanceof ServiceClientError);
@@ -26,6 +32,9 @@ test("requireOfficeOnly 403s technicians and lets office through", function () {
 });
 
 test("ownJobScope is null for office and uses techId when present", async function () {
+  setServiceSqlForTests(async function () {
+    return [];
+  });
   const office = await ownJobScope({
     tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
     userId: "11111111-1111-1111-1111-111111111111",
@@ -33,6 +42,9 @@ test("ownJobScope is null for office and uses techId when present", async functi
     isMaster: false,
   });
   assert.equal(office.techId, null);
+  setServiceSqlForTests(async function () {
+    return [{ id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", active: true, deleted_at: null, service_role: "technician" }];
+  });
   const linked = await ownJobScope({
     tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
     userId: "11111111-1111-1111-1111-111111111111",
@@ -48,7 +60,7 @@ test("ownJobScope looks up technician by tenant + user_id", async function () {
     assert.match(q, /service_technicians/);
     assert.match(q, /tenant_id/);
     assert.deepEqual(params, ["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "11111111-1111-1111-1111-111111111111"]);
-    return [{ id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" }];
+    return [{ id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", active: true, deleted_at: null, service_role: "technician" }];
   });
   const scope = await ownJobScope({
     tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
@@ -57,6 +69,77 @@ test("ownJobScope looks up technician by tenant + user_id", async function () {
     isMaster: false,
   });
   assert.equal(scope.techId, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+});
+
+test("Masters are never scoped even when linked to a technician row", async function () {
+  setServiceSqlForTests(async function () {
+    assert.fail("Masters must not look up a technician row");
+    return [];
+  });
+  const scope = await ownJobScope({
+    tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    userId: "11111111-1111-1111-1111-111111111111",
+    serviceRole: "technician",
+    isMaster: true,
+    techId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+  });
+  assert.equal(scope.techId, null);
+  await requireOfficeOnly({
+    isMaster: true,
+    serviceRole: "technician",
+    tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    userId: "11111111-1111-1111-1111-111111111111",
+  });
+});
+
+test("inactive technician-role row is denied", async function () {
+  setServiceSqlForTests(async function () {
+    return [{ id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", active: false, deleted_at: null, service_role: "technician" }];
+  });
+  const actor = {
+    tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    userId: "11111111-1111-1111-1111-111111111111",
+    serviceRole: "manager" as const,
+    isMaster: false,
+  };
+  const scope = await ownJobScope(actor);
+  assert.equal(scope.techId, DENIED_OWN_JOB_TECH_ID);
+  try {
+    await requireOfficeOnly(actor);
+    assert.fail("expected 403");
+  } catch (err) {
+    assert.ok(err instanceof ServiceClientError);
+    assert.equal(err.status, 403);
+  }
+});
+
+test("soft-deleted technician-role row is denied", async function () {
+  setServiceSqlForTests(async function () {
+    return [
+      {
+        id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        active: true,
+        deleted_at: "2026-01-01T00:00:00.000Z",
+        service_role: "technician",
+      },
+    ];
+  });
+  const actor = {
+    tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    userId: "11111111-1111-1111-1111-111111111111",
+    serviceRole: "technician" as const,
+    isMaster: false,
+    techId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+  };
+  const scope = await ownJobScope(actor);
+  assert.equal(scope.techId, DENIED_OWN_JOB_TECH_ID);
+  try {
+    await requireOfficeOnly(actor);
+    assert.fail("expected 403");
+  } catch (err) {
+    assert.ok(err instanceof ServiceClientError);
+    assert.equal(err.status, 403);
+  }
 });
 
 test("pushOwnJobExists is a no-op for office and EXISTS for a tech", function () {

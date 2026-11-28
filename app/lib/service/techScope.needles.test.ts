@@ -91,3 +91,12 @@ test("createEstimate requires the assigned job before taking a number", function
   assert.ok(jobCheck < number, "requireJob must run before nextNumber");
   assert.match(create, /pushOwnAssignedJob/);
 });
+
+test("techScope documents Master-as-manager until B2/PR 8", function () {
+  const helper = src("app/lib/service/techScope.ts");
+  assert.match(helper, /Masters-only today/);
+  assert.match(helper, /auth\.ts:108/);
+  assert.match(helper, /PR 8 depends on this PR/);
+  assert.match(helper, /DENIED_OWN_JOB_TECH_ID/);
+  assert.match(helper, /_own_job\.tenant_id/);
+});

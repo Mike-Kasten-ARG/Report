@@ -891,3 +891,73 @@ test("S29: invoice create CAS 409 when updated_at moves after the header read", 
   const rows = await sql("SELECT count(*) n FROM public.service_invoices WHERE estimate_id = $1::uuid", [D_IDS.estimate]);
   assert.equal(Number(rows[0].n), 0);
 });
+
+test("quickAdd: missing, cross-tenant, and cross-job equipment ids are the same 404", async function () {
+  const sql = await fresh();
+  await seedOtherTenant(sql);
+  const missingId = "99999999-ffff-4fff-8fff-ffffffffffff";
+  const otherEquip = "55555555-bbbb-4bbb-8bbb-bbbbbbbbbb02";
+  const loc2 = "55555555-dddd-4ddd-8ddd-dddddddddd02";
+  const equip2 = "55555555-aaaa-4aaa-8aaa-aaaaaaaaaa02";
+  await sql(
+    "INSERT INTO public.service_installed_equipment (id, tenant_id, location_id, model_id, description) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5)",
+    [otherEquip, D_IDS.otherTenant, D_IDS.location, D_IDS.modelAc, "Other tenant unit"]
+  );
+  await sql(
+    "INSERT INTO public.service_locations (id, tenant_id, customer_id, label, address) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5)",
+    [loc2, D_IDS.tenant, D_IDS.customer, "Shop", "1 Other St"]
+  );
+  await sql(
+    "INSERT INTO public.service_installed_equipment (id, tenant_id, location_id, model_id, description) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5)",
+    [equip2, D_IDS.tenant, loc2, D_IDS.modelAc, "Other job unit"]
+  );
+  const missing = await catchErr(
+    quickAddEstimate(D_IDS.tenant, { jobId: D_IDS.job, installedEquipmentId: missingId, mode: "repair" })
+  );
+  const crossTenant = await catchErr(
+    quickAddEstimate(D_IDS.tenant, { jobId: D_IDS.job, installedEquipmentId: otherEquip, mode: "repair" })
+  );
+  const crossJob = await catchErr(
+    quickAddEstimate(D_IDS.tenant, { jobId: D_IDS.job, installedEquipmentId: equip2, mode: "repair" })
+  );
+  assert.equal((missing as { status: number }).status, 404);
+  assert.equal((crossTenant as { status: number }).status, 404);
+  assert.equal((crossJob as { status: number }).status, 404);
+  assert.equal((missing as { message: string }).message, "Installed equipment not found");
+  assert.equal((crossTenant as { message: string }).message, (missing as { message: string }).message);
+  assert.equal((crossJob as { message: string }).message, (missing as { message: string }).message);
+});
+
+test("same tech id with the job in another tenant is 404", async function () {
+  const sql = await fresh();
+  await seedOtherTenant(sql);
+  const techA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01";
+  const otherJob = "66666666-eeee-4eee-8eee-eeeeeeeeee01";
+  const strayEst = "77777777-ffff-4fff-8fff-ffffffffffff";
+  const otherCust = "66666666-cccc-4ccc-8ccc-cccccccccc01";
+  const otherLoc = "66666666-dddd-4ddd-8ddd-dddddddddd01";
+  await sql(
+    "INSERT INTO public.service_technicians (id, tenant_id, name, user_id, service_role, active) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, 'technician', true)",
+    [techA, D_IDS.tenant, "Tech A", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01"]
+  );
+  await sql(
+    "INSERT INTO public.service_customers (id, tenant_id, number, name) VALUES ($1::uuid, $2::uuid, $3, $4)",
+    [otherCust, D_IDS.otherTenant, 1, "Other"]
+  );
+  await sql(
+    "INSERT INTO public.service_locations (id, tenant_id, customer_id, label, address) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5)",
+    [otherLoc, D_IDS.otherTenant, otherCust, "Home", "2 Other St"]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (id, tenant_id, number, customer_id, location_id, job_type, summary, status, technician_id) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::uuid, $6, $7, $8, $9::uuid)",
+    [otherJob, D_IDS.otherTenant, 9, otherCust, otherLoc, "Repair", "Other job", "scheduled", techA]
+  );
+  await sql(
+    "INSERT INTO public.service_estimates (id, tenant_id, number, job_id, name, status) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6)",
+    [strayEst, D_IDS.tenant, 3999, otherJob, "Stray", "draft"]
+  );
+  const renamed = await catchErr(renameEstimate(D_IDS.tenant, strayEst, "Nope", techA));
+  assert.equal((renamed as { status: number }).status, 404);
+  const still = await sql("SELECT name FROM public.service_estimates WHERE id = $1::uuid", [strayEst]);
+  assert.equal(String(still[0].name), "Stray");
+});

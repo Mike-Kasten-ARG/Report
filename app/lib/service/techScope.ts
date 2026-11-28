@@ -9,9 +9,20 @@
  *
  * Office-only: reports, dashboard, settings, technician list. Technicians
  * get 403. Call from each route; do not put these gates in JSON wrappers.
+ *
+ * Master behavior (intentional):
+ * Service is Masters-only today. Masters resolve to manager by design
+ * (auth.ts:108) until B2 / PR 8. Do not scope Masters — they stay
+ * managers. This module protects the non-Master technician logins PR 8
+ * introduces, and PR 8 depends on this PR.
+ *
+ * Scope is keyed on the real technician actor: a non-Master with
+ * serviceRole technician. A user linked to a technician-role row that
+ * is inactive or soft-deleted is denied (403 office-only, 404 own-job
+ * item routes, empty lists) even if lookupServiceTech once skipped them.
  */
 
-import { serviceClientError, serviceTenantSql } from "./db";
+import { bool, serviceClientError, serviceTenantSql } from "./db";
 import { getSql } from "./dSql";
 import { isTechnicianActor, TECH_FORBIDDEN } from "./jobsModel";
 import type { ServiceRole } from "./types";
@@ -26,30 +37,57 @@ export type TechScopeActor = {
 
 export type OwnJobScope = { techId: string | null };
 
-/** 403 for a technician login. Office / advisor / dispatcher / manager pass. */
-export function requireOfficeOnly(actor: Pick<TechScopeActor, "isMaster" | "serviceRole">): void {
+/**
+ * Never matches a job. Inactive / deleted technician-role logins get this
+ * so lists are empty and item routes 404.
+ */
+export const DENIED_OWN_JOB_TECH_ID = "00000000-0000-4000-8000-ffffffffffff";
+
+type LinkedTechnicianRole = { id: string; live: boolean };
+
+async function linkedTechnicianRole(
+  actor: Pick<TechScopeActor, "tenantId" | "userId"> | { tenantId?: string; userId?: string }
+): Promise<LinkedTechnicianRole | null> {
+  const userId = actor.userId ? String(actor.userId) : "";
+  const tenantId = actor.tenantId ? String(actor.tenantId) : "";
+  if (!userId || !tenantId) return null;
+  const sql = getSql();
+  const rows = await sql(
+    "SELECT t.id, t.active, t.deleted_at, t.service_role FROM public.service_technicians t WHERE " +
+      serviceTenantSql("t", "$1") +
+      " AND t.user_id = $2::uuid\n ORDER BY CASE WHEN t.deleted_at IS NULL AND t.active THEN 0 ELSE 1 END\n LIMIT 1",
+    [tenantId, userId]
+  );
+  if (!rows[0]) return null;
+  if (String(rows[0].service_role || "") !== "technician") return null;
+  const live = bool(rows[0].active) && rows[0].deleted_at == null;
+  return { id: String(rows[0].id), live: live };
+}
+
+/** 403 for a technician login (live, inactive, or deleted). Masters pass. */
+export async function requireOfficeOnly(
+  actor: Pick<TechScopeActor, "isMaster" | "serviceRole"> & { tenantId?: string; userId?: string }
+): Promise<void> {
+  if (actor.isMaster) return;
   if (isTechnicianActor(actor)) throw serviceClientError(403, TECH_FORBIDDEN.manage);
+  const row = await linkedTechnicianRole(actor);
+  if (row) throw serviceClientError(403, TECH_FORBIDDEN.manage);
 }
 
 /**
- * Technician → their service_technicians.id (fail closed with 403 if unlinked).
- * Anyone else → null (no job filter). Prefer actor.techId when the wrapper
- * forwarded it; otherwise look up by tenant_id + user_id.
+ * Technician actor → their live service_technicians.id.
+ * Inactive / deleted technician-role row → deny (no matching jobs).
+ * Master / office → null (no job filter). Fail closed if a technician
+ * actor has no linked row.
  */
 export async function ownJobScope(actor: TechScopeActor): Promise<OwnJobScope> {
+  if (actor.isMaster) return { techId: null };
+  const row = await linkedTechnicianRole(actor);
+  if (row && !row.live) return { techId: DENIED_OWN_JOB_TECH_ID };
   if (!isTechnicianActor(actor)) return { techId: null };
+  if (row && row.live) return { techId: actor.techId || row.id };
   if (actor.techId) return { techId: actor.techId };
-  const userId = actor.userId ? String(actor.userId) : "";
-  if (!userId) throw serviceClientError(403, TECH_FORBIDDEN.manage);
-  const sql = getSql();
-  const rows = await sql(
-    "SELECT t.id FROM public.service_technicians t WHERE " +
-      serviceTenantSql("t", "$1") +
-      " AND t.user_id = $2::uuid AND t.deleted_at IS NULL AND t.active LIMIT 1",
-    [actor.tenantId, userId]
-  );
-  if (!rows[0]) throw serviceClientError(403, TECH_FORBIDDEN.manage);
-  return { techId: String(rows[0].id) };
+  throw serviceClientError(403, TECH_FORBIDDEN.manage);
 }
 
 /**

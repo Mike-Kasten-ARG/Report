@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   return serviceApi(request, "service/technicians", async function (auth, sql) {
-    requireOfficeOnly(auth);
+    await requireOfficeOnly(auth);
     return { technicians: await listServiceTechnicians(sql, auth.tenantId) };
   });
 }

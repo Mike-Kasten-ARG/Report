@@ -533,3 +533,29 @@ test("list endpoints return only tech A's rows; office still gets everything", a
   assert.equal(officePay.status, 200);
   assert.ok(Array.isArray(officePay.body.payments));
 });
+
+test("inactive technician-role row 404s own jobs and empties lists", async function () {
+  const sql = await resetServicePglite();
+  setServiceSqlForTests(sql);
+  await seedTwoTechs(sql);
+  asTechA();
+  await sql("UPDATE public.service_technicians SET active = false WHERE id = $1::uuid", [TECH_A]);
+  const own = await jsonStatus(await GET_EST(new Request("http://local.test/api/service/estimates/" + EST_A), { params: { id: EST_A } }));
+  assert.equal(own.status, 404);
+  const list = await jsonStatus(await LIST_EST(new Request("http://local.test/api/service/estimates")));
+  assert.equal(list.status, 200);
+  assert.equal((list.body.estimates as unknown[]).length, 0);
+});
+
+test("soft-deleted technician-role row 404s own jobs and empties lists", async function () {
+  const sql = await resetServicePglite();
+  setServiceSqlForTests(sql);
+  await seedTwoTechs(sql);
+  asTechA();
+  await sql("UPDATE public.service_technicians SET deleted_at = now() WHERE id = $1::uuid", [TECH_A]);
+  const own = await jsonStatus(await GET_EST(new Request("http://local.test/api/service/estimates/" + EST_A), { params: { id: EST_A } }));
+  assert.equal(own.status, 404);
+  const list = await jsonStatus(await LIST_EST(new Request("http://local.test/api/service/estimates")));
+  assert.equal(list.status, 200);
+  assert.equal((list.body.estimates as unknown[]).length, 0);
+});

@@ -28,6 +28,7 @@ export type ServiceAuthFail = { ok: false; response: NextResponse };
 export async function requireServiceSession(): Promise<
   { ok: true; userId: string; username: string; isMaster: boolean } | ServiceAuthFail
 > {
+  if (sessionForTests) return sessionForTests();
   if (!SERVICE_OPEN_TO_TENANTS) {
     const gated = await requireMasterSession();
     if (!gated.ok) {
@@ -112,4 +113,18 @@ export async function requireServiceTenant(
 /** Writes that only office/manager roles may do (settings, technicians, pricebook edits). */
 export function serviceRoleCanManage(role: ServiceRole): boolean {
   return role === "manager" || role === "office" || role === "dispatcher" || role === "advisor";
+}
+
+type ServiceSessionOk = { ok: true; userId: string; username: string; isMaster: boolean };
+let sessionForTests: (() => Promise<ServiceSessionOk | ServiceAuthFail>) | null = null;
+
+/**
+ * Test-only. Lets a non-Master session reach requireServiceTenant without
+ * flipping SERVICE_OPEN_TO_TENANTS. Does not change the Master-as-manager
+ * mapping (originally auth.ts:108).
+ */
+export function setRequireServiceSessionForTests(
+  fn: (() => Promise<ServiceSessionOk | ServiceAuthFail>) | null
+): void {
+  sessionForTests = fn;
 }
