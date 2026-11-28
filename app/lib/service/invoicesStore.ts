@@ -279,7 +279,7 @@ export async function createInvoiceFromSoldEstimate(
       "lines AS (\n INSERT INTO public.service_invoice_lines (id, tenant_id, invoice_id, description, qty, amount, taxable, sort_order)\n SELECT x.id, inv.tenant_id, inv.id, x.description, x.qty, x.amount, x.taxable, x.sort_order\n FROM inv, jsonb_to_recordset($14::jsonb) AS x(id uuid, description text, qty numeric, amount numeric, taxable numeric, sort_order int)\n RETURNING id\n),\n" +
       // N7: ctid CAS + status IN. Invoice still inserts if the job row moved
       // (canceled, or concurrent status change). Job then stays un-invoiced.
-      "job AS (\n UPDATE public.service_jobs j\n SET status = 'invoiced', updated_at = clock_timestamp()\n FROM inv, public.service_jobs prev\n WHERE j.id = inv.job_id AND j.tenant_id = inv.tenant_id\n AND prev.ctid = j.ctid\n AND prev.status IN ('scheduled','dispatched','working','done')\n RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value\n),\n" +
+      "job AS (\n UPDATE public.service_jobs j\n SET status = 'invoiced', updated_at = clock_timestamp()\n FROM inv, public.service_jobs prev\n WHERE j.id = inv.job_id AND j.tenant_id = inv.tenant_id\n AND prev.ctid = j.ctid\n AND prev.tenant_id = j.tenant_id\n AND prev.status IN ('scheduled','dispatched','working','done')\n RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value\n),\n" +
       "ev AS (\n INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, actor)\n SELECT job.tenant_id, job.id, 'status:invoiced', job.from_value, job.to_value, $13\n FROM job\n RETURNING id\n)\n SELECT inv.id FROM inv",
     [
       tenantId,

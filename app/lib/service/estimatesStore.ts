@@ -678,12 +678,18 @@ export function setPresentRaceHookForTests(fn: null | (() => Promise<void>)): vo
 }
 
 function partsJson(parts: Record<string, number> | null | undefined): string {
-  const out: { part_id: string; qty: number }[] = [];
+  const seen: Record<string, number> = {};
   const entries = Object.entries(parts || {});
   for (let i = 0; i < entries.length; i++) {
+    const id = String(entries[i][0] || "").trim().toLowerCase();
     const qty = Number(entries[i][1]);
-    if (!(qty > 0)) continue;
-    out.push({ part_id: entries[i][0], qty: qty });
+    if (!id || !(qty > 0)) continue;
+    seen[id] = qty;
+  }
+  const out: { part_id: string; qty: number }[] = [];
+  const ids = Object.keys(seen);
+  for (let i = 0; i < ids.length; i++) {
+    out.push({ part_id: ids[i], qty: seen[ids[i]] });
   }
   return JSON.stringify(out);
 }

@@ -730,6 +730,32 @@ test("M7: setLineParts qty change on a 4-part line does not 500", async function
   assert.equal(Object.keys(updated!.parts).length, 4);
 });
 
+test("setLineParts lowercases and dedupes the same part UUID", async function () {
+  await fresh();
+  const mixed: Record<string, number> = {
+    [D_IDS.partCap]: 1,
+    [D_IDS.partCap.toUpperCase()]: 2,
+    [D_IDS.partCon]: 1,
+    [D_IDS.partCfm]: 1,
+    [D_IDS.partR410]: 2,
+  };
+  const after = await setLineParts(D_IDS.tenant, D_IDS.estimate, D_IDS.lineRepairAsm, mixed);
+  const updated = after.options
+    .find(function (o) {
+      return o.id === D_IDS.optionRepair;
+    })
+    ?.lines.find(function (l) {
+      return l.id === D_IDS.lineRepairAsm;
+    });
+  assert.ok(updated);
+  assert.equal(updated!.parts[D_IDS.partCap], 2);
+  assert.equal(updated!.parts[D_IDS.partCap.toUpperCase()], undefined);
+  assert.equal(updated!.parts[D_IDS.partCon], 1);
+  assert.equal(updated!.parts[D_IDS.partCfm], 1);
+  assert.equal(updated!.parts[D_IDS.partR410], 2);
+  assert.equal(Object.keys(updated!.parts).length, 4);
+});
+
 test("S15/S16: second invoice create is idempotent (one row, same id)", async function () {
   const sql = await fresh();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);

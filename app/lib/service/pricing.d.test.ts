@@ -187,6 +187,7 @@ test("AUDIT_ACTIONS D names match A's service.estimate.* / service.payment.recor
   assert.equal(AUDIT_ACTIONS.SERVICE_ESTIMATE_PRESENT, "service.estimate.present");
   assert.equal(AUDIT_ACTIONS.SERVICE_ESTIMATE_SIGN, "service.estimate.sign");
   assert.equal(AUDIT_ACTIONS.SERVICE_ESTIMATE_DECLINE, "service.estimate.decline");
+  assert.equal(AUDIT_ACTIONS.SERVICE_ESTIMATE_REVISE, "service.estimate.revise");
   assert.equal(AUDIT_ACTIONS.SERVICE_PAYMENT_RECORD, "service.payment.record");
 });
 

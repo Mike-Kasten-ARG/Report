@@ -30,6 +30,7 @@ mock.module(new URL("../../../lib/audit/index.ts", import.meta.url).href, {
       SERVICE_ESTIMATE_PRESENT: "service.estimate.present",
       SERVICE_ESTIMATE_SIGN: "service.estimate.sign",
       SERVICE_ESTIMATE_DECLINE: "service.estimate.decline",
+      SERVICE_ESTIMATE_REVISE: "service.estimate.revise",
       SERVICE_PAYMENT_RECORD: "service.payment.record",
     },
   },

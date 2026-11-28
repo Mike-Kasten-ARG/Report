@@ -375,8 +375,8 @@ const mutants = [
     apply: function () {
       patch(
         "invoices",
-        "AND prev.ctid = j.ctid\\n AND prev.status IN",
-        "AND prev.status IN",
+        "AND prev.ctid = j.ctid\\n AND prev.tenant_id = j.tenant_id\\n AND prev.status IN",
+        "AND prev.tenant_id = j.tenant_id\\n AND prev.status IN",
         "S28"
       );
     },

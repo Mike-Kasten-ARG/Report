@@ -1,3 +1,4 @@
+import { AUDIT_ACTIONS } from "../../../../../lib/audit/actions";
 import { auditService, withServiceWrite } from "../../../_d";
 import { serviceRoleCanManage } from "../../../../../lib/service/auth";
 import { serviceClientError } from "../../../../../lib/service/db";
@@ -16,7 +17,7 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       request,
       auth.tenantId,
       auth.username,
-      "service.estimate.revise",
+      AUDIT_ACTIONS.SERVICE_ESTIMATE_REVISE,
       "service_estimate",
       estimate.id,
       "Revised EST-" + estimate.number + " back to draft",
