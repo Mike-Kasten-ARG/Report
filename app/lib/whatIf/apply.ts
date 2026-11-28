@@ -61,6 +61,14 @@ export const WHAT_IF_KINDS = [
   "ops-cycle-delay",
   "ops-whse-ex",
   "ops-fill-stock",
+  "po-open-pct",
+  "po-older",
+  "po-commit-amt",
+  "po-top-price",
+  "po-delay-days",
+  "po-activity-pct",
+  "po-receive-pct",
+  "po-no-promise",
 ] as const;
 
 export const OPEN_ORDER_WHAT_IF_KINDS = [
@@ -139,6 +147,17 @@ export const OPS_WHAT_IF_KINDS = [
   "ops-cycle-delay",
   "ops-whse-ex",
   "ops-fill-stock",
+] as const;
+
+export const PO_WHAT_IF_KINDS = [
+  "po-open-pct",
+  "po-older",
+  "po-commit-amt",
+  "po-top-price",
+  "po-delay-days",
+  "po-activity-pct",
+  "po-receive-pct",
+  "po-no-promise",
 ] as const;
 
 export type WhatIfKind = (typeof WHAT_IF_KINDS)[number];
@@ -247,6 +266,13 @@ export function isOpsWhatIfKind(kind: string) {
   return false;
 }
 
+export function isPoWhatIfKind(kind: string) {
+  for (let i = 0; i < PO_WHAT_IF_KINDS.length; i++) {
+    if (PO_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
 export function identitySlice(): WhatIfSlice {
   return {
     actualSales: 0,
@@ -341,7 +367,8 @@ export function applyWhatIf(sales: number, gp: number, scenario: WhatIfScenario)
     isArWhatIfKind(kind) ||
     isApWhatIfKind(kind) ||
     isInvWhatIfKind(kind) ||
-    isOpsWhatIfKind(kind)
+    isOpsWhatIfKind(kind) ||
+    isPoWhatIfKind(kind)
   ) {
     return finish(actualSales, actualGp, cost, false, "");
   }

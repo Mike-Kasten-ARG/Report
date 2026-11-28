@@ -22,6 +22,7 @@ export const PURCHASING_DASH_ARTICLE: HelpArticle = {
             "Receipts — MTD/YTD receipt counts and dollars, distinct POs, Avg PO → first receipt. Search PO / product / receiving #.",
             "Vendors — vendor rollup; click through to Open POs for that vendor.",
             "Late inbound — Late open POs, Open $ still due. Table: PO, Vendor, Buyer, Whse, Due, Age, Qty open, Open $, Products, Status.",
+            "What If — under What If → Purchasing: eight prompts for open PO value, aged POs, commitments, top-vendor prices, largest-supplier delay, no-promise POs, partial receipts, and monthly purchasing activity. Hypothetical numbers stay on What If — they do not rewrite live purchasing. Receive-all POs today stays on Inventory. Sales-order supplier delay stays on Open Orders.",
           ],
         },
       ],

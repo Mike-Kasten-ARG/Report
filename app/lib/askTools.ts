@@ -47,6 +47,7 @@ import {
   destForGlQuestion,
   destForInventoryQuestion,
   destForOperationsQuestion,
+  destForPurchasingQuestion,
 } from "./whatIf/promptCatalog";
 import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
@@ -1302,13 +1303,13 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "run_what_if",
     description:
-      "Restate invoice, open-order, returns, GL, AR, AP, or inventory dollars for a plain-English what-if, such as GP 5 points higher, collect 10% of outstanding receivables, or replenish the top 20 shortages. Quote data.sentence. Do not invent the impact.",
+      "Restate invoice, open-order, returns, GL, AR, AP, inventory, operations, or purchasing dollars for a plain-English what-if, such as GP 5 points higher, collect 10% of outstanding receivables, replenish the top 20 shortages, or reduce open purchase orders by 20%. Quote data.sentence. Do not invent the impact.",
     parameters: schema({
       question: { type: "string", description: "The user's what-if, in their words" },
       kind: {
         type: "string",
         description:
-          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, GL gl-sales-pct, gl-opex-pct, gl-gm-points, gl-top-opex, gl-payroll-pct, gl-cogs-pct, gl-rev-gm, gl-dso-days, gl-ar-amt, gl-inv-pct, gl-dpo-days, gl-debt-amt, gl-capex-amt, gl-op-profit-amt, AR ar-collect-pct, ar-overdue-pct, ar-top-overdue, ar-largest-pct, ar-overdue-share, ar-ontime-pct, ar-days-faster, AP ap-pay-pct, ap-overdue-pay, ap-dpo-days, ap-dpo-target, ap-discount-capture, ap-discount-pct, or inventory inv-short-top, inv-short-pct, inv-buy-amt, inv-receive-po, inv-value-pct, inv-gmroi-target, inv-gm-points, inv-demand-pct",
+          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, GL gl-sales-pct, gl-opex-pct, gl-gm-points, gl-top-opex, gl-payroll-pct, gl-cogs-pct, gl-rev-gm, gl-dso-days, gl-ar-amt, gl-inv-pct, gl-dpo-days, gl-debt-amt, gl-capex-amt, gl-op-profit-amt, AR ar-collect-pct, ar-overdue-pct, ar-top-overdue, ar-largest-pct, ar-overdue-share, ar-ontime-pct, ar-days-faster, AP ap-pay-pct, ap-overdue-pay, ap-dpo-days, ap-dpo-target, ap-discount-capture, ap-discount-pct, inventory inv-short-top, inv-short-pct, inv-buy-amt, inv-receive-po, inv-value-pct, inv-gmroi-target, inv-gm-points, inv-demand-pct, operations ops-fill-target, ops-bo-pct, ops-bo-older, ops-bo-top, ops-writer-pct, ops-cycle-delay, ops-whse-ex, ops-fill-stock, or purchasing po-open-pct, po-older, po-commit-amt, po-top-price, po-delay-days, po-activity-pct, po-receive-pct, po-no-promise",
       },
       amount: { type: "number", description: "Points, target GP%, or percent change" },
       hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
@@ -1388,6 +1389,44 @@ const ASK_TOOLS: AskToolDef[] = [
           },
           sources: [source(landingLabel, landing, "what-if GL")],
           nextSteps: [step(landingLabel, landing), step("GL Overview", overview), step("P&L", pl), step("Balance Sheet", bs), step("Cash Flow", cashFlow), step("Financial Ratios", ratios)],
+        };
+      }
+      if (String(scenario.kind).indexOf("po-") === 0) {
+        const dest = destForPurchasingQuestion(scenario) || "/what-if/purchasing/overview";
+        const poRoot = whatIfAllowed(ctx) ? "/what-if/purchasing" : "/purchasing-dash";
+        const destPath = dest.replace("/what-if/purchasing", poRoot);
+        const overview = href(ctx, poRoot + "/overview", { whatIf: code });
+        const openPos = href(ctx, poRoot + "/open-pos", { whatIf: code });
+        const receipts = href(ctx, poRoot + "/receipts", { whatIf: code });
+        const vendors = href(ctx, poRoot + "/vendors", { whatIf: code });
+        const lateInbound = href(ctx, poRoot + "/late-inbound", { whatIf: code });
+        const landing = href(ctx, destPath, { whatIf: code });
+        const landingLabel =
+          destPath.indexOf("/open-pos") >= 0
+            ? "Open POs"
+            : destPath.indexOf("/vendors") >= 0
+              ? "Vendors"
+              : destPath.indexOf("/late-inbound") >= 0
+                ? "Late Inbound"
+                : destPath.indexOf("/receipts") >= 0
+                  ? "Receipts"
+                  : "Purchasing Overview";
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source(landingLabel, landing, "what-if purchasing")],
+          nextSteps: [
+            step(landingLabel, landing),
+            step("Purchasing Overview", overview),
+            step("Open POs", openPos),
+            step("Receipts", receipts),
+            step("Vendors", vendors),
+            step("Late Inbound", lateInbound),
+          ],
         };
       }
       if (String(scenario.kind).indexOf("ops-") === 0) {

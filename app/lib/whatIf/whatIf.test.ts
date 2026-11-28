@@ -22,6 +22,11 @@ import {
   restateOpsOverview,
   restateOpsWarehouse,
   restateOpsWriters,
+  restatePurchasingLate,
+  restatePurchasingOpenPos,
+  restatePurchasingOverview,
+  restatePurchasingReceipts,
+  restatePurchasingVendors,
   restateGlCashFlow,
   restateGlOverview,
   restateGlRatios,
@@ -46,6 +51,7 @@ import {
   destForInventoryQuestion,
   destForOpenOrderQuestion,
   destForOperationsQuestion,
+  destForPurchasingQuestion,
   destForReturnsQuestion,
 } from "./promptCatalog";
 import { finishMoney } from "../glStatement";
@@ -281,6 +287,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(tabs, /id: "what-if-ap"/);
   assert.match(tabs, /id: "what-if-inventory"/);
   assert.match(tabs, /id: "what-if-operations"/);
+  assert.match(tabs, /id: "what-if-purchasing"/);
   assert.match(tabs, /grantOf: "what-if"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/orders"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/backorders"/);
@@ -309,6 +316,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   const apHub = read("app/what-if/ap/page.tsx");
   const inventoryHub = read("app/what-if/inventory/page.tsx");
   const operationsHub = read("app/what-if/operations/page.tsx");
+  const purchasingHub = read("app/what-if/purchasing/page.tsx");
   const catalog = read("app/lib/whatIf/promptCatalog.ts");
   assert.match(hub, /WHAT_IF_CATEGORIES/);
   assert.match(hub, /sessionHasGlAccess/);
@@ -322,6 +330,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(apHub, /AP_SECTIONS/);
   assert.match(inventoryHub, /INVENTORY_SECTIONS/);
   assert.match(operationsHub, /OPERATIONS_SECTIONS/);
+  assert.match(purchasingHub, /PURCHASING_SECTIONS/);
   const promptPage = read("app/what-if/WhatIfPromptPage.tsx");
   assert.match(promptPage, /type="range"/);
   assert.match(promptPage, /score-slider/);
@@ -379,6 +388,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.ok(catalog.indexOf('path: "/what-if/ar"') < catalog.indexOf('path: "/what-if/ap"'));
   assert.ok(catalog.indexOf('path: "/what-if/ap"') < catalog.indexOf('path: "/what-if/inventory"'));
   assert.ok(catalog.indexOf('path: "/what-if/inventory"') < catalog.indexOf('path: "/what-if/operations"'));
+  assert.ok(catalog.indexOf('path: "/what-if/operations"') < catalog.indexOf('path: "/what-if/purchasing"'));
   assert.match(catalog, /Collect X% of outstanding receivables/);
   assert.match(catalog, /Collect X% of overdue invoices/);
   assert.match(catalog, /Top X overdue customers pay in full/);
@@ -418,6 +428,17 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.doesNotMatch(catalog, /14-day delay/);
   assert.doesNotMatch(catalog, /Warehouse 2 to Warehouse 1/);
   assert.doesNotMatch(catalog, /peak season/);
+  assert.match(catalog, /Reduce open POs X%/);
+  assert.match(catalog, /Reduce commitments \$X/);
+  assert.match(catalog, /Close POs older than X days/);
+  assert.match(catalog, /Top 5 vendors X% lower prices/);
+  assert.match(catalog, /Largest supplier delayed X days/);
+  assert.match(catalog, /Eliminate POs with no promise date/);
+  assert.match(catalog, /Receive X% of outstanding PO qty/);
+  assert.match(catalog, /Monthly purchasing activity X% higher/);
+  assert.doesNotMatch(catalog, /\$1 million purchasing budget/);
+  assert.doesNotMatch(catalog, /maximize orders fulfilled/);
+  assert.doesNotMatch(catalog, /redirected purchasing/);
 });
 
 test("open-order what-if prompts parse, encode, and restate the open book", function () {
@@ -1346,4 +1367,197 @@ test("Operations what-if prompts parse, encode, and restate live ops payloads", 
   assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/operations/);
   assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/operations-dash"\) === 0/);
   assert.match(read("app/lib/nav/tabs.ts"), /"\/api\/ops"/);
+});
+
+test("Purchasing what-if prompts parse, encode, and restate live PO payloads", function () {
+  const openPct = parseWhatIfQuestion("What if we reduced open purchase orders by 20%?");
+  assert.equal(openPct && openPct.kind, "po-open-pct");
+  assert.equal(openPct && openPct.amount, 20);
+  assert.equal(destForPurchasingQuestion(openPct!), "/what-if/purchasing/open-pos");
+  assert.equal(destForInvoiceQuestion(openPct!), null);
+  assert.equal(destForInventoryQuestion(openPct!), null);
+  assert.equal(destForOperationsQuestion(openPct!), null);
+  assert.equal(destForOpenOrderQuestion(openPct!), null);
+  assert.equal(encodeWhatIf(openPct!), "po-open-pct:20");
+  assert.deepEqual(parseWhatIfParam(encodeWhatIf(openPct!)), openPct);
+
+  const commit = parseWhatIfQuestion("What if we reduced purchasing commitments by $500,000?");
+  assert.equal(commit && commit.kind, "po-commit-amt");
+  assert.equal(commit && commit.amount, 500000);
+  assert.equal(destForPurchasingQuestion(commit!), "/what-if/purchasing/open-pos");
+
+  const outstanding = parseWhatIfQuestion("What if we reduced outstanding purchase orders by $500,000?");
+  assert.equal(outstanding && outstanding.kind, "po-commit-amt");
+  assert.equal(outstanding && outstanding.amount, 500000);
+
+  const older = parseWhatIfQuestion("What if we eliminated all purchase orders older than 180 days that are no longer needed?");
+  assert.equal(older && older.kind, "po-older");
+  assert.equal(older && older.amount, 180);
+  assert.equal(destForPurchasingQuestion(older!), "/what-if/purchasing/open-pos");
+
+  const topPrice = parseWhatIfQuestion("What if we negotiated 5% lower prices from our top five vendors?");
+  assert.equal(topPrice && topPrice.kind, "po-top-price");
+  assert.equal(topPrice && topPrice.amount, 5);
+  assert.equal(destForPurchasingQuestion(topPrice!), "/what-if/purchasing/vendors");
+
+  const delay = parseWhatIfQuestion("What if our largest supplier delayed deliveries by 14 days?");
+  assert.equal(delay && delay.kind, "po-delay-days");
+  assert.equal(delay && delay.amount, 14);
+  assert.equal(destForPurchasingQuestion(delay!), "/what-if/purchasing/late-inbound");
+  assert.equal(destForOpenOrderQuestion(delay!), null);
+
+  const simulate = parseWhatIfQuestion("What if we simulate supplier delays?");
+  assert.equal(simulate && simulate.kind, "oo-supplier-delay");
+  assert.equal(destForPurchasingQuestion(simulate!), null);
+
+  const receiveAll = parseWhatIfQuestion("What if we received all outstanding purchase orders today?");
+  assert.equal(receiveAll && receiveAll.kind, "inv-receive-po");
+  assert.equal(destForPurchasingQuestion(receiveAll!), null);
+  assert.equal(destForInventoryQuestion(receiveAll!), "/what-if/inventory/shorts");
+
+  const receivePct = parseWhatIfQuestion("What if we received 50% of our outstanding purchase order quantities?");
+  assert.equal(receivePct && receivePct.kind, "po-receive-pct");
+  assert.equal(receivePct && receivePct.amount, 50);
+  assert.equal(destForPurchasingQuestion(receivePct!), "/what-if/purchasing/overview");
+
+  const activity = parseWhatIfQuestion("What if we increased monthly purchasing activity by 20%?");
+  assert.equal(activity && activity.kind, "po-activity-pct");
+  assert.equal(activity && activity.amount, 20);
+  assert.equal(destForPurchasingQuestion(activity!), "/what-if/purchasing/overview");
+
+  const activityDown = parseWhatIfQuestion("What if we reduced monthly purchasing activity by 15%?");
+  assert.equal(activityDown && activityDown.kind, "po-activity-pct");
+  assert.equal(activityDown && activityDown.amount, -15);
+
+  const noPromise = parseWhatIfQuestion("What if we eliminated all purchase orders without promised delivery dates?");
+  assert.equal(noPromise && noPromise.kind, "po-no-promise");
+  assert.equal(destForPurchasingQuestion(noPromise!), "/what-if/purchasing/late-inbound");
+
+  const budget = parseWhatIfQuestion("What if we optimized a $1 million purchasing budget to maximize orders fulfilled?");
+  assert.notEqual(budget && budget.kind, "po-commit-amt");
+  assert.notEqual(budget && budget.kind, "po-open-pct");
+
+  const shortages = parseWhatIfQuestion("What if we redirected purchasing to eliminate our largest inventory shortages?");
+  assert.notEqual(shortages && shortages.kind, "po-open-pct");
+  assert.notEqual(shortages && shortages.kind, "po-commit-amt");
+
+  const overview = {
+    kpis: { openPoCount: 10, openPoValue: 1000, orderedValueYtd: 4000, receivedValueYtd: 2000 },
+    topVendors: [
+      { label: "Acme", value: 400, count: 4 },
+      { label: "Beta", value: 300, count: 3 },
+      { label: "Gamma", value: 200, count: 2 },
+    ],
+    monthly: [{ yearmonth: "2026-10", ordered: 500, received: 200 }],
+  };
+  const afterOpen = restatePurchasingOverview(overview, openPct!);
+  assert.equal(afterOpen.kpis.openPoValue, 800);
+  assert.equal(afterOpen.kpis.openPoCount, 8);
+  assert.equal(afterOpen.topVendors[0].value, 320);
+
+  const afterCommit = restatePurchasingOverview(overview, commit!);
+  assert.equal(afterCommit.kpis.openPoValue, 0);
+
+  const afterReceive = restatePurchasingOverview(overview, receivePct!);
+  assert.equal(afterReceive.kpis.openPoValue, 500);
+  assert.equal(afterReceive.kpis.receivedValueYtd, 2500);
+
+  const afterActivity = restatePurchasingOverview(overview, activity!);
+  assert.equal(afterActivity.kpis.orderedValueYtd, 4800);
+  assert.equal(afterActivity.monthly[0].ordered, 600);
+
+  const afterPrice = restatePurchasingOverview(overview, topPrice!);
+  assert.equal(afterPrice.topVendors[0].value, 380);
+  assert.equal(afterPrice.topVendors[1].value, 285);
+  assert.equal(afterPrice.kpis.openPoValue, 955);
+
+  const openPos = {
+    rows: [
+      { poNum: "1", vendor: "Acme", openValue: 400, totalValue: 400, ageDays: 200, dueDate: "2026-01-01" },
+      { poNum: "2", vendor: "Beta", openValue: 300, totalValue: 300, ageDays: 40, dueDate: "2026-11-01" },
+      { poNum: "3", vendor: "Gamma", openValue: 200, totalValue: 200, ageDays: 10, dueDate: "2026-11-20" },
+    ],
+    totals: { matching: 3, loaded: 3, openValue: 900, poCount: 3 },
+  };
+  const afterOpenRows = restatePurchasingOpenPos(openPos, openPct!);
+  assert.equal(afterOpenRows.rows[0].openValue, 320);
+  assert.equal(afterOpenRows.totals.openValue, 720);
+
+  const afterOlder = restatePurchasingOpenPos(openPos, older!);
+  assert.equal(afterOlder.rows[0].openValue, 0);
+  assert.equal(afterOlder.rows[1].openValue, 300);
+  assert.equal(afterOlder.totals.openValue, 500);
+
+  const afterCommitRows = restatePurchasingOpenPos(openPos, { kind: "po-commit-amt", amount: 500, hold: "cost" });
+  assert.equal(afterCommitRows.rows[0].openValue, 0);
+  assert.equal(afterCommitRows.rows[1].openValue, 200);
+  assert.equal(afterCommitRows.totals.openValue, 400);
+
+  const afterDelayRows = restatePurchasingOpenPos(openPos, delay!);
+  assert.equal(afterDelayRows.rows[0].dueDate, "2026-01-15");
+  assert.equal(afterDelayRows.rows[0].ageDays, 214);
+  assert.equal(afterDelayRows.rows[1].dueDate, "2026-11-01");
+
+  const vendors = {
+    rows: [
+      { vendor: "Acme", openCount: 4, openValue: 400, orderedYtd: 1000, avgLeadDays: 20, overdueOpens: 1 },
+      { vendor: "Beta", openCount: 3, openValue: 300, orderedYtd: 800, avgLeadDays: 12, overdueOpens: 0 },
+    ],
+  };
+  const afterVendorPrice = restatePurchasingVendors(vendors, topPrice!);
+  assert.equal(afterVendorPrice.rows[0].openValue, 380);
+  assert.equal(afterVendorPrice.rows[0].orderedYtd, 950);
+
+  const afterVendorDelay = restatePurchasingVendors(vendors, delay!);
+  assert.equal(afterVendorDelay.rows[0].avgLeadDays, 34);
+  assert.equal(afterVendorDelay.rows[0].overdueOpens, 5);
+
+  const receipts = {
+    kpis: { ytdValue: 2000, mtdValue: 200 },
+    monthly: [{ yearmonth: "2026-10", received: 200 }],
+  };
+  const afterReceipts = restatePurchasingReceipts(receipts, activity!);
+  assert.equal(afterReceipts.kpis.ytdValue, 2400);
+  assert.equal(afterReceipts.monthly[0].received, 240);
+  assert.equal(restatePurchasingReceipts(receipts, receivePct!).kpis.ytdValue, 2000);
+
+  const late = {
+    rows: [
+      { poNum: "1", vendor: "Acme", dueDate: "2026-01-01", whyLate: "Past promise", openValue: 400, ageDays: 200 },
+      { poNum: "2", vendor: "Beta", dueDate: "", whyLate: "No promise date", openValue: 300, ageDays: 40 },
+    ],
+    totals: { matching: 2, loaded: 2, openValue: 700, poCount: 2, pastPromise: 1, agedNoDue: 1 },
+  };
+  const afterNoPromise = restatePurchasingLate(late, noPromise!);
+  assert.equal(afterNoPromise.rows.length, 1);
+  assert.equal(afterNoPromise.rows[0].poNum, "1");
+  assert.equal(afterNoPromise.totals.agedNoDue, 0);
+
+  const afterLateOlder = restatePurchasingLate(late, older!);
+  assert.equal(afterLateOlder.rows.length, 1);
+  assert.equal(afterLateOlder.rows[0].poNum, "2");
+
+  const afterLateDelay = restatePurchasingLate(late, delay!);
+  assert.equal(afterLateDelay.rows[0].dueDate, "2026-01-15");
+  assert.equal(afterLateDelay.rows[0].whyLate, "Past promise");
+
+  const identity = applyWhatIf(1000, 200, openPct!);
+  assert.equal(identity.sales, 1000);
+  assert.equal(identity.gp, 200);
+
+  assert.match(read("app/what-if/purchasing/overview/page.tsx"), /purchasing-dash\/overview\/page/);
+  assert.match(read("app/what-if/purchasing/open-pos/page.tsx"), /purchasing-dash\/open-pos\/page/);
+  assert.match(read("app/what-if/purchasing/receipts/page.tsx"), /purchasing-dash\/receipts\/page/);
+  assert.match(read("app/what-if/purchasing/vendors/page.tsx"), /purchasing-dash\/vendors\/page/);
+  assert.match(read("app/what-if/purchasing/late-inbound/page.tsx"), /purchasing-dash\/late-inbound\/page/);
+  assert.match(read("app/api/purchasing/overview/route.ts"), /restatePurchasingOverview/);
+  assert.match(read("app/api/purchasing/overview/core/route.ts"), /restatePurchasingOverview/);
+  assert.match(read("app/api/purchasing/open-pos/route.ts"), /restatePurchasingOpenPos/);
+  assert.match(read("app/api/purchasing/receipts/route.ts"), /restatePurchasingReceipts/);
+  assert.match(read("app/api/purchasing/vendors/route.ts"), /restatePurchasingVendors/);
+  assert.match(read("app/api/purchasing/late-inbound/route.ts"), /restatePurchasingLate/);
+  assert.match(read("app/lib/usePurchasingQuery.ts"), /params.set\("whatIf", whatIf\)/);
+  assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/purchasing/);
+  assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/purchasing-dash"\) === 0/);
+  assert.match(read("app/lib/nav/tabs.ts"), /"\/api\/purchasing"/);
 });
