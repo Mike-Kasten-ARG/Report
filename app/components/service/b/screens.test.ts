@@ -40,6 +40,15 @@ test("settings admin UI toggles View cost & margin per technician", function () 
   assert.match(src, /viewCostMarginExplicit/);
   assert.match(src, /overflow-x-auto/);
   assert.match(src, /min-w-\[40rem\]/);
+  assert.match(src, /onResetCostMargin/);
+  assert.match(src, /Reset to default/);
+  assert.match(src, /viewCostMargin: null/);
+  assert.match(src, /tech\.userId/);
+  assert.match(src, /Link a login first/);
+  assert.match(
+    src,
+    /Name<\/th>[\s\S]*View cost &amp; margin[\s\S]*Trade<\/th>/
+  );
 });
 
 test("estimate totals and option cards hide cost\/margin when keys are absent", function () {

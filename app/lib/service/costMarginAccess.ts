@@ -1,30 +1,44 @@
 /**
  * Per-user "View cost & margin" access level (D3).
  *
- * Storage: one sentinel row in public.service_import_batches.errors (existing jsonb)
- * per tenant. entity='user_permissions', filename='view_cost_margin', status='preview'
- * (hidden from import history, which lists committed/failed only). No DDL.
- * Moves to service_settings flags jsonb once DDL is allowed.
+ * Storage: public.membership_field_permissions.allowed_fields (see
+ * app/lib/auth/fieldPermissions.ts). A row or key is ONLY an explicit override.
+ * No row / no key → role default. App code never creates this table.
  *
- * Writes run in one statement: pg_advisory_xact_lock(hashtext('svc_view_cost_margin:'||tenant_id))
- * then jsonb_set on the oldest matching row, else INSERT ... SELECT ... WHERE NOT EXISTS.
- * Reads filter entity/filename/status/tenant_id and ORDER BY created_at, id LIMIT 1
- * (oldest row wins if duplicates exist). Nothing in app code purges or expires
- * preview import batches today; listImportBatches only returns committed/failed.
- *
- * Map shape: { viewCostMargin: { "<service_technicians.id>": true|false } }
- * Absent/unset keys resolve to the role default (OFF technician, ON everyone else).
- * Default uses the linked service_technicians.service_role, not the app role:
- * a Master-linked field tech is still default-OFF.
+ * Default uses the linked service_technicians.service_role, not the app role.
+ * Technician-linked (role technician) is OFF even if Master. Fail closed: if the
+ * actor has a techId and the link lookup fails or the row is missing/deleted/
+ * inactive, OFF and non-admin.
  */
 
+import {
+  FIELD_PERMISSIONS_NOT_PROVISIONED,
+  FieldPermissionsNotProvisionedError,
+  VIEW_COST_MARGIN_FIELD,
+  clearFlag,
+  isFieldPermissionsNotProvisioned,
+  load,
+  loadAllFlags,
+  loadTenantFlags,
+  selfUserWriteError,
+  setFlag,
+  type FieldSql,
+} from "../auth/fieldPermissions";
+import { clientError } from "../http/clientError";
 import type { ServiceTenantOk } from "./auth";
 import { getServiceSql, serviceTenantSql, type ServiceSql } from "./db";
 import { SERVICE_ROLES, type ServiceRole, type ServiceTechnicianRow } from "./types";
 
-export const VIEW_COST_MARGIN_ENTITY = "user_permissions";
-export const VIEW_COST_MARGIN_FILENAME = "view_cost_margin";
-export const VIEW_COST_MARGIN_STATUS = "preview";
+export {
+  FIELD_PERMISSIONS_NOT_PROVISIONED,
+  FieldPermissionsNotProvisionedError,
+  VIEW_COST_MARGIN_FIELD,
+  isFieldPermissionsNotProvisioned,
+};
+export { SELF_USER_WRITE_ERROR, selfUserWriteError } from "../auth/fieldPermissions";
+
+export const SELF_TECH_WRITE_ERROR = "You cannot change your own technician record.";
+export const TECHNICIANS_WRITE_ERROR = "You cannot change technicians.";
 
 /** Canonical denylist. assertNoCostKeys uses the same set via isCostMarginStripKey. */
 export const STRIP_KEYS: Record<string, true> = {
@@ -92,10 +106,10 @@ export function viewCostMarginRoleDefault(role: ServiceRole): boolean {
 
 export function resolveViewCostMargin(
   role: ServiceRole,
-  techId: string | null | undefined,
+  userId: string | null | undefined,
   map: Record<string, boolean>
 ): boolean {
-  if (techId && Object.prototype.hasOwnProperty.call(map, techId)) return map[techId];
+  if (userId && Object.prototype.hasOwnProperty.call(map, userId)) return map[userId];
   return viewCostMarginRoleDefault(role);
 }
 
@@ -105,54 +119,86 @@ function parseServiceRole(value: unknown): ServiceRole | null {
   return null;
 }
 
+export type LinkedTechnicianLookup =
+  | { status: "none" }
+  | { status: "ok"; role: ServiceRole; technicianId: string; userId: string | null }
+  | { status: "unavailable" };
+
+export async function loadLinkedTechnician(
+  sql: ServiceSql,
+  tenantId: string,
+  techId: string | null | undefined
+): Promise<LinkedTechnicianLookup> {
+  if (!techId) return { status: "none" };
+  try {
+    const rows = await sql(
+      "SELECT id, service_role, user_id FROM public.service_technicians WHERE " +
+        serviceTenantSql("service_technicians", "$1") +
+        " AND id = $2::uuid AND deleted_at IS NULL AND active LIMIT 1",
+      [tenantId, techId]
+    );
+    if (!rows[0]) return { status: "unavailable" };
+    return {
+      status: "ok",
+      role: parseServiceRole(rows[0].service_role) || "technician",
+      technicianId: String(rows[0].id),
+      userId: rows[0].user_id == null ? null : String(rows[0].user_id),
+    };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
 export async function loadTechnicianServiceRole(
   sql: ServiceSql,
   tenantId: string,
   techId: string | null | undefined
 ): Promise<ServiceRole | null> {
-  if (!techId) return null;
-  try {
-    const rows = await sql(
-      "SELECT service_role FROM public.service_technicians WHERE " +
-        serviceTenantSql("service_technicians", "$1") +
-        " AND id = $2::uuid AND deleted_at IS NULL LIMIT 1",
-      [tenantId, techId]
-    );
-    if (!rows[0]) return null;
-    return parseServiceRole(rows[0].service_role) || "technician";
-  } catch {
-    return null;
-  }
+  const linked = await loadLinkedTechnician(sql, tenantId, techId);
+  if (linked.status === "ok") return linked.role;
+  return null;
 }
 
 /**
- * Admin tier for this access-level write:
- * - Unlinked Master (isMaster, no technician-role row)
- * - Master linked to a non-technician row (office/advisor/dispatcher/manager)
- * - Tenant manager (serviceRole === "manager") not linked to a technician-role row
- * Service has no owner/admin role; manager is the Service admin tier. Masters are
- * forced to manager in requireServiceTenant. A Master-linked technician row does
- * not count as this tier.
+ * Admin tier for technicians writes and the viewCostMargin toggle:
+ * - Unlinked Master (isMaster, no techId)
+ * - Unlinked tenant manager (serviceRole === "manager", no techId)
+ * - Linked to an active service_technicians row whose role is manager
+ * Linked technician, advisor, dispatcher, or office — Master or not — is denied.
+ * Missing/deleted/inactive linked row, or lookup failure, is fail-closed (denied).
  */
 export async function actorCanToggleCostMargin(auth: ServiceTenantOk, sql: ServiceSql): Promise<boolean> {
-  const linkedRole = await loadTechnicianServiceRole(sql, auth.tenantId, auth.techId);
-  if (linkedRole === "technician") return false;
-  if (auth.isMaster) return true;
-  return auth.serviceRole === "manager";
+  const linked = await loadLinkedTechnician(sql, auth.tenantId, auth.techId);
+  if (linked.status === "unavailable") return false;
+  if (linked.status === "ok") return linked.role === "manager";
+  return auth.isMaster === true || auth.serviceRole === "manager";
+}
+
+export async function techniciansWriteError(
+  auth: ServiceTenantOk,
+  sql: ServiceSql,
+  technicianId: string | null,
+  targetUserId?: string | null
+): Promise<string | null> {
+  if (technicianId && auth.techId && auth.techId === technicianId) {
+    return SELF_TECH_WRITE_ERROR;
+  }
+  if (targetUserId && auth.userId && String(targetUserId) === String(auth.userId)) {
+    return SELF_TECH_WRITE_ERROR;
+  }
+  if (!(await actorCanToggleCostMargin(auth, sql))) {
+    return TECHNICIANS_WRITE_ERROR;
+  }
+  return null;
 }
 
 export async function viewCostMarginWriteError(
   auth: ServiceTenantOk,
   sql: ServiceSql,
-  technicianId: string | null
+  technicianId: string | null,
+  targetUserId?: string | null
 ): Promise<string | null> {
-  if (technicianId && auth.techId && auth.techId === technicianId) {
-    return "You cannot change your own access level.";
-  }
-  if (!(await actorCanToggleCostMargin(auth, sql))) {
-    return "You cannot change this access level.";
-  }
-  return null;
+  return techniciansWriteError(auth, sql, technicianId, targetUserId);
 }
 
 export function stripCostMargin(value: unknown): unknown {
@@ -173,90 +219,59 @@ export function stripCostMargin(value: unknown): unknown {
   return out;
 }
 
-export function parseViewCostMarginMap(errors: unknown): Record<string, boolean> {
-  let raw: unknown = errors;
-  if (typeof raw === "string") {
-    try {
-      raw = JSON.parse(raw);
-    } catch {
-      return {};
-    }
-  }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const inner = (raw as { viewCostMargin?: unknown }).viewCostMargin;
-  if (!inner || typeof inner !== "object" || Array.isArray(inner)) return {};
-  const src = inner as Record<string, unknown>;
+/** userId → explicit viewCostMargin override. Missing table → {}. */
+export async function loadViewCostMarginMap(sql: FieldSql, tenantId: string): Promise<Record<string, boolean>> {
+  const byUser = await loadTenantFlags(sql, tenantId);
   const out: Record<string, boolean> = {};
-  const keys = Object.keys(src);
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    if (src[key] === true) out[key] = true;
-    else if (src[key] === false) out[key] = false;
+  const userIds = Object.keys(byUser);
+  for (let i = 0; i < userIds.length; i++) {
+    const fields = byUser[userIds[i]];
+    if (Object.prototype.hasOwnProperty.call(fields, VIEW_COST_MARGIN_FIELD)) {
+      out[userIds[i]] = fields[VIEW_COST_MARGIN_FIELD];
+    }
   }
   return out;
 }
 
-const SENTINEL_WHERE =
-  serviceTenantSql("service_import_batches", "$1") +
-  " AND entity = $2::text AND filename = $3::text AND status = $4::text";
-
-export async function loadViewCostMarginMap(sql: ServiceSql, tenantId: string): Promise<Record<string, boolean>> {
-  try {
-    const rows = await sql(
-      "SELECT errors FROM public.service_import_batches WHERE " +
-        SENTINEL_WHERE +
-        " ORDER BY created_at ASC, id ASC LIMIT 1",
-      [tenantId, VIEW_COST_MARGIN_ENTITY, VIEW_COST_MARGIN_FILENAME, VIEW_COST_MARGIN_STATUS]
-    );
-    if (!rows[0]) return {};
-    return parseViewCostMarginMap(rows[0].errors);
-  } catch {
-    return {};
-  }
+export async function loadViewCostMarginForUser(
+  sql: FieldSql,
+  userId: string,
+  tenantId: string
+): Promise<boolean | undefined> {
+  const fields = await load(sql, userId, tenantId);
+  if (!Object.prototype.hasOwnProperty.call(fields, VIEW_COST_MARGIN_FIELD)) return undefined;
+  return fields[VIEW_COST_MARGIN_FIELD];
 }
 
 export async function setViewCostMarginOverride(
-  sql: ServiceSql,
+  sql: FieldSql,
   tenantId: string,
-  technicianId: string,
-  allowed: boolean,
-  actor: string | null
+  userId: string | null | undefined,
+  allowed: boolean
 ): Promise<void> {
-  await sql(
-    "WITH lock AS (" +
-      "SELECT pg_advisory_xact_lock(hashtext('svc_view_cost_margin:' || $1::text)) AS locked" +
-      "), updated AS (" +
-      "UPDATE public.service_import_batches SET errors = jsonb_set(" +
-      "CASE WHEN jsonb_typeof(errors) = 'object' THEN errors ELSE '{}'::jsonb END, " +
-      "ARRAY['viewCostMargin', $5::text], to_jsonb($6::boolean), true) " +
-      "WHERE id = (" +
-      "SELECT b.id FROM public.service_import_batches b " +
-      "WHERE b.tenant_id = $1::uuid AND b.entity = $2::text AND b.filename = $3::text AND b.status = $4::text " +
-      "AND EXISTS (SELECT 1 FROM lock) " +
-      "ORDER BY b.created_at ASC, b.id ASC LIMIT 1" +
-      ") RETURNING id" +
-      "), inserted AS (" +
-      "INSERT INTO public.service_import_batches (" +
-      "tenant_id, entity, filename, row_count, inserted, updated, skipped, errors, status, created_by" +
-      ") SELECT $1::uuid, $2::text, $3::text, 0, 0, 0, 0, " +
-      "jsonb_build_object('viewCostMargin', jsonb_build_object($5::text, $6::boolean)), $4::text, $7::text " +
-      "WHERE EXISTS (SELECT 1 FROM lock) AND NOT EXISTS (" +
-      "SELECT 1 FROM public.service_import_batches " +
-      "WHERE tenant_id = $1::uuid AND entity = $2::text AND filename = $3::text AND status = $4::text" +
-      ") RETURNING id" +
-      ") SELECT id FROM updated UNION ALL SELECT id FROM inserted",
-    [tenantId, VIEW_COST_MARGIN_ENTITY, VIEW_COST_MARGIN_FILENAME, VIEW_COST_MARGIN_STATUS, technicianId, !!allowed, actor]
-  );
+  if (!userId) return;
+  await setFlag(sql, userId, tenantId, VIEW_COST_MARGIN_FIELD, !!allowed);
+}
+
+export async function clearViewCostMarginOverride(
+  sql: FieldSql,
+  tenantId: string,
+  userId: string | null | undefined
+): Promise<void> {
+  if (!userId) return;
+  await clearFlag(sql, userId, tenantId, VIEW_COST_MARGIN_FIELD);
 }
 
 export async function actorCanViewCostMargin(auth: ServiceTenantOk, sql?: ServiceSql): Promise<boolean> {
   try {
     const db = sql || getServiceSql();
+    const linked = await loadLinkedTechnician(db, auth.tenantId, auth.techId);
+    if (linked.status === "unavailable") return false;
     const map = await loadViewCostMarginMap(db, auth.tenantId);
-    const linkedRole = await loadTechnicianServiceRole(db, auth.tenantId, auth.techId);
-    const roleForDefault = linkedRole || auth.serviceRole;
-    return resolveViewCostMargin(roleForDefault, auth.techId, map);
+    if (linked.status === "ok") return resolveViewCostMargin(linked.role, auth.userId, map);
+    return resolveViewCostMargin(auth.serviceRole, auth.userId, map);
   } catch {
+    if (auth.techId) return false;
     return viewCostMarginRoleDefault(auth.serviceRole);
   }
 }
@@ -270,11 +285,114 @@ export async function attachViewCostMarginFlags(
   const out: ServiceTechnicianRow[] = [];
   for (let i = 0; i < technicians.length; i++) {
     const tech = technicians[i];
+    const userId = tech.userId;
     out.push({
       ...tech,
-      viewCostMargin: resolveViewCostMargin(tech.serviceRole, tech.id, map),
-      viewCostMarginExplicit: Object.prototype.hasOwnProperty.call(map, tech.id),
+      viewCostMargin: resolveViewCostMargin(tech.serviceRole, userId, map),
+      viewCostMarginExplicit: !!(userId && Object.prototype.hasOwnProperty.call(map, userId)),
     });
+  }
+  return out;
+}
+
+export async function loadLinkedRoleByUser(
+  sql: FieldSql,
+  tenantId: string,
+  userId: string
+): Promise<ServiceRole | null | "unavailable"> {
+  try {
+    const rows = await sql(
+      "SELECT service_role FROM public.service_technicians WHERE tenant_id = $1::uuid AND user_id = $2::uuid AND deleted_at IS NULL AND active LIMIT 1",
+      [tenantId, userId]
+    );
+    if (!rows[0]) return null;
+    return parseServiceRole(rows[0].service_role) || "technician";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** User Master / technicians flag write: 403 if actor is the target or is not admin-tier in this tenant. */
+export async function userMasterFlagWriteError(
+  sql: FieldSql,
+  actorUserId: string,
+  targetUserId: string,
+  tenantId: string
+): Promise<string | null> {
+  const self = selfUserWriteError(actorUserId, targetUserId);
+  if (self) return self;
+  const linked = await loadLinkedRoleByUser(sql, tenantId, actorUserId);
+  if (linked === "unavailable") return TECHNICIANS_WRITE_ERROR;
+  if (linked === "technician" || linked === "advisor" || linked === "dispatcher" || linked === "office") {
+    return TECHNICIANS_WRITE_ERROR;
+  }
+  return null;
+}
+
+export function membershipsHaveViewCostMargin(
+  items: { viewCostMargin?: boolean | null }[]
+): boolean {
+  for (let i = 0; i < items.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(items[i], "viewCostMargin")) return true;
+  }
+  return false;
+}
+
+export async function saveMembershipViewCostMargins(
+  sql: FieldSql,
+  actorUserId: string,
+  targetUserId: string,
+  items: { tenantId: string; viewCostMargin?: boolean | null }[]
+): Promise<void> {
+  if (!membershipsHaveViewCostMargin(items)) return;
+  for (let i = 0; i < items.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(items[i], "viewCostMargin")) continue;
+    const tenantId = String(items[i].tenantId || "").trim();
+    if (!tenantId) continue;
+    const blocked = await userMasterFlagWriteError(sql, actorUserId, targetUserId, tenantId);
+    if (blocked) throw clientError(403, blocked);
+    try {
+      if (items[i].viewCostMargin == null) {
+        await clearViewCostMarginOverride(sql, tenantId, targetUserId);
+      } else {
+        await setViewCostMarginOverride(sql, tenantId, targetUserId, !!items[i].viewCostMargin);
+      }
+    } catch (e) {
+      if (isFieldPermissionsNotProvisioned(e)) {
+        throw clientError(503, FIELD_PERMISSIONS_NOT_PROVISIONED);
+      }
+      throw e;
+    }
+  }
+}
+
+export async function attachMembershipViewCostMargin<
+  T extends { id: string; memberships: { tenantId: string; viewCostMargin?: boolean; viewCostMarginExplicit?: boolean }[] },
+>(sql: FieldSql, users: T[]): Promise<T[]> {
+  let flags: Record<string, Record<string, Record<string, boolean>>> = {};
+  try {
+    flags = await loadAllFlags(sql);
+  } catch {
+    flags = {};
+  }
+  const out: T[] = [];
+  for (let i = 0; i < users.length; i++) {
+    const user = users[i];
+    const memberships = [];
+    for (let m = 0; m < user.memberships.length; m++) {
+      const row = user.memberships[m];
+      const fields = flags[user.id] && flags[user.id][row.tenantId] ? flags[user.id][row.tenantId] : {};
+      const explicit = Object.prototype.hasOwnProperty.call(fields, VIEW_COST_MARGIN_FIELD);
+      const linked = await loadLinkedRoleByUser(sql, row.tenantId, user.id);
+      const role: ServiceRole = linked === "unavailable" || linked === null ? "manager" : linked;
+      const failClosed = linked === "unavailable";
+      memberships.push({
+        ...row,
+        viewCostMargin: failClosed ? false : explicit ? fields[VIEW_COST_MARGIN_FIELD] : viewCostMarginRoleDefault(role),
+        viewCostMarginExplicit: explicit,
+      });
+    }
+    out.push({ ...user, memberships: memberships });
   }
   return out;
 }

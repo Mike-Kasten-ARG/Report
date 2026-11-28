@@ -214,9 +214,9 @@ test("PGlite: settings upsert and technicians stay tenant-scoped; unique user_id
   const other = await loadServiceSettings(sql, T2, "Two");
   assert.equal(other.persisted, false);
 
-  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2)", [USER_A, T1]);
-  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2)", [USER_A, T2]);
-  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2)", [USER_B, T1]);
+  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [USER_A, T1]);
+  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [USER_A, T2]);
+  await sql("INSERT INTO public.memberships (user_id, tenant_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [USER_B, T1]);
   const alex = await createServiceTechnician(sql, T1, { name: "Alex Ruiz", userId: USER_A, trade: "Lead HVAC" });
   await createServiceTechnician(sql, T2, { name: "Other Shop Tech", userId: USER_A });
   await assert.rejects(createServiceTechnician(sql, T2, { name: "Outsider", userId: USER_B }), /not a member/);

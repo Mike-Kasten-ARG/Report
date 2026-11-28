@@ -3,8 +3,9 @@ import { AUDIT_ACTIONS } from "../../../../lib/audit/actions";
 import { auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit/write";
 import {
   attachViewCostMarginFlags,
+  clearViewCostMarginOverride,
   setViewCostMarginOverride,
-  viewCostMarginWriteError,
+  techniciansWriteError,
 } from "../../../../lib/service/costMarginAccess";
 import { serviceApi } from "../../../../lib/service/routeHandler";
 import { deactivateServiceTechnician, updateServiceTechnician } from "../../../../lib/service/settingsStore";
@@ -23,13 +24,17 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
         return {};
       });
       const patch = (body && typeof body === "object" ? body : {}) as Partial<ServiceTechnicianInput>;
-      if (Object.prototype.hasOwnProperty.call(patch, "viewCostMargin")) {
-        const blocked = await viewCostMarginWriteError(auth, sql, id);
-        if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
-      }
+      const blocked = await techniciansWriteError(auth, sql, id, patch.userId);
+      if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
       const technician = await updateServiceTechnician(sql, auth.tenantId, id, patch);
       if (Object.prototype.hasOwnProperty.call(patch, "viewCostMargin")) {
-        await setViewCostMarginOverride(sql, auth.tenantId, technician.id, !!patch.viewCostMargin, auth.username);
+        if (!technician.userId) {
+          /* unlinked techs have no membership row to store an override */
+        } else if (patch.viewCostMargin == null) {
+          await clearViewCostMarginOverride(sql, auth.tenantId, technician.userId);
+        } else {
+          await setViewCostMarginOverride(sql, auth.tenantId, technician.userId, !!patch.viewCostMargin);
+        }
       }
       const flagged = (await attachViewCostMarginFlags(sql, auth.tenantId, [technician]))[0] || technician;
       const actor = auditActorFromTenant({
@@ -60,6 +65,8 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
     request,
     "service/technicians",
     async function (auth, sql) {
+      const blocked = await techniciansWriteError(auth, sql, id);
+      if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
       const result = await deactivateServiceTechnician(sql, auth.tenantId, id);
       const actor = auditActorFromTenant({
         userId: auth.userId,

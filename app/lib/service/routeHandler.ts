@@ -5,7 +5,11 @@
 import { NextResponse } from "next/server";
 import { demoJson } from "../demo/session";
 import { requireServiceTenant, serviceRoleCanManage, type ServiceTenantOk } from "./auth";
-import { serviceJsonPayload } from "./costMarginAccess";
+import {
+  FIELD_PERMISSIONS_NOT_PROVISIONED,
+  isFieldPermissionsNotProvisioned,
+  serviceJsonPayload,
+} from "./costMarginAccess";
 import { getServiceSql, serviceHttpResponse, type ServiceSql } from "./db";
 
 export type ServiceManageKind = "settings" | "technicians";
@@ -29,6 +33,9 @@ export async function serviceApi(
     if (body instanceof NextResponse) return body;
     return demoJson(await serviceJsonPayload(auth, body, sql));
   } catch (e) {
+    if (isFieldPermissionsNotProvisioned(e)) {
+      return NextResponse.json({ error: FIELD_PERMISSIONS_NOT_PROVISIONED }, { status: 503 });
+    }
     return serviceHttpResponse(e, logLabel);
   }
 }

@@ -4,6 +4,7 @@ import { parseStringIds } from "../../../../lib/admin/userMaster";
 import { adminActorIsMaster, adminUserWriteErrorResponse, bodyHasEmail } from "../../../../lib/admin/userEmailWrite";
 import {
   attachUserSalesmanScopes,
+  attachViewCostMarginToUsers,
   catalogPayload,
   saveMembershipSalesmanScopes,
   validateMembershipSalesmanScopes,
@@ -35,6 +36,11 @@ import {
 } from "../../../../lib/auth/users";
 import { displayAllowedTabs, sanitizeGrantableTabIds } from "../../../../lib/nav/tabs";
 import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { getFieldSql, SELF_USER_WRITE_ERROR, selfUserWriteError } from "../../../../lib/auth/fieldPermissions";
+import {
+  membershipsHaveViewCostMargin,
+  saveMembershipViewCostMargins,
+} from "../../../../lib/service/costMarginAccess";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -45,7 +51,7 @@ function userIdFrom(params: { id?: string }) {
 
 async function loadDetail(userId: string) {
   const [listedUsers, tenants] = await Promise.all([listUsersWithMemberships(), listActiveTenants()]);
-  const allUsers = await attachUserSalesmanScopes(listedUsers);
+  const allUsers = await attachViewCostMarginToUsers(await attachUserSalesmanScopes(listedUsers));
   let listed = null as (typeof allUsers)[number] | null;
   for (let i = 0; i < allUsers.length; i++) {
     if (allUsers[i].id === userId) {
@@ -100,6 +106,8 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
     const existing = await findUserById(userId);
     if (!existing) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    const selfErr = selfUserWriteError(scoped.userId, userId);
+    if (selfErr) return NextResponse.json({ error: SELF_USER_WRITE_ERROR }, { status: 403 });
     const beforeMemberships = await listMembershipTenants(existing.id);
 
     if (nextEmail !== undefined) {
@@ -169,6 +177,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         allowedTabs?: string[] | null;
         userType?: string;
         slsmanCodes?: unknown;
+        viewCostMargin?: boolean | null;
       }[] = [];
       for (let i = 0; i < body.memberships.length; i++) {
         const row = body.memberships[i] as {
@@ -177,16 +186,21 @@ export async function PATCH(request: Request, context: { params: { id: string } 
           allowedTabs?: unknown;
           userType?: string;
           slsmanCodes?: unknown;
+          viewCostMargin?: unknown;
         };
         const tenantId = String((row && row.tenantId) || "").trim();
         if (!tenantId) continue;
-        items.push({
+        const item: (typeof items)[number] = {
           tenantId: tenantId,
           role: row.role,
           allowedTabs: row.allowedTabs == null ? undefined : sanitizeGrantableTabIds(row.allowedTabs),
           userType: row.userType,
           slsmanCodes: row.slsmanCodes,
-        });
+        };
+        if (Object.prototype.hasOwnProperty.call(row, "viewCostMargin")) {
+          item.viewCostMargin = row.viewCostMargin == null ? null : !!row.viewCostMargin;
+        }
+        items.push(item);
       }
       const beforeScoped = await attachUserSalesmanScopes([
         {
@@ -227,6 +241,9 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         beforeMemberships: beforeScoped[0] ? beforeScoped[0].memberships : beforeMemberships,
         afterMemberships: afterScoped[0] ? afterScoped[0].memberships : afterStored,
       });
+      if (membershipsHaveViewCostMargin(items)) {
+        await saveMembershipViewCostMargins(getFieldSql(), scoped.userId, userId, items);
+      }
     } else if (Array.isArray(body.tenantIds)) {
       const tenantIds = parseStringIds(body.tenantIds);
       const items = tenantIds.map(function (tenantId) {
@@ -259,6 +276,15 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         summary: "Updated tab permissions for " + existing.username,
         after: { allowedTabs: displayAllowedTabs(nextTabs) },
       });
+    }
+
+    if (Object.prototype.hasOwnProperty.call(body, "viewCostMargin")) {
+      const tenantId = String(
+        body.tenantId || (beforeMemberships[0] && beforeMemberships[0].tenantId) || ""
+      );
+      await saveMembershipViewCostMargins(getFieldSql(), scoped.userId, userId, [
+        { tenantId: tenantId, viewCostMargin: body.viewCostMargin == null ? null : !!body.viewCostMargin },
+      ]);
     }
 
     const detail = await loadDetail(userId);

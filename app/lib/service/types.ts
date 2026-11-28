@@ -526,7 +526,7 @@ export type ServiceTechnicianInput = {
   active?: boolean;
   sortOrder?: number;
   userId?: Uuid | null;
-  viewCostMargin?: boolean;
+  viewCostMargin?: boolean | null;
 };
 export type ServiceTechniciansResponse = { technicians: ServiceTechnicianRow[] };
 

@@ -7,21 +7,28 @@ import {
   actorCanToggleCostMargin,
   actorCanViewCostMargin,
   attachViewCostMarginFlags,
+  clearViewCostMarginOverride,
+  FIELD_PERMISSIONS_NOT_PROVISIONED,
   isCostMarginStripKey,
+  isFieldPermissionsNotProvisioned,
   loadViewCostMarginMap,
-  parseViewCostMarginMap,
   resolveViewCostMargin,
   setViewCostMarginOverride,
   STRIP_KEYS,
   stripCostMargin,
-  VIEW_COST_MARGIN_ENTITY,
-  VIEW_COST_MARGIN_FILENAME,
-  VIEW_COST_MARGIN_STATUS,
+  userMasterFlagWriteError,
   viewCostMarginRoleDefault,
   viewCostMarginWriteError,
 } from "./costMarginAccess";
+import { pgErr, pgliteServiceDb, T1, T2, USER_A, USER_B } from "./testHarness";
 import { assertNoCostKeys } from "./costMarginAssert";
-import { pgliteServiceDb, T1, T2 } from "./testHarness";
+import {
+  clearFlag,
+  load,
+  parseAllowedFields,
+  setFlag,
+  VIEW_COST_MARGIN_FIELD,
+} from "../auth/fieldPermissions";
 import type { ServiceRole } from "./types";
 
 test("role defaults: technician OFF, office/admin/advisor/dispatcher ON", function () {
@@ -111,52 +118,36 @@ test("stripCostMargin matches STRIP_KEYS case-insensitively and *_cents cost var
   assertNoCostKeys(stripped);
 });
 
-test("parseViewCostMarginMap ignores non-boolean values", function () {
-  assert.deepEqual(parseViewCostMarginMap({ viewCostMargin: { a: true, b: false, c: null, d: "yes" } }), {
-    a: true,
-    b: false,
+test("parseAllowedFields ignores non-boolean values", function () {
+  assert.deepEqual(parseAllowedFields({ viewCostMargin: true, other: false, c: null, d: "yes" }), {
+    viewCostMargin: true,
+    other: false,
   });
-  assert.deepEqual(parseViewCostMarginMap("not-json"), {});
-  assert.deepEqual(parseViewCostMarginMap([]), {});
+  assert.deepEqual(parseAllowedFields("not-json"), {});
+  assert.deepEqual(parseAllowedFields([]), {});
 });
 
-test("PGlite: override write is tenant_id scoped and listImportBatches would hide preview", async function () {
+test("PGlite: override write is tenant_id + user_id scoped; import_batches is unused", async function () {
   const { db, sql } = await pgliteServiceDb();
-  const techA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
-  const techB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-  await setViewCostMarginOverride(sql, T1, techA, true, "mike");
-  await setViewCostMarginOverride(sql, T2, techB, false, "other");
+  await setViewCostMarginOverride(sql, T1, USER_A, true);
+  await setViewCostMarginOverride(sql, T2, USER_B, false);
   const map1 = await loadViewCostMarginMap(sql, T1);
   const map2 = await loadViewCostMarginMap(sql, T2);
-  assert.deepEqual(map1, { [techA]: true });
-  assert.deepEqual(map2, { [techB]: false });
-  assert.equal(Object.prototype.hasOwnProperty.call(map1, techB), false);
+  assert.deepEqual(map1, { [USER_A]: true });
+  assert.deepEqual(map2, { [USER_B]: false });
+  assert.equal(Object.prototype.hasOwnProperty.call(map1, USER_B), false);
 
   const rows = await sql(
-    "SELECT id, entity, filename, status, tenant_id FROM public.service_import_batches WHERE entity = $1::text",
-    [VIEW_COST_MARGIN_ENTITY]
+    "SELECT user_id, tenant_id, allowed_fields FROM public.membership_field_permissions"
   );
   assert.equal(rows.length, 2);
-  for (let i = 0; i < rows.length; i++) {
-    assert.equal(rows[i].filename, VIEW_COST_MARGIN_FILENAME);
-    assert.equal(rows[i].status, VIEW_COST_MARGIN_STATUS);
-  }
-  const listed = await sql(
-    "SELECT id FROM public.service_import_batches WHERE tenant_id = $1::uuid AND status IN ('committed', 'failed')",
-    [T1]
+  const batches = await sql("SELECT id FROM public.service_import_batches WHERE tenant_id = $1::uuid", [T1]);
+  assert.equal(batches.length, 0);
+  const cross = await sql(
+    "UPDATE public.membership_field_permissions SET allowed_fields = $3::jsonb WHERE tenant_id = $1::uuid AND user_id = $2::uuid RETURNING user_id",
+    [T2, USER_A, JSON.stringify({ viewCostMargin: false })]
   );
-  assert.equal(listed.length, 0);
-
-  let t1Id: string | null = null;
-  for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i].tenant_id) === T1) t1Id = String(rows[i].id);
-  }
-  assert.ok(t1Id);
-  const t1Update = await sql(
-    "UPDATE public.service_import_batches SET errors = $3::jsonb WHERE tenant_id = $1::uuid AND id = $2::uuid RETURNING id",
-    [T2, t1Id, JSON.stringify({ viewCostMargin: {} })]
-  );
-  assert.equal(t1Update.length, 0);
+  assert.equal(cross.length, 0);
   await db.close();
 });
 
@@ -177,8 +168,12 @@ test("PGlite: attachViewCostMarginFlags uses role default then override", async 
   assert.equal(flagged[1].viewCostMargin, true);
   assert.equal(flagged[0].viewCostMarginExplicit, false);
   assert.equal(flagged[1].viewCostMarginExplicit, false);
-  await setViewCostMarginOverride(sql, T1, flagged[0].id, true, "mike");
-  await setViewCostMarginOverride(sql, T1, flagged[1].id, false, "mike");
+  await sql("UPDATE public.service_technicians SET user_id = $1::uuid WHERE id = $2::uuid", [USER_A, flagged[0].id]);
+  await sql("UPDATE public.service_technicians SET user_id = $1::uuid WHERE id = $2::uuid", [USER_B, flagged[1].id]);
+  techs[0].userId = USER_A;
+  techs[1].userId = USER_B;
+  await setViewCostMarginOverride(sql, T1, USER_A, true);
+  await setViewCostMarginOverride(sql, T1, USER_B, false);
   flagged = await attachViewCostMarginFlags(sql, T1, techs);
   assert.equal(flagged[0].viewCostMargin, true);
   assert.equal(flagged[1].viewCostMargin, false);
@@ -208,66 +203,65 @@ test("wrappers call serviceJsonPayload (gates live in routeHandler, b/api, and _
     /return servicePresentPayload\(\{ estimate: estimate \}\)/
   );
   assert.match(read("app/lib/service/dPresent.ts"), /\?view=present/);
-  assert.doesNotMatch(read("app/lib/service/owner-setup.sql"), /view_cost_margin|user_permissions/);
+  assert.doesNotMatch(read("app/lib/service/owner-setup.sql"), /view_cost_margin|user_permissions|membership_field_permissions/);
   const access = read("app/lib/service/costMarginAccess.ts");
-  assert.match(access, /Moves to service_settings flags jsonb once DDL is allowed/);
-  assert.match(access, /pg_advisory_xact_lock\(hashtext\('svc_view_cost_margin:'/);
-  assert.match(access, /jsonb_set\(/);
-  assert.match(access, /INSERT INTO public\.service_import_batches/);
-  assert.match(access, /WHERE NOT EXISTS/);
-  assert.match(access, /ORDER BY created_at ASC, id ASC LIMIT 1/);
-  assert.match(access, /AND status = \$4::text/);
+  assert.match(access, /membership_field_permissions/);
+  assert.doesNotMatch(access, /service_import_batches/);
+  assert.doesNotMatch(access, /CREATE TABLE IF NOT EXISTS/i);
+  const store = read("app/lib/auth/fieldPermissions.ts");
+  assert.match(store, /ON CONFLICT \(user_id, tenant_id\) DO UPDATE SET/);
+  assert.match(store, /jsonb_set\(/);
+  assert.match(store, /allowed_fields - \$3::text/);
+  assert.doesNotMatch(store, /CREATE TABLE IF NOT EXISTS/i);
   const importSrc = read("app/lib/service/importServiceTitan.ts");
   assert.match(importSrc, /status IN \('committed', 'failed'\)/);
-  assert.doesNotMatch(importSrc, /DELETE FROM public\.service_import_batches/);
 });
 
-test("PGlite: concurrent toggles for two techs persist on exactly one sentinel row", async function () {
+test("PGlite: sequential toggles persist one row per user (real-PG race is scripts/service-cost-margin-pg-race.mjs)", async function () {
   const { db, sql } = await pgliteServiceDb();
-  const techA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
-  const techB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-  await Promise.all([
-    setViewCostMarginOverride(sql, T1, techA, true, "a"),
-    setViewCostMarginOverride(sql, T1, techB, false, "b"),
-  ]);
+  await setViewCostMarginOverride(sql, T1, USER_A, true);
+  await setViewCostMarginOverride(sql, T1, USER_B, false);
   const map = await loadViewCostMarginMap(sql, T1);
-  assert.equal(map[techA], true);
-  assert.equal(map[techB], false);
-  const rows = await sql(
-    "SELECT id, errors FROM public.service_import_batches WHERE tenant_id = $1::uuid AND entity = $2::text AND filename = $3::text AND status = $4::text",
-    [T1, VIEW_COST_MARGIN_ENTITY, VIEW_COST_MARGIN_FILENAME, VIEW_COST_MARGIN_STATUS]
-  );
-  assert.equal(rows.length, 1);
+  assert.equal(map[USER_A], true);
+  assert.equal(map[USER_B], false);
+  const rows = await sql("SELECT user_id FROM public.membership_field_permissions WHERE tenant_id = $1::uuid", [T1]);
+  assert.equal(rows.length, 2);
+  await setFlag(sql, USER_A, T1, "otherKey", true);
+  const fields = await load(sql, USER_A, T1);
+  assert.equal(fields[VIEW_COST_MARGIN_FIELD], true);
+  assert.equal(fields.otherKey, true);
   await db.close();
 });
 
-test("PGlite: duplicate sentinel rows — oldest created_at, id wins", async function () {
-  const { db, sql } = await pgliteServiceDb();
-  const techA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
-  const techB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-  await setViewCostMarginOverride(sql, T1, techA, true, "old");
-  await sql(
-    "INSERT INTO public.service_import_batches (" +
-      "tenant_id, entity, filename, row_count, inserted, updated, skipped, errors, status, created_by, created_at" +
-      ") VALUES ($1::uuid, $2::text, $3::text, 0, 0, 0, 0, $4::jsonb, $5::text, $6::text, now() + interval '1 hour')",
-    [
-      T1,
-      VIEW_COST_MARGIN_ENTITY,
-      VIEW_COST_MARGIN_FILENAME,
-      JSON.stringify({ viewCostMargin: { [techB]: false } }),
-      VIEW_COST_MARGIN_STATUS,
-      "newer",
-    ]
+test("missing table: reads fall back to role default; writes throw 503 provisioned error", async function () {
+  const missing = pgErr("42P01", 'relation "membership_field_permissions" does not exist');
+  const sql = async function (q: string) {
+    if (String(q).indexOf("service_technicians") >= 0) return [];
+    throw missing;
+  };
+  const master = {
+    ok: true as const,
+    tenantId: T1,
+    tenantName: "One",
+    userId: USER_A,
+    username: "mike",
+    isMaster: true,
+    techId: null,
+    serviceRole: "manager" as const,
+  };
+  assert.equal(await actorCanViewCostMargin(master, sql), true);
+  const techActor = { ...master, techId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", serviceRole: "technician" as const };
+  assert.equal(await actorCanViewCostMargin(techActor, sql), false);
+  await assert.rejects(
+    function () {
+      return setViewCostMarginOverride(sql, T1, USER_A, true);
+    },
+    function (e: unknown) {
+      assert.equal(isFieldPermissionsNotProvisioned(e), true);
+      assert.equal((e as { message: string }).message, FIELD_PERMISSIONS_NOT_PROVISIONED);
+      return true;
+    }
   );
-  const map = await loadViewCostMarginMap(sql, T1);
-  assert.equal(map[techA], true);
-  assert.equal(Object.prototype.hasOwnProperty.call(map, techB), false);
-  const count = await sql(
-    "SELECT count(*)::int AS n FROM public.service_import_batches WHERE tenant_id = $1::uuid AND entity = $2::text",
-    [T1, VIEW_COST_MARGIN_ENTITY]
-  );
-  assert.equal(count[0].n, 2);
-  await db.close();
 });
 
 test("Master-linked technician defaults OFF; explicit ON and unlinked Master stay ON", async function () {
@@ -288,7 +282,7 @@ test("Master-linked technician defaults OFF; explicit ON and unlinked Master sta
     serviceRole: "manager" as const,
   };
   assert.equal(await actorCanViewCostMargin(masterLinked, sql), false);
-  await setViewCostMarginOverride(sql, T1, techId, true, "mike");
+  await setViewCostMarginOverride(sql, T1, USER_A, true);
   assert.equal(await actorCanViewCostMargin(masterLinked, sql), true);
   const unlinkedMaster = { ...masterLinked, techId: null };
   assert.equal(await actorCanViewCostMargin(unlinkedMaster, sql), true);
@@ -333,9 +327,123 @@ test("toggle write: own row blocked; Master-linked technician is not admin tier"
   assert.equal(await actorCanToggleCostMargin(masterLinkedTech, sql), false);
   assert.equal(await actorCanToggleCostMargin(unlinkedMaster, sql), true);
   assert.equal(await actorCanToggleCostMargin(managerOwn, sql), true);
-  assert.equal(await viewCostMarginWriteError(masterLinkedTech, sql, techId), "You cannot change your own access level.");
-  assert.equal(await viewCostMarginWriteError(masterLinkedTech, sql, managerId), "You cannot change this access level.");
-  assert.equal(await viewCostMarginWriteError(managerOwn, sql, managerId), "You cannot change your own access level.");
+  assert.equal(await viewCostMarginWriteError(masterLinkedTech, sql, techId), "You cannot change your own technician record.");
+  assert.equal(await viewCostMarginWriteError(masterLinkedTech, sql, managerId), "You cannot change technicians.");
+  assert.equal(await viewCostMarginWriteError(managerOwn, sql, managerId), "You cannot change your own technician record.");
   assert.equal(await viewCostMarginWriteError(unlinkedMaster, sql, techId), null);
   await db.close();
 });
+
+test("Master linked to advisor/dispatcher/office cannot toggle; manager-linked and unlinked Master can", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  async function insertRole(role: string) {
+    const rows = await sql(
+      "INSERT INTO public.service_technicians (tenant_id, name, service_role, active) VALUES ($1::uuid, $2, $3, true) RETURNING id",
+      [T1, role, role]
+    );
+    return String(rows[0].id);
+  }
+  const advisorId = await insertRole("advisor");
+  const dispatcherId = await insertRole("dispatcher");
+  const officeId = await insertRole("office");
+  const managerId = await insertRole("manager");
+  function masterLinked(techId: string) {
+    return {
+      ok: true as const,
+      tenantId: T1,
+      tenantName: "One",
+      userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      username: "mike",
+      isMaster: true,
+      techId: techId,
+      serviceRole: "manager" as const,
+    };
+  }
+  assert.equal(await actorCanToggleCostMargin(masterLinked(advisorId), sql), false);
+  assert.equal(await actorCanToggleCostMargin(masterLinked(dispatcherId), sql), false);
+  assert.equal(await actorCanToggleCostMargin(masterLinked(officeId), sql), false);
+  assert.equal(await actorCanToggleCostMargin(masterLinked(managerId), sql), true);
+  assert.equal(await actorCanToggleCostMargin({ ...masterLinked(managerId), techId: null }, sql), true);
+  await db.close();
+});
+
+test("User Master flag write: self and technician-linked Master are 403", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  const tech = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, service_role, user_id, active) VALUES ($1::uuid, 'Alex', 'technician', $2::uuid, true) RETURNING id",
+    [T1, USER_A]
+  );
+  assert.equal(await userMasterFlagWriteError(sql, USER_A, USER_A, T1), "You cannot change your own user record.");
+  assert.equal(await userMasterFlagWriteError(sql, USER_A, USER_B, T1), "You cannot change technicians.");
+  assert.equal(await userMasterFlagWriteError(sql, USER_B, USER_A, T1), null);
+  assert.ok(tech[0].id);
+  await db.close();
+});
+
+test("fail closed: missing, inactive, deleted, or lookup error is OFF and non-admin", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  const tech = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, service_role, active) VALUES ($1::uuid, 'Alex', 'technician', true) RETURNING id",
+    [T1]
+  );
+  const techId = String(tech[0].id);
+  const actor = {
+    ok: true as const,
+    tenantId: T1,
+    tenantName: "One",
+    userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    username: "mike",
+    isMaster: true,
+    techId: techId,
+    serviceRole: "manager" as const,
+  };
+  await sql("UPDATE public.service_technicians SET active = FALSE WHERE id = $1::uuid", [techId]);
+  assert.equal(await actorCanViewCostMargin(actor, sql), false);
+  assert.equal(await actorCanToggleCostMargin(actor, sql), false);
+  await sql("UPDATE public.service_technicians SET active = TRUE, deleted_at = now() WHERE id = $1::uuid", [techId]);
+  assert.equal(await actorCanViewCostMargin(actor, sql), false);
+  assert.equal(await actorCanToggleCostMargin(actor, sql), false);
+  const missing = { ...actor, techId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" };
+  assert.equal(await actorCanViewCostMargin(missing, sql), false);
+  assert.equal(await actorCanToggleCostMargin(missing, sql), false);
+  const boom: typeof sql = async function () {
+    throw new Error("lookup failed");
+  };
+  assert.equal(await actorCanViewCostMargin(actor, boom), false);
+  assert.equal(await actorCanToggleCostMargin(actor, boom), false);
+  await db.close();
+});
+
+test("clearViewCostMarginOverride removes the user key (reset to default)", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  await setViewCostMarginOverride(sql, T1, USER_A, true);
+  await setViewCostMarginOverride(sql, T1, USER_B, false);
+  await clearViewCostMarginOverride(sql, T1, USER_A);
+  const map = await loadViewCostMarginMap(sql, T1);
+  assert.equal(Object.prototype.hasOwnProperty.call(map, USER_A), false);
+  assert.equal(map[USER_B], false);
+  const fields = await load(sql, USER_A, T1);
+  assert.equal(Object.prototype.hasOwnProperty.call(fields, VIEW_COST_MARGIN_FIELD), false);
+  await db.close();
+});
+
+test("upsert jsonb_set keeps other keys on the same membership row", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  await setFlag(sql, USER_A, T1, "alpha", true);
+  await setFlag(sql, USER_A, T1, VIEW_COST_MARGIN_FIELD, false);
+  await setFlag(sql, USER_A, T1, "beta", true);
+  const fields = await load(sql, USER_A, T1);
+  assert.equal(fields.alpha, true);
+  assert.equal(fields[VIEW_COST_MARGIN_FIELD], false);
+  assert.equal(fields.beta, true);
+  const rows = await sql("SELECT count(*)::int AS n FROM public.membership_field_permissions WHERE user_id = $1::uuid", [
+    USER_A,
+  ]);
+  assert.equal(rows[0].n, 1);
+  await clearFlag(sql, USER_A, T1, "alpha");
+  const after = await load(sql, USER_A, T1);
+  assert.equal(Object.prototype.hasOwnProperty.call(after, "alpha"), false);
+  assert.equal(after.beta, true);
+  await db.close();
+});
+

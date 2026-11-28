@@ -35,6 +35,8 @@ type Membership = {
   allowedTabs: string[];
   userType?: string;
   slsmanCodes?: string[];
+  viewCostMargin?: boolean;
+  viewCostMarginExplicit?: boolean;
 };
 type UserDetail = {
   id: string;
@@ -145,6 +147,16 @@ export default function UserMasterEditor(props: {
     }
     return next;
   });
+  const [viewCostMarginByTenant, setViewCostMarginByTenant] = useState<Record<string, boolean | null>>(function () {
+    const next: Record<string, boolean | null> = {};
+    if (!user) return next;
+    for (let i = 0; i < user.memberships.length; i++) {
+      const m = user.memberships[i];
+      next[m.tenantId] = m.viewCostMarginExplicit ? !!m.viewCostMargin : null;
+    }
+    return next;
+  });
+  const [createViewCostMargin, setCreateViewCostMargin] = useState<boolean | null>(null);
   const [createRole, setCreateRole] = useState<MembershipRole>(DEFAULT_MEMBERSHIP_ROLE);
   const [createUserType, setCreateUserType] = useState<TenantUserType>(DEFAULT_TENANT_USER_TYPE);
   const [createTabs, setCreateTabs] = useState<string[]>(GRANTABLE_TAB_IDS.slice());
@@ -167,6 +179,12 @@ export default function UserMasterEditor(props: {
 
   function slsmanFor(tenantId: string): string[] {
     return slsmanByTenant[tenantId] || [];
+  }
+
+  function costMarginFor(tenantId: string): boolean | null {
+    return Object.prototype.hasOwnProperty.call(viewCostMarginByTenant, tenantId)
+      ? viewCostMarginByTenant[tenantId]
+      : createViewCostMargin;
   }
 
   function availableCodesFor(tenantId: string): { slsman: string; name: string }[] {
@@ -209,6 +227,7 @@ export default function UserMasterEditor(props: {
             userType: userType,
             slsmanCodes: slsmanFor(tenantId),
             allowedTabs: tabsFor(tenantId),
+            viewCostMargin: costMarginFor(tenantId),
           };
         });
         const res = await fetch(ADMIN_API_USERS, {
@@ -251,6 +270,7 @@ export default function UserMasterEditor(props: {
             userType: userType,
             slsmanCodes: slsmanFor(tenantId),
             allowedTabs: tabsFor(tenantId),
+            viewCostMargin: costMarginFor(tenantId),
           };
         });
         const res = await fetch(adminUserApiHref(user.id), {
@@ -476,12 +496,29 @@ export default function UserMasterEditor(props: {
               })}
             </div>
             {props.mode === "create" ? (
-              <UserTabAccessGrid
-                idPrefix="create-tabs"
-                selected={createTabs}
-                disabled={pending}
-                onChange={setCreateTabs}
-              />
+              <div>
+                <UserTabAccessGrid
+                  idPrefix="create-tabs"
+                  selected={createTabs}
+                  disabled={pending}
+                  onChange={setCreateTabs}
+                />
+                <label className="mt-3 flex items-center gap-2 text-sm text-white">
+                  <input
+                    id="create-view-cost-margin"
+                    type="checkbox"
+                    checked={createViewCostMargin === true}
+                    disabled={pending}
+                    onChange={function (e) {
+                      setCreateViewCostMargin(e.target.checked);
+                    }}
+                  />
+                  View cost &amp; margin
+                </label>
+                <p className="mt-1 text-xs text-m-text-muted">
+                  Unchecked uses the Service role default (technicians off, everyone else on).
+                </p>
+              </div>
             ) : null}
             {selectedTenants.map(function (t) {
               return (
@@ -547,18 +584,61 @@ export default function UserMasterEditor(props: {
                     <p className="text-xs text-m-text-muted mb-3">Tenant Admin sees every salesman. Page grants below are unchanged.</p>
                   )}
                   {props.mode === "edit" ? (
-                    <UserTabAccessGrid
-                      idPrefix={"tabs-" + t.id}
-                      selected={tabsFor(t.id)}
-                      disabled={pending}
-                      onChange={function (next) {
-                        setTabsByTenant(function (prev) {
-                          const copy = Object.assign({}, prev);
-                          copy[t.id] = next;
-                          return copy;
-                        });
-                      }}
-                    />
+                    <div>
+                      <UserTabAccessGrid
+                        idPrefix={"tabs-" + t.id}
+                        selected={tabsFor(t.id)}
+                        disabled={pending}
+                        onChange={function (next) {
+                          setTabsByTenant(function (prev) {
+                            const copy = Object.assign({}, prev);
+                            copy[t.id] = next;
+                            return copy;
+                          });
+                        }}
+                      />
+                      <label className="mt-3 flex items-center gap-2 text-sm text-white">
+                        <input
+                          id={"view-cost-margin-" + t.id}
+                          type="checkbox"
+                          checked={
+                            costMarginFor(t.id) == null
+                              ? !!user &&
+                                user.memberships.some(function (m) {
+                                  return m.tenantId === t.id && m.viewCostMargin;
+                                })
+                              : costMarginFor(t.id) === true
+                          }
+                          disabled={pending}
+                          onChange={function (e) {
+                            const on = e.target.checked;
+                            setViewCostMarginByTenant(function (prev) {
+                              const next = Object.assign({}, prev);
+                              next[t.id] = on;
+                              return next;
+                            });
+                          }}
+                        />
+                        View cost &amp; margin
+                      </label>
+                      {costMarginFor(t.id) != null ? (
+                        <button
+                          type="button"
+                          className="mt-1 text-xs text-m-text-muted underline"
+                          onClick={function () {
+                            setViewCostMarginByTenant(function (prev) {
+                              const next = Object.assign({}, prev);
+                              next[t.id] = null;
+                              return next;
+                            });
+                          }}
+                        >
+                          Reset to default
+                        </button>
+                      ) : (
+                        <p className="mt-1 text-xs text-m-text-muted">Using the Service role default.</p>
+                      )}
+                    </div>
                   ) : null}
                 </div>
               );

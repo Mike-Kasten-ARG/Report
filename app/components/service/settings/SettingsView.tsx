@@ -181,6 +181,23 @@ export default function SettingsView() {
     await load();
   }
 
+  async function onResetCostMargin(tech: ServiceTechnicianRow) {
+    setError(null);
+    const res = await fetch(SERVICE_TECHNICIANS_API + "/" + encodeURIComponent(tech.id), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ viewCostMargin: null }),
+    });
+    const body = await res.json().catch(function () {
+      return {};
+    });
+    if (!res.ok) {
+      setError(apiUiErrorText(body.error || body, res.status));
+      return;
+    }
+    await load();
+  }
+
   async function onToggleActive(tech: ServiceTechnicianRow) {
     setError(null);
     const res = await fetch(SERVICE_TECHNICIANS_API + "/" + encodeURIComponent(tech.id), {
@@ -335,14 +352,14 @@ export default function SettingsView() {
               <thead className="text-xs uppercase tracking-wide text-m-text-muted">
                 <tr>
                   <th className="py-2 pr-2 font-medium">Name</th>
-                  <th className="py-2 pr-2 font-medium">Trade</th>
-                  <th className="py-2 pr-2 font-medium">Role</th>
-                  <th className="py-2 pr-2 font-medium">Active</th>
                   {technicians.some(function (row) {
                     return Object.prototype.hasOwnProperty.call(row, "viewCostMargin");
                   }) ? (
-                    <th className="py-2 pr-2 font-medium">View cost &amp; margin</th>
+                    <th className="py-2 pr-2 font-medium whitespace-nowrap">View cost &amp; margin</th>
                   ) : null}
+                  <th className="py-2 pr-2 font-medium">Trade</th>
+                  <th className="py-2 pr-2 font-medium">Role</th>
+                  <th className="py-2 pr-2 font-medium">Active</th>
                   <th className="py-2 font-medium"> </th>
                 </tr>
               </thead>
@@ -354,6 +371,46 @@ export default function SettingsView() {
                         <span className="font-medium text-m-text">{tech.name}</span>
                         {tech.initials ? <span className="ml-2 text-xs text-m-text-muted">{tech.initials}</span> : null}
                       </td>
+                      {Object.prototype.hasOwnProperty.call(tech, "viewCostMargin") ? (
+                        <td className="py-2 pr-2">
+                          <div className="flex flex-col items-start gap-1">
+                            {tech.userId ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="ui-btn whitespace-nowrap px-2 text-xs"
+                                  onClick={function () {
+                                    onToggleCostMargin(tech);
+                                  }}
+                                >
+                                  {tech.viewCostMarginExplicit
+                                    ? tech.viewCostMargin
+                                      ? "On"
+                                      : "Off"
+                                    : tech.viewCostMargin
+                                      ? "Default (On)"
+                                      : "Default (Off)"}
+                                </button>
+                                {tech.viewCostMarginExplicit ? (
+                                  <button
+                                    type="button"
+                                    className="text-xs text-m-text-muted underline"
+                                    onClick={function () {
+                                      onResetCostMargin(tech);
+                                    }}
+                                  >
+                                    Reset to default
+                                  </button>
+                                ) : null}
+                              </>
+                            ) : (
+                              <span className="text-xs text-m-text-muted whitespace-nowrap" title="Link a login first">
+                                {tech.viewCostMargin ? "Default (On)" : "Default (Off)"}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      ) : null}
                       <td className="py-2 pr-2 text-m-text-muted">{tech.trade || "—"}</td>
                       <td className="py-2 pr-2 text-m-text-muted">{tech.serviceRole}</td>
                       <td className="py-2 pr-2">
@@ -361,25 +418,6 @@ export default function SettingsView() {
                           {tech.active ? "Active" : "Inactive"}
                         </button>
                       </td>
-                      {Object.prototype.hasOwnProperty.call(tech, "viewCostMargin") ? (
-                        <td className="py-2 pr-2">
-                          <button
-                            type="button"
-                            className="ui-btn whitespace-nowrap px-2 text-xs"
-                            onClick={function () {
-                              onToggleCostMargin(tech);
-                            }}
-                          >
-                            {tech.viewCostMarginExplicit
-                              ? tech.viewCostMargin
-                                ? "On"
-                                : "Off"
-                              : tech.viewCostMargin
-                                ? "Default (On)"
-                                : "Default (Off)"}
-                          </button>
-                        </td>
-                      ) : null}
                       <td className="py-2 text-right">
                         <button type="button" className="ui-btn whitespace-nowrap px-2 text-xs" onClick={function () { onRemove(tech); }}>
                           Remove

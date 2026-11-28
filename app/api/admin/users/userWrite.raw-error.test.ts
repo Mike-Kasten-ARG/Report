@@ -4,6 +4,7 @@ import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
 import { INTERNAL_ERROR_MESSAGE } from "../../../lib/http/internalError";
 import { clientError, PUBLIC_SETUP_MESSAGE } from "../../../lib/http/curatedRouteError";
 import { ADMIN_USER_CLIENT_400, ADMIN_USER_CLIENT_404 } from "../../../lib/admin/userEmailWrite";
+import { SELF_USER_WRITE_ERROR } from "../../../lib/auth/fieldPermissions";
 import { SALESMAN_NEED_CODES, salesmanUnknownCodeMessage } from "../../../lib/auth/salesmanFilter";
 import {
   resetUserSalesmanScopeEnsureForTests,
@@ -375,6 +376,19 @@ test("PATCH /api/admin/users/:id salesman codes return 400 with curated text, no
   } finally {
     console.error = original;
   }
+});
+
+test("User Master PATCH of the actor's own user is 403 and does not write", async function () {
+  asMaster();
+  userBox.findUserById = async function () {
+    return { id: "master-1", username: "master", active: true, is_master: true, email: null };
+  };
+  const res = await adminIdPatch(jsonRequest("http://local.test/api/admin/users/master-1", "PATCH", {
+    viewCostMargin: true,
+    tenantId: TENANT,
+  }), { params: { id: "master-1" } });
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { error: SELF_USER_WRITE_ERROR });
 });
 
 test("PATCH /api/master-settings/users SQL sentinel is generic 500; permission denied is curated 503", async function () {

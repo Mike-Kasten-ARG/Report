@@ -20,6 +20,7 @@ const FILES = {
   estimateGet: join(root, "app/api/service/estimates/[id]/route.ts"),
   presentPost: join(root, "app/api/service/estimates/[id]/present/route.ts"),
   strip: join(root, "app/lib/service/costMarginAccess.ts"),
+  store: join(root, "app/lib/auth/fieldPermissions.ts"),
 };
 
 const originals = {};
@@ -39,6 +40,7 @@ const tests = [
   "app/lib/service/costMarginAccess.test.ts",
   "app/lib/service/costMargin.b.api.test.ts",
   "app/lib/service/costMargin.d.api.test.ts",
+  "app/lib/auth/fieldPermissions.test.ts",
 ];
 
 function runTests() {
@@ -153,11 +155,11 @@ const mutants = [
   },
   {
     id: "CM9",
-    name: "self-row viewCostMargin write block",
+    name: "own-row technicians write block (H)",
     apply: function () {
       patch(
         "strip",
-        '  if (technicianId && auth.techId && auth.techId === technicianId) {\n    return "You cannot change your own access level.";\n  }\n',
+        "  if (technicianId && auth.techId && auth.techId === technicianId) {\n    return SELF_TECH_WRITE_ERROR;\n  }\n",
         "",
         "CM9"
       );
@@ -169,9 +171,76 @@ const mutants = [
     apply: function () {
       patch(
         "strip",
-        "    const roleForDefault = linkedRole || auth.serviceRole;",
-        "    const roleForDefault = auth.serviceRole;",
+        "    if (linked.status === \"ok\") return resolveViewCostMargin(linked.role, auth.userId, map);\n    return resolveViewCostMargin(auth.serviceRole, auth.userId, map);",
+        "    return resolveViewCostMargin(auth.serviceRole, auth.userId, map);",
         "CM10"
+      );
+    },
+  },
+  {
+    id: "CM11",
+    name: "fail closed when linked row is missing (I)",
+    apply: function () {
+      patch(
+        "strip",
+        "    const linked = await loadLinkedTechnician(db, auth.tenantId, auth.techId);\n    if (linked.status === \"unavailable\") return false;",
+        "    const linked = await loadLinkedTechnician(db, auth.tenantId, auth.techId);\n    if (linked.status === \"unavailable\") return viewCostMarginRoleDefault(auth.serviceRole);",
+        "CM11"
+      );
+    },
+  },
+  {
+    id: "CM12",
+    name: "upsert ON CONFLICT jsonb_set keeps keys",
+    apply: function () {
+      patch("store", "jsonb_set(", "jsonb_build_object($3::text, to_jsonb($4::boolean), ", "CM12");
+    },
+  },
+  {
+    id: "CM13",
+    name: "linked advisor/dispatcher/office cannot toggle (E)",
+    apply: function () {
+      patch(
+        "strip",
+        '  if (linked.status === "ok") return linked.role === "manager";',
+        '  if (linked.status === "ok") return linked.role !== "technician";',
+        "CM13"
+      );
+    },
+  },
+  {
+    id: "CM14",
+    name: "missing-table reads fall back to role default (I/J storage)",
+    apply: function () {
+      patch(
+        "store",
+        "    if (isUndefinedTable(e)) return {};",
+        "    throw e;",
+        "CM14"
+      );
+    },
+  },
+  {
+    id: "CM15",
+    name: "technician role default is OFF",
+    apply: function () {
+      patch(
+        "strip",
+        "  return role !== \"technician\";",
+        "  return true;",
+        "CM15"
+      );
+    },
+  },
+  {
+    id: "CM16",
+    name: "self user write 403 (User Master)",
+    apply: function () {
+      patch(
+        "store",
+        "  if (actor && target && actor === target) return SELF_USER_WRITE_ERROR;\n",
+        "",
+        "CM16"
       );
     },
   },

@@ -120,7 +120,7 @@ test("estimate GET: Master-linked technician defaults OFF until explicit ON", as
   assert.equal(offRes.status, 200);
   assertEstimatePayloadStripped(await offRes.json());
 
-  await setViewCostMarginOverride(sql, D_IDS.tenant, techId, true, "dana");
+  await setViewCostMarginOverride(sql, D_IDS.tenant, "11111111-1111-1111-1111-111111111111", true);
   const onRes = await GET_ONE(new Request("http://local.test/api/service/estimates/" + D_IDS.estimate), {
     params: { id: D_IDS.estimate },
   });
@@ -133,7 +133,11 @@ test("estimate GET: technician with explicit ON keeps cost keys", async function
   setServiceSqlForTests(sql);
   await seedEst3101Catalog(sql);
   await seedEst3101Draft(sql);
-  await setViewCostMarginOverride(sql, D_IDS.tenant, TECH_ID, true, "dana");
+  await sql(
+    "INSERT INTO public.service_technicians (id, tenant_id, name, service_role, active) VALUES ($1::uuid, $2::uuid, 'Alex', 'technician', true)",
+    [TECH_ID, D_IDS.tenant]
+  );
+  await setViewCostMarginOverride(sql, D_IDS.tenant, "11111111-1111-1111-1111-111111111111", true);
   setRequireServiceTenantForTests(async function () {
     return auth("technician", TECH_ID);
   });
