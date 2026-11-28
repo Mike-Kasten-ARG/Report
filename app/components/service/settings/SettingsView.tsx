@@ -306,6 +306,13 @@ export default function SettingsView() {
 
       <section className="ui-card p-4" aria-label="Technicians">
         <h2 className="mb-3 text-base font-semibold text-m-text">Technicians</h2>
+        {technicians.some(function (row) {
+          return Object.prototype.hasOwnProperty.call(row, "viewCostMargin");
+        }) ? (
+          <p className="mb-3 text-xs text-m-text-muted">
+            A soft-deleted technician row keeps denying cost &amp; margin changes until it is unlinked or its role is changed.
+          </p>
+        ) : null}
         <form onSubmit={onAddTech} className="mb-4 flex flex-wrap items-end gap-2">
           <Field label="Name" value={newTech.name} onChange={function (v) { setNewTech({ ...newTech, name: v }); }} />
           <Field label="Trade" value={newTech.trade} onChange={function (v) { setNewTech({ ...newTech, trade: v }); }} />

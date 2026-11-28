@@ -47,6 +47,10 @@ test("settings admin UI toggles View cost & margin per technician", function () 
   assert.match(src, /Link a login first/);
   assert.match(
     src,
+    /A soft-deleted technician row keeps denying cost &amp; margin changes until it is unlinked or its role is changed/
+  );
+  assert.match(
+    src,
     /Name<\/th>[\s\S]*View cost &amp; margin[\s\S]*Trade<\/th>/
   );
 });

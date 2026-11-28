@@ -280,6 +280,42 @@ const mutants = [
       );
     },
   },
+  {
+    id: "CM20",
+    name: "view catch is fail-closed even when techId is null",
+    apply: function () {
+      patch(
+        "strip",
+        "    return resolveViewCostMargin(auth.serviceRole, auth.userId, map);\n  } catch {\n    return false;\n  }",
+        "    return resolveViewCostMargin(auth.serviceRole, auth.userId, map);\n  } catch {\n    if (auth.techId) return false;\n    return viewCostMarginRoleDefault(auth.serviceRole);\n  }",
+        "CM20"
+      );
+    },
+  },
+  {
+    id: "CM21",
+    name: "view default OFF only for technician, not advisor/dispatcher/office",
+    apply: function () {
+      patch(
+        "strip",
+        "    if (link.role === \"technician\") return false;\n    if (!link.active || link.deleted) return false;",
+        "    if (link.role !== \"manager\") return false;",
+        "CM21"
+      );
+    },
+  },
+  {
+    id: "CM22",
+    name: "inactive/deleted non-tech view default is fail-closed OFF",
+    apply: function () {
+      patch(
+        "strip",
+        "    if (link.role === \"technician\") return false;\n    if (!link.active || link.deleted) return false;",
+        "    if (link.role === \"technician\") return false;",
+        "CM22"
+      );
+    },
+  },
 ];
 
 restore();
