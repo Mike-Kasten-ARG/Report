@@ -105,6 +105,10 @@ export const D_IDS = {
 
 export async function seedEst3101Catalog(sql: ServiceSql, tenantId = D_IDS.tenant): Promise<void> {
   await sql("INSERT INTO public.tenants (id, name) VALUES ($1::uuid, $2) ON CONFLICT (id) DO NOTHING", [tenantId, "Maple Grove Comfort"]);
+  await sql(
+    "INSERT INTO public.service_tenant_access (tenant_id, enabled) VALUES ($1::uuid, TRUE)\n ON CONFLICT (tenant_id) DO UPDATE SET enabled = TRUE",
+    [tenantId]
+  );
   await sql("INSERT INTO public.service_settings (\n tenant_id, company_name, labor_rate, labor_cost, tax_rate, target_margin, finance_apr, finance_term_months\n ) VALUES (\n $1::uuid, $2, $3, $4, $5, $6, $7, $8\n ) ON CONFLICT (tenant_id) DO NOTHING", [tenantId, "Maple Grove Comfort", 145, 52, 0.07, 0.5, 0.0999, 60]);
   await sql("INSERT INTO public.service_sequences (tenant_id, kind, next_value)\n VALUES ($1::uuid, $2, $3), ($4::uuid, $5, $6)\n ON CONFLICT DO NOTHING", [tenantId, "estimate", 3102, tenantId, "invoice", 5519]);
   await sql("INSERT INTO public.service_customers (id, tenant_id, number, name, phone, email)\n VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6)", [D_IDS.customer, tenantId, 1, "Rosa Alvarez", "(555) 201-4410", "rosa.alvarez@example.com"]);

@@ -30,6 +30,7 @@ test("MF9: D estimate/invoice links use text-m-text underline, not text-m-accent
 test("MF9: D error copy is theme-aware rose-800 / dark rose-300", function () {
   const files = [
     "app/components/service/invoices/RecordPayment.tsx",
+    "app/components/service/invoices/EmailInvoice.tsx",
     "app/components/service/invoices/JobInvoiceTab.tsx",
     "app/components/service/estimates/JobEstimatesTab.tsx",
     "app/service/estimates/[id]/present/page.tsx",
