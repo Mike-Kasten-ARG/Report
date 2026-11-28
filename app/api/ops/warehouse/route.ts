@@ -8,6 +8,8 @@ import { loadWarehouseSlices, warehouseExportRows } from "../../../lib/opsWareho
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { internalErrorResponse } from "../../../lib/http/internalError";
+import { restateOpsWarehouse } from "../../../lib/whatIf/operations";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -53,9 +55,17 @@ export async function GET(request: Request) {
       });
     }
 
-    if (mode === "core") return demoJson(await loadWarehouseCore(q));
-    if (mode === "slices") return demoJson(await loadWarehouseSlices(q));
-    return demoJson(await loadWarehouse(q));
+    const scenario = scenarioFromRequest(request);
+    if (mode === "core") {
+      const payload = await loadWarehouseCore(q);
+      return demoJson(scenario ? restateOpsWarehouse(payload, scenario) : payload);
+    }
+    if (mode === "slices") {
+      const payload = await loadWarehouseSlices(q);
+      return demoJson(scenario ? restateOpsWarehouse(payload, scenario) : payload);
+    }
+    const payload = await loadWarehouse(q);
+    return demoJson(scenario ? restateOpsWarehouse(payload, scenario) : payload);
   } catch (e: any) {
     return internalErrorResponse(e, "ops/warehouse");
   }

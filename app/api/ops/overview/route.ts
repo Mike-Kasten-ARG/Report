@@ -7,6 +7,8 @@ import { parseOpsQuery } from "../../../lib/opsQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../lib/demo/resolveIdentityFilter";
+import { restateOpsOverview } from "../../../lib/whatIf/operations";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,16 +23,22 @@ export async function GET(request: Request) {
       Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag })
     );
     const mode = opsOverviewLoadMode(new URL(request.url).searchParams);
-    if (mode === "core") return demoJson(await loadOverviewCore(q));
+    const scenario = scenarioFromRequest(request);
+    if (mode === "core") {
+      const payload = await loadOverviewCore(q);
+      return demoJson(scenario ? restateOpsOverview(payload, scenario) : payload);
+    }
     if (mode === "slices") {
       try {
-        return demoJson(await loadOverviewSlices(q));
+        const payload = await loadOverviewSlices(q);
+        return demoJson(scenario ? restateOpsOverview(payload, scenario) : payload);
       } catch (err: unknown) {
         console.error(err);
         return NextResponse.json(opsOverviewSlicesErrorJson(), { status: 500 });
       }
     }
-    return demoJson(await loadOverview(q));
+    const payload = await loadOverview(q);
+    return demoJson(scenario ? restateOpsOverview(payload, scenario) : payload);
   } catch (e: unknown) {
     console.error(e);
     return NextResponse.json(opsOverviewErrorJson(), { status: 500 });

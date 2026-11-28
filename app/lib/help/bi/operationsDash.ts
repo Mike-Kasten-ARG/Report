@@ -22,6 +22,7 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
             "Writers — Writer Productivity: orders and lines by writer over time.",
             "Cycle Times — Invoice to ship/post typical days. Buckets: Same day, 1–3 days, 4–7 days, 8–30 days, Over 30. Outliers and monthly line counts.",
             "Warehouse — Warehouse Readiness: Fill from stock, Exception SKUs, On hand, Committed / On PO, warehouse heat, exception table (export).",
+            "What If — under What If → Operations: eight prompts for fill rate, backorders, writers, invoice-to-ship delays, and warehouse exceptions. Hypothetical numbers stay on What If — they do not rewrite live operations. Invoice-to-ship does not move open-order aging.",
           ],
         },
       ],

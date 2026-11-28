@@ -16,6 +16,13 @@ import {
   restateInventoryValue,
 } from "./inventory";
 import {
+  restateOpsBackorders,
+  restateOpsCycleTimes,
+  restateOpsOverview,
+  restateOpsWarehouse,
+  restateOpsWriters,
+} from "./operations";
+import {
   restateGlCashFlow,
   restateGlOverview,
   restateGlRatios,
@@ -44,6 +51,11 @@ export {
   restateInventoryOverview,
   restateInventoryShorts,
   restateInventoryValue,
+  restateOpsBackorders,
+  restateOpsCycleTimes,
+  restateOpsOverview,
+  restateOpsWarehouse,
+  restateOpsWriters,
   restateReturnsCustomers,
   restateReturnsDrilldown,
   restateReturnsLines,

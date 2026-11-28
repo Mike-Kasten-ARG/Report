@@ -5,6 +5,8 @@ import { opsOverviewErrorJson } from "../../../../lib/opsOverviewMode";
 import { parseOpsQuery } from "../../../../lib/opsQuery";
 import { demoJson } from "../../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../../lib/demo/resolveIdentityFilter";
+import { restateOpsOverview } from "../../../../lib/whatIf/operations";
+import { scenarioFromRequest } from "../../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -21,7 +23,9 @@ export async function GET(request: Request) {
     const q = await resolveDemoOpsQuery(
       Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag })
     );
-    return demoJson(await loadOverviewCore(q));
+    const payload = await loadOverviewCore(q);
+    const scenario = scenarioFromRequest(request);
+    return demoJson(scenario ? restateOpsOverview(payload, scenario) : payload);
   } catch (e: unknown) {
     console.error(e);
     return NextResponse.json(opsOverviewErrorJson(), { status: 500 });

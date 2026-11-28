@@ -41,7 +41,13 @@ import { loadProduct360 } from "./mikes360/product360";
 import { tenantQualifiedSku } from "./mikes360/productDrillHref";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
-import { destForApQuestion, destForArQuestion, destForGlQuestion, destForInventoryQuestion } from "./whatIf/promptCatalog";
+import {
+  destForApQuestion,
+  destForArQuestion,
+  destForGlQuestion,
+  destForInventoryQuestion,
+  destForOperationsQuestion,
+} from "./whatIf/promptCatalog";
 import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
@@ -1382,6 +1388,44 @@ const ASK_TOOLS: AskToolDef[] = [
           },
           sources: [source(landingLabel, landing, "what-if GL")],
           nextSteps: [step(landingLabel, landing), step("GL Overview", overview), step("P&L", pl), step("Balance Sheet", bs), step("Cash Flow", cashFlow), step("Financial Ratios", ratios)],
+        };
+      }
+      if (String(scenario.kind).indexOf("ops-") === 0) {
+        const dest = destForOperationsQuestion(scenario) || "/what-if/operations/overview";
+        const opsRoot = whatIfAllowed(ctx) ? "/what-if/operations" : "/operations-dash";
+        const destPath = dest.replace("/what-if/operations", opsRoot);
+        const overview = href(ctx, opsRoot + "/overview", { whatIf: code });
+        const backorders = href(ctx, opsRoot + "/backorders", { whatIf: code });
+        const writers = href(ctx, opsRoot + "/writers", { whatIf: code });
+        const cycleTimes = href(ctx, opsRoot + "/cycle-times", { whatIf: code });
+        const warehouse = href(ctx, opsRoot + "/warehouse", { whatIf: code });
+        const landing = href(ctx, destPath, { whatIf: code });
+        const landingLabel =
+          destPath.indexOf("/backorders") >= 0
+            ? "Backorders"
+            : destPath.indexOf("/writers") >= 0
+              ? "Writers"
+              : destPath.indexOf("/cycle-times") >= 0
+                ? "Cycle Times"
+                : destPath.indexOf("/warehouse") >= 0
+                  ? "Warehouse"
+                  : "Fill & Rates";
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source(landingLabel, landing, "what-if operations")],
+          nextSteps: [
+            step(landingLabel, landing),
+            step("Fill & Rates", overview),
+            step("Backorders", backorders),
+            step("Writers", writers),
+            step("Cycle Times", cycleTimes),
+            step("Warehouse", warehouse),
+          ],
         };
       }
       if (String(scenario.kind).indexOf("inv-") === 0) {

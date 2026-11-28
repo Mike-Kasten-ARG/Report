@@ -24,6 +24,7 @@ const EXPECTED_NAV_NAMES = [
   "AR",
   "AP",
   "Inventory",
+  "Operations",
   "Returns Dashboard",
   "GL Dashboard",
   "AR/AP Dashboard",
@@ -49,7 +50,8 @@ const EXPECTED_HOME_TILE_NAMES = (function () {
       name !== "GL" &&
       name !== "AR" &&
       name !== "AP" &&
-      name !== "Inventory"
+      name !== "Inventory" &&
+      name !== "Operations"
     );
   }).map(function (name) {
     if (name === "Briefings") return "Morning Brief";
@@ -76,7 +78,7 @@ test("sidebar catalog is Mike's section order (Open Orders once, after AR/AP)", 
     }),
     EXPECTED_NAV_NAMES
   );
-  assert.equal(NAV_SECTIONS.length, 24);
+  assert.equal(NAV_SECTIONS.length, 25);
   const openOrderHits = NAV_SECTIONS.filter(function (section) {
     return section.id === "open-order-dash";
   });
