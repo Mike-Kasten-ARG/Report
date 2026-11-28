@@ -19,7 +19,7 @@ export type NavSection = {
   grantName?: string;
   /**
    * User Master grant id when this row is a category under another grantable tab.
-   * What If Invoice / Open Orders / Returns / GL / AR / AP / Inventory (and later Purchasing) share "what-if".
+   * What If Invoice / Open Orders / Returns / GL / AR / AP / Inventory / Operations (and later Purchasing) share "what-if".
    */
   grantOf?: string;
   icon: IconName;
@@ -155,6 +155,7 @@ export const NAV_SECTIONS: NavSection[] = [
       "/api/ar",
       "/api/ap",
       "/api/inventory",
+      "/api/ops",
     ],
     subtabs: [],
   },
@@ -275,6 +276,23 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Value", path: "/what-if/inventory/value" },
       { name: "GMROI / Turns", path: "/what-if/inventory/gmroi" },
       { name: "Inventory Shorts", path: "/what-if/inventory/shorts" },
+    ],
+  },
+  {
+    id: "what-if-operations",
+    name: "Operations",
+    grantOf: "what-if",
+    icon: "factory",
+    href: "/what-if/operations",
+    pathPrefixes: ["/what-if/operations"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/operations" },
+      { name: "Overview", path: "/what-if/operations/overview" },
+      { name: "Backorders", path: "/what-if/operations/backorders" },
+      { name: "Writers", path: "/what-if/operations/writers" },
+      { name: "Cycle Times", path: "/what-if/operations/cycle-times" },
+      { name: "Warehouse", path: "/what-if/operations/warehouse" },
     ],
   },
   {

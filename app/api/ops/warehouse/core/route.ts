@@ -4,6 +4,8 @@ import { parseOpsQuery } from "../../../../lib/opsQuery";
 import { demoJson } from "../../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../../lib/demo/resolveIdentityFilter";
 import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { restateOpsWarehouse } from "../../../../lib/whatIf/operations";
+import { scenarioFromRequest } from "../../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -21,7 +23,9 @@ export async function GET(request: Request) {
     const q = await resolveDemoOpsQuery(
       Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag })
     );
-    return demoJson(await loadWarehouseCore(q));
+    const payload = await loadWarehouseCore(q);
+    const scenario = scenarioFromRequest(request);
+    return demoJson(scenario ? restateOpsWarehouse(payload, scenario) : payload);
   } catch (e: any) {
     return internalErrorResponse(e, "ops/warehouse/core");
   }

@@ -9,6 +9,7 @@ export function useOpsQuery() {
   const searchParams = useSearchParams();
   const warehouse = searchParams.get("warehouse") || "";
   const writer = searchParams.get("writer") || "";
+  const whatIf = searchParams.get("whatIf") || "";
 
   const params = new URLSearchParams();
   if (base.year) params.set("year", base.year);
@@ -19,6 +20,7 @@ export function useOpsQuery() {
   if (base.priceGroup) params.set("priceGroup", base.priceGroup);
   if (warehouse) params.set("warehouse", warehouse);
   if (writer) params.set("writer", writer);
+  if (whatIf) params.set("whatIf", whatIf);
   const monthNum = base.month ? parseInt(base.month, 10) : NaN;
   const yearMonth =
     base.year && Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12

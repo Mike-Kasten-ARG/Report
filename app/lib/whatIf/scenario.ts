@@ -4,6 +4,7 @@ import {
   isGlWhatIfKind,
   isInvWhatIfKind,
   isOpenOrderWhatIfKind,
+  isOpsWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
   roundPct,
@@ -20,6 +21,7 @@ export {
   isGlWhatIfKind,
   isInvWhatIfKind,
   isOpenOrderWhatIfKind,
+  isOpsWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
 };
@@ -90,6 +92,13 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
   if (kind === "inv-gm-points") return amount !== 0 && amount >= -80 && amount <= 80;
   if (kind === "inv-short-pct" || kind === "inv-value-pct") return amount > 0 && amount <= 100;
   if (kind === "inv-demand-pct") return amount !== 0 && amount >= -90 && amount <= 500;
+  if (kind === "ops-fill-target") return amount >= 1 && amount <= 100;
+  if (kind === "ops-bo-older") return amount >= 1 && amount <= 730;
+  if (kind === "ops-bo-top") return amount >= 1 && amount <= 50;
+  if (kind === "ops-whse-ex" || kind === "ops-fill-stock") return amount > 0;
+  if (kind === "ops-bo-pct" || kind === "ops-writer-pct" || kind === "ops-cycle-delay") {
+    return amount > 0 && amount <= 100;
+  }
   if (
     kind === "ar-collect-pct" ||
     kind === "ar-overdue-pct" ||
@@ -256,6 +265,52 @@ function wordCount(raw: string, fallback: number) {
   if (n === "twenty") return 20;
   const parsed = Number(n);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function parseOpsQuestion(q: string): WhatIfScenario | null {
+  const fill =
+    /fill rate[\s\S]{0,48}?to\s+(\d+(?:\.\d+)?)/.exec(q) ||
+    /increased (?:our )?fill rate(?: from [\s\S]{0,24})?to\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (fill) return { kind: "ops-fill-target", amount: Math.abs(Number(fill[1])), hold: "cost" };
+
+  const boPct =
+    /reduc(?:e|ed)\s+(?:our )?backordered quantities by\s+(\d+(?:\.\d+)?)/.exec(q) ||
+    /reduc(?:e|ed)\s+(?:our )?backorders? by\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (boPct) return { kind: "ops-bo-pct", amount: Math.abs(Number(boPct[1])), hold: "cost" };
+
+  const older = /cleared? (?:every |all )?(?:outstanding )?backorders? older than\s+(\d+)/.exec(q);
+  if (older) return { kind: "ops-bo-older", amount: Number(older[1]), hold: "cost" };
+
+  const top =
+    /top\s+(\d+|twenty|ten)\s+backordered products/.exec(q) ||
+    /(\d+|twenty|ten)\s+largest backordered products/.exec(q) ||
+    /(\d+|twenty|ten)\s+backordered products were fully replenished/.exec(q);
+  if (top) return { kind: "ops-bo-top", amount: wordCount(top[1], 20), hold: "cost" };
+
+  const writers =
+    /(?:every|each|all) writers? processed\s+(\d+(?:\.\d+)?)\s*% more/.exec(q) ||
+    /writers? processed\s+(\d+(?:\.\d+)?)\s*% more orders/.exec(q);
+  if (writers) return { kind: "ops-writer-pct", amount: Math.abs(Number(writers[1])), hold: "cost" };
+
+  const cycle =
+    /shipping delays? over (?:three|3) days[^0-9]{0,40}(\d+(?:\.\d+)?)/.exec(q) ||
+    /reduced shipping delays? over (?:three|3) days by\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (cycle) return { kind: "ops-cycle-delay", amount: Math.abs(Number(cycle[1])), hold: "cost" };
+
+  if (/eliminat(?:e|ed) all (?:\d+\s+)?warehouse exception/.test(q)) {
+    return { kind: "ops-whse-ex", amount: 1, hold: "cost" };
+  }
+
+  if (
+    /maximi[sz]ed? fulfillment using inventory/.test(q) ||
+    /fulfillment using inventory already on hand/.test(q) ||
+    /all available inventory was allocated/.test(q) ||
+    /allocated to outstanding customer orders/.test(q)
+  ) {
+    return { kind: "ops-fill-stock", amount: 1, hold: "cost" };
+  }
+
+  return null;
 }
 
 function parseInvQuestion(q: string): WhatIfScenario | null {
@@ -482,6 +537,8 @@ export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
   if (ar && amountAllowed(ar.kind, ar.amount)) return ar;
   const ap = parseApQuestion(q);
   if (ap && amountAllowed(ap.kind, ap.amount)) return ap;
+  const ops = parseOpsQuestion(q);
+  if (ops && amountAllowed(ops.kind, ops.amount)) return ops;
   const inv = parseInvQuestion(q);
   if (inv && amountAllowed(inv.kind, inv.amount)) return inv;
   const gl = parseGlQuestion(q);
@@ -695,6 +752,34 @@ export function whatIfAssumption(scenario: WhatIfScenario) {
   if (scenario.kind === "inv-demand-pct") {
     return "If 12-week demand were " + pctPhrase(scenario.amount) + " and on-hand stock stayed the same.";
   }
+  if (scenario.kind === "ops-fill-target") {
+    return "If invoiced fill rate moved to " + trimNum(scenario.amount) + "% (qty shipped ÷ qty ordered). Open-order aging does not move.";
+  }
+  if (scenario.kind === "ops-bo-pct") {
+    return "If invoiced backorder quantities fell " + trimNum(scenario.amount) + "%.";
+  }
+  if (scenario.kind === "ops-bo-older") {
+    return "If we cleared every backorder older than " + trimNum(scenario.amount) + " days on the Operations backorder book.";
+  }
+  if (scenario.kind === "ops-bo-top") {
+    return "If the " + trimNum(scenario.amount) + " largest backordered products were fully replenished.";
+  }
+  if (scenario.kind === "ops-writer-pct") {
+    return "If every writer processed " + trimNum(scenario.amount) + "% more orders. This is orders and lines, not a staffing-hours model.";
+  }
+  if (scenario.kind === "ops-cycle-delay") {
+    return (
+      "If invoice-to-ship delays over three days fell " +
+      trimNum(scenario.amount) +
+      "%. Open-order fulfillment time does not move."
+    );
+  }
+  if (scenario.kind === "ops-whse-ex") {
+    return "If every warehouse exception SKU were cleared.";
+  }
+  if (scenario.kind === "ops-fill-stock") {
+    return "If available on-hand stock were allocated to outstanding customer backorders.";
+  }
   return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
 }
 
@@ -755,6 +840,14 @@ export function whatIfLabel(scenario: WhatIfScenario) {
   if (scenario.kind === "inv-gmroi-target") return "GMROI to " + trimNum(scenario.amount);
   if (scenario.kind === "inv-gm-points") return "Inventory gross margin " + pointsPhrase(scenario.amount);
   if (scenario.kind === "inv-demand-pct") return "12-week demand " + pctPhrase(scenario.amount);
+  if (scenario.kind === "ops-fill-target") return "Fill rate to " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "ops-bo-pct") return "Backorders down " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "ops-bo-older") return "Clear backorders older than " + trimNum(scenario.amount) + " days";
+  if (scenario.kind === "ops-bo-top") return "Replenish top " + trimNum(scenario.amount) + " backordered products";
+  if (scenario.kind === "ops-writer-pct") return "Writers process " + trimNum(scenario.amount) + "% more orders";
+  if (scenario.kind === "ops-cycle-delay") return "Shipping delays over 3 days down " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "ops-whse-ex") return "Eliminate warehouse exception SKUs";
+  if (scenario.kind === "ops-fill-stock") return "Maximize fulfillment from on-hand stock";
   return "Sales " + pctPhrase(scenario.amount);
 }
 
@@ -802,7 +895,8 @@ export function describeWhatIf(input: {
     isGlWhatIfKind(input.scenario.kind) ||
     isArWhatIfKind(input.scenario.kind) ||
     isApWhatIfKind(input.scenario.kind) ||
-    isInvWhatIfKind(input.scenario.kind)
+    isInvWhatIfKind(input.scenario.kind) ||
+    isOpsWhatIfKind(input.scenario.kind)
   ) {
     return {
       label: whatIfLabel(input.scenario),
@@ -817,11 +911,13 @@ export function describeWhatIf(input: {
               ? " AP Open and AP Payments rebuild with that change."
               : isInvWhatIfKind(input.scenario.kind)
                 ? " Inventory overview, value, GMROI, and shorts rebuild with that change. Frozen MoM stays as captured."
-                : isReturnsWhatIfKind(input.scenario.kind)
-                  ? " Returns overview, lines, customers, and products rebuild with that change."
-                  : isQuoteWhatIfKind(input.scenario.kind)
-                    ? " Quotes and customer breakdown rebuild with that change."
-                    : " Open orders, backorders, and customer breakdown rebuild with that change."),
+                : isOpsWhatIfKind(input.scenario.kind)
+                  ? " Fill & Rates, backorders, writers, invoice-to-ship cycle times, and warehouse readiness rebuild with that change. Open-order aging stays on Open Orders."
+                  : isReturnsWhatIfKind(input.scenario.kind)
+                    ? " Returns overview, lines, customers, and products rebuild with that change."
+                    : isQuoteWhatIfKind(input.scenario.kind)
+                      ? " Quotes and customer breakdown rebuild with that change."
+                      : " Open orders, backorders, and customer breakdown rebuild with that change."),
     };
   }
   const parts = [

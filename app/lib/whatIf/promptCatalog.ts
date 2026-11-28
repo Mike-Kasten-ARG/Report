@@ -4,6 +4,7 @@ import {
   isGlWhatIfKind,
   isInvWhatIfKind,
   isOpenOrderWhatIfKind,
+  isOpsWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
   type WhatIfScenario,
@@ -57,7 +58,13 @@ export type AmountId =
   | "invValuePct"
   | "invGmroiTarget"
   | "invGmPts"
-  | "invDemandPct";
+  | "invDemandPct"
+  | "opsFillTarget"
+  | "opsBoPct"
+  | "opsBoOlder"
+  | "opsBoTop"
+  | "opsWriterPct"
+  | "opsCycleDelay";
 
 export type Amounts = Record<AmountId, number>;
 
@@ -145,6 +152,12 @@ export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
     path: "/what-if/inventory",
     blurb: "Shortages, stock value, GMROI, and demand. The snapshot stays as booked.",
   },
+  {
+    id: "operations",
+    name: "Operations",
+    path: "/what-if/operations",
+    blurb: "Fill rate, backorders, writers, invoice-to-ship time, and warehouse exceptions. Actuals stay as booked.",
+  },
 ];
 
 export const DEFAULT_AMOUNTS: Amounts = {
@@ -196,6 +209,12 @@ export const DEFAULT_AMOUNTS: Amounts = {
   invGmroiTarget: 2.5,
   invGmPts: 3,
   invDemandPct: 10,
+  opsFillTarget: 75,
+  opsBoPct: 25,
+  opsBoOlder: 180,
+  opsBoTop: 20,
+  opsWriterPct: 10,
+  opsCycleDelay: 50,
 };
 
 export const INVOICE_EXAMPLES = [
@@ -1049,6 +1068,140 @@ export const INV_DEMAND_PROMPTS: DashPrompt[] = [
   },
 ];
 
+export const OPERATIONS_EXAMPLES = [
+  "What if we increased our fill rate to 75%?",
+  "What if we reduced backorders by 25%?",
+  "What if we cleared all backorders older than 180 days?",
+  "What if our top 20 backordered products were fully replenished?",
+  "What if every writer processed 10% more orders?",
+  "What if shipping delays over three days were reduced by 50%?",
+  "What if we eliminated all warehouse exception SKUs?",
+  "What if we maximized fulfillment using inventory already on hand?",
+];
+
+export const OPS_FILL_PROMPTS: DashPrompt[] = [
+  {
+    id: "ops-fill-target",
+    title: "Fill rate to X%",
+    blurb: "Invoiced qty shipped ÷ qty ordered. Open-order aging does not move.",
+    input: { id: "opsFillTarget", label: "Fill rate", suffix: "%", min: 50, max: 100, defaultValue: 75 },
+    scenario: function (x) {
+      return { kind: "ops-fill-target", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const OPS_BACKORDER_PROMPTS: DashPrompt[] = [
+  {
+    id: "ops-bo-pct",
+    title: "Reduce backorders X%",
+    blurb: "Operations backorder qty and dollars scale down. Not a cancel on the live SO book.",
+    input: { id: "opsBoPct", label: "Percent", suffix: "%", min: 1, max: 80, defaultValue: 25 },
+    scenario: function (x) {
+      return { kind: "ops-bo-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ops-bo-older",
+    title: "Clear backorders older than X days",
+    blurb: "Lines older than X days leave the Operations backorder book.",
+    input: { id: "opsBoOlder", label: "Days", suffix: "days", min: 30, max: 365, step: 30, defaultValue: 180 },
+    scenario: function (x) {
+      return { kind: "ops-bo-older", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ops-bo-top",
+    title: "Replenish the top X backordered products",
+    blurb: "The largest backordered products go to zero. Remaining products stay.",
+    input: { id: "opsBoTop", label: "Products", suffix: "", min: 1, max: 50, defaultValue: 20 },
+    scenario: function (x) {
+      return { kind: "ops-bo-top", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const OPS_WRITER_PROMPTS: DashPrompt[] = [
+  {
+    id: "ops-writer-pct",
+    title: "Every writer processes X% more orders",
+    blurb: "Orders and lines scale up. Not a staffing-hours or overtime model.",
+    input: { id: "opsWriterPct", label: "Percent", suffix: "%", min: 1, max: 50, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "ops-writer-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const OPS_CYCLE_PROMPTS: DashPrompt[] = [
+  {
+    id: "ops-cycle-delay",
+    title: "Shipping delays over 3 days down X%",
+    blurb: "Invoice-to-ship only. The open-order backlog does not move.",
+    input: { id: "opsCycleDelay", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 50 },
+    scenario: function (x) {
+      return { kind: "ops-cycle-delay", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const OPS_WAREHOUSE_PROMPTS: DashPrompt[] = [
+  {
+    id: "ops-whse-ex",
+    title: "Eliminate warehouse exception SKUs",
+    blurb: "Exception count goes to zero. The inventory snapshot does not rewrite.",
+    scenario: function () {
+      return { kind: "ops-whse-ex", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "ops-fill-stock",
+    title: "Maximize fulfillment from on-hand stock",
+    blurb: "Available inventory covers outstanding backorders first. Remaining shorts stay.",
+    scenario: function () {
+      return { kind: "ops-fill-stock", amount: 1, hold: "cost" };
+    },
+  },
+];
+
+export const OPERATIONS_SECTIONS: PromptSection[] = [
+  {
+    heading: "Fill & Rates",
+    blurb: "Rebuilds Operations Overview. Fill is invoiced grain, not open-order fill.",
+    prompts: OPS_FILL_PROMPTS,
+    dest: "/what-if/operations/overview",
+    action: "Rebuild fill rate",
+  },
+  {
+    heading: "Backorders",
+    blurb: "Rebuilds Operations Backorders. Distinct from Open Orders cancel-backorder.",
+    prompts: OPS_BACKORDER_PROMPTS,
+    dest: "/what-if/operations/backorders",
+    action: "Rebuild backorders",
+  },
+  {
+    heading: "Writers",
+    blurb: "Rebuilds Writer Productivity. Orders and lines only — no hours or capacity.",
+    prompts: OPS_WRITER_PROMPTS,
+    dest: "/what-if/operations/writers",
+    action: "Rebuild writers",
+  },
+  {
+    heading: "Cycle Times",
+    blurb: "Rebuilds invoice-to-ship. Order-to-fulfillment stays on Open Orders.",
+    prompts: OPS_CYCLE_PROMPTS,
+    dest: "/what-if/operations/cycle-times",
+    action: "Rebuild cycle times",
+  },
+  {
+    heading: "Warehouse",
+    blurb: "Rebuilds Warehouse Readiness. Frozen inventory screens stay as captured.",
+    prompts: OPS_WAREHOUSE_PROMPTS,
+    dest: "/what-if/operations/warehouse",
+    action: "Rebuild warehouse",
+  },
+];
+
 export const INVENTORY_SECTIONS: PromptSection[] = [
   {
     heading: "Replenishment",
@@ -1081,6 +1234,7 @@ export const INVENTORY_SECTIONS: PromptSection[] = [
 ];
 
 export function destForScenario(scenario: WhatIfScenario) {
+  if (isOpsWhatIfKind(scenario.kind)) return destForOperationsQuestion(scenario) || "/what-if/operations/overview";
   if (isInvWhatIfKind(scenario.kind)) return destForInventoryQuestion(scenario) || "/what-if/inventory/overview";
   if (isArWhatIfKind(scenario.kind)) return destForArQuestion(scenario) || "/what-if/ar/open";
   if (isApWhatIfKind(scenario.kind)) return destForApQuestion(scenario) || "/what-if/ap/open";
@@ -1099,11 +1253,24 @@ export function destForInvoiceQuestion(scenario: WhatIfScenario) {
     isGlWhatIfKind(scenario.kind) ||
     isArWhatIfKind(scenario.kind) ||
     isApWhatIfKind(scenario.kind) ||
-    isInvWhatIfKind(scenario.kind)
+    isInvWhatIfKind(scenario.kind) ||
+    isOpsWhatIfKind(scenario.kind)
   ) {
     return null;
   }
   return "/what-if/invoice/overview";
+}
+
+export function destForOperationsQuestion(scenario: WhatIfScenario) {
+  if (scenario.kind === "ops-fill-target") return "/what-if/operations/overview";
+  if (scenario.kind === "ops-bo-pct" || scenario.kind === "ops-bo-older" || scenario.kind === "ops-bo-top") {
+    return "/what-if/operations/backorders";
+  }
+  if (scenario.kind === "ops-writer-pct") return "/what-if/operations/writers";
+  if (scenario.kind === "ops-cycle-delay") return "/what-if/operations/cycle-times";
+  if (scenario.kind === "ops-whse-ex" || scenario.kind === "ops-fill-stock") return "/what-if/operations/warehouse";
+  if (isOpsWhatIfKind(scenario.kind)) return "/what-if/operations/overview";
+  return null;
 }
 
 export function destForInventoryQuestion(scenario: WhatIfScenario) {
@@ -1139,7 +1306,14 @@ export function destForReturnsQuestion(scenario: WhatIfScenario) {
 }
 
 export function destForGlQuestion(scenario: WhatIfScenario) {
-  if (isArWhatIfKind(scenario.kind) || isApWhatIfKind(scenario.kind) || isInvWhatIfKind(scenario.kind)) return null;
+  if (
+    isArWhatIfKind(scenario.kind) ||
+    isApWhatIfKind(scenario.kind) ||
+    isInvWhatIfKind(scenario.kind) ||
+    isOpsWhatIfKind(scenario.kind)
+  ) {
+    return null;
+  }
   if (
     scenario.kind === "gl-opex-pct" ||
     scenario.kind === "gl-gm-points" ||
@@ -1174,7 +1348,8 @@ export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
     isGlWhatIfKind(scenario.kind) ||
     isArWhatIfKind(scenario.kind) ||
     isApWhatIfKind(scenario.kind) ||
-    isInvWhatIfKind(scenario.kind)
+    isInvWhatIfKind(scenario.kind) ||
+    isOpsWhatIfKind(scenario.kind)
   ) {
     return null;
   }
@@ -1197,6 +1372,7 @@ export function isWhatIfPromptLanding(pathname: string) {
     pathname === "/what-if/gl" ||
     pathname === "/what-if/ar" ||
     pathname === "/what-if/ap" ||
-    pathname === "/what-if/inventory"
+    pathname === "/what-if/inventory" ||
+    pathname === "/what-if/operations"
   );
 }

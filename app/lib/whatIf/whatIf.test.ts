@@ -17,6 +17,11 @@ import {
   restateInventoryOverview,
   restateInventoryShorts,
   restateInventoryValue,
+  restateOpsBackorders,
+  restateOpsCycleTimes,
+  restateOpsOverview,
+  restateOpsWarehouse,
+  restateOpsWriters,
   restateGlCashFlow,
   restateGlOverview,
   restateGlRatios,
@@ -40,6 +45,7 @@ import {
   destForInvoiceQuestion,
   destForInventoryQuestion,
   destForOpenOrderQuestion,
+  destForOperationsQuestion,
   destForReturnsQuestion,
 } from "./promptCatalog";
 import { finishMoney } from "../glStatement";
@@ -274,6 +280,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(tabs, /id: "what-if-ar"/);
   assert.match(tabs, /id: "what-if-ap"/);
   assert.match(tabs, /id: "what-if-inventory"/);
+  assert.match(tabs, /id: "what-if-operations"/);
   assert.match(tabs, /grantOf: "what-if"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/orders"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/backorders"/);
@@ -301,6 +308,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   const arHub = read("app/what-if/ar/page.tsx");
   const apHub = read("app/what-if/ap/page.tsx");
   const inventoryHub = read("app/what-if/inventory/page.tsx");
+  const operationsHub = read("app/what-if/operations/page.tsx");
   const catalog = read("app/lib/whatIf/promptCatalog.ts");
   assert.match(hub, /WHAT_IF_CATEGORIES/);
   assert.match(hub, /sessionHasGlAccess/);
@@ -313,6 +321,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(arHub, /AR_SECTIONS/);
   assert.match(apHub, /AP_SECTIONS/);
   assert.match(inventoryHub, /INVENTORY_SECTIONS/);
+  assert.match(operationsHub, /OPERATIONS_SECTIONS/);
   const promptPage = read("app/what-if/WhatIfPromptPage.tsx");
   assert.match(promptPage, /type="range"/);
   assert.match(promptPage, /score-slider/);
@@ -369,6 +378,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.ok(catalog.indexOf('path: "/what-if/gl"') < catalog.indexOf('path: "/what-if/ar"'));
   assert.ok(catalog.indexOf('path: "/what-if/ar"') < catalog.indexOf('path: "/what-if/ap"'));
   assert.ok(catalog.indexOf('path: "/what-if/ap"') < catalog.indexOf('path: "/what-if/inventory"'));
+  assert.ok(catalog.indexOf('path: "/what-if/inventory"') < catalog.indexOf('path: "/what-if/operations"'));
   assert.match(catalog, /Collect X% of outstanding receivables/);
   assert.match(catalog, /Collect X% of overdue invoices/);
   assert.match(catalog, /Top X overdue customers pay in full/);
@@ -396,6 +406,18 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.doesNotMatch(catalog, /safety stock/);
   assert.doesNotMatch(catalog, /warehouse transfer/);
   assert.doesNotMatch(catalog, /best way to spend/);
+  assert.match(catalog, /Fill rate to X%/);
+  assert.match(catalog, /Reduce backorders X%/);
+  assert.match(catalog, /Clear backorders older than X days/);
+  assert.match(catalog, /Replenish the top X backordered products/);
+  assert.match(catalog, /Every writer processes X% more orders/);
+  assert.match(catalog, /Shipping delays over 3 days down X%/);
+  assert.match(catalog, /Eliminate warehouse exception SKUs/);
+  assert.match(catalog, /Maximize fulfillment from on-hand stock/);
+  assert.doesNotMatch(catalog, /staffing hours/);
+  assert.doesNotMatch(catalog, /14-day delay/);
+  assert.doesNotMatch(catalog, /Warehouse 2 to Warehouse 1/);
+  assert.doesNotMatch(catalog, /peak season/);
 });
 
 test("open-order what-if prompts parse, encode, and restate the open book", function () {
@@ -1147,4 +1169,181 @@ test("Inventory what-if prompts parse, encode, and restate the live snapshot", f
   assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/inventory/);
   assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/inventory-dash"\) === 0/);
   assert.doesNotMatch(read("app/lib/nav/tabs.ts"), /path: "\/what-if\/inventory\/mom"/);
+});
+
+test("Operations what-if prompts parse, encode, and restate live ops payloads", function () {
+  const fill = parseWhatIfQuestion("What if we increased our fill rate to 75%?");
+  assert.equal(fill && fill.kind, "ops-fill-target");
+  assert.equal(fill && fill.amount, 75);
+  assert.equal(destForOperationsQuestion(fill!), "/what-if/operations/overview");
+  assert.equal(destForInvoiceQuestion(fill!), null);
+  assert.equal(destForInventoryQuestion(fill!), null);
+  assert.equal(destForOpenOrderQuestion(fill!), null);
+  assert.equal(encodeWhatIf(fill!), "ops-fill-target:75");
+  assert.deepEqual(parseWhatIfParam(encodeWhatIf(fill!)), fill);
+
+  const fillFrom = parseWhatIfQuestion("What if we increased our fill rate from 56% to 70%?");
+  assert.equal(fillFrom && fillFrom.kind, "ops-fill-target");
+  assert.equal(fillFrom && fillFrom.amount, 70);
+
+  const boPct = parseWhatIfQuestion("What if we reduced backorders by 25%?");
+  assert.equal(boPct && boPct.kind, "ops-bo-pct");
+  assert.equal(boPct && boPct.amount, 25);
+  assert.equal(destForOperationsQuestion(boPct!), "/what-if/operations/backorders");
+
+  const cancel = parseWhatIfQuestion("What if we cancel 25% of backorders?");
+  assert.equal(cancel && cancel.kind, "oo-cancel-bo");
+  assert.equal(destForOperationsQuestion(cancel!), null);
+
+  const older = parseWhatIfQuestion("What if we cleared all backorders older than 180 days?");
+  assert.equal(older && older.kind, "ops-bo-older");
+  assert.equal(older && older.amount, 180);
+
+  const clearOrders = parseWhatIfQuestion("What if we clear orders older than 90 days?");
+  assert.equal(clearOrders && clearOrders.kind, "oo-clear-older");
+
+  const top = parseWhatIfQuestion("What if our top 20 backordered products were fully replenished?");
+  assert.equal(top && top.kind, "ops-bo-top");
+  assert.equal(top && top.amount, 20);
+
+  const shorts = parseWhatIfQuestion("What if we replenished our 20 highest-value inventory shortages?");
+  assert.equal(shorts && shorts.kind, "inv-short-top");
+  assert.equal(destForOperationsQuestion(shorts!), null);
+
+  const receive = parseWhatIfQuestion("What if we received all outstanding purchase orders today?");
+  assert.equal(receive && receive.kind, "inv-receive-po");
+
+  const writers = parseWhatIfQuestion("What if every writer processed 10% more orders?");
+  assert.equal(writers && writers.kind, "ops-writer-pct");
+  assert.equal(writers && writers.amount, 10);
+  assert.equal(destForOperationsQuestion(writers!), "/what-if/operations/writers");
+
+  const cycle = parseWhatIfQuestion("What if shipping delays over three days were reduced by 50%?");
+  assert.equal(cycle && cycle.kind, "ops-cycle-delay");
+  assert.equal(cycle && cycle.amount, 50);
+  assert.equal(destForOperationsQuestion(cycle!), "/what-if/operations/cycle-times");
+
+  const exceptions = parseWhatIfQuestion("What if we eliminated all warehouse exception SKUs?");
+  assert.equal(exceptions && exceptions.kind, "ops-whse-ex");
+  assert.equal(destForOperationsQuestion(exceptions!), "/what-if/operations/warehouse");
+
+  const fillStock = parseWhatIfQuestion("What if we maximized fulfillment using inventory already on hand?");
+  assert.equal(fillStock && fillStock.kind, "ops-fill-stock");
+  assert.equal(destForOperationsQuestion(fillStock!), "/what-if/operations/warehouse");
+
+  const delay = parseWhatIfQuestion("What if we simulate supplier delays?");
+  assert.equal(delay && delay.kind, "oo-supplier-delay");
+  assert.equal(destForOperationsQuestion(delay!), null);
+
+  const overview = {
+    kpis: { fillRate: 0.56, backorderRate: 0.21, ordered: 1000, shipped: 560, boQty: 210 },
+    rates: [{ yearmonth: "2026-10", fillPct: 56, bo: 21, invoices: 40 }],
+  };
+  const afterFill = restateOpsOverview(overview, fill!);
+  assert.equal(afterFill.kpis.shipped, 750);
+  assert.equal(afterFill.kpis.boQty, 250);
+  assert.equal(afterFill.kpis.fillRate, 0.75);
+  assert.equal(afterFill.rates[0].fillPct, 75);
+
+  const afterBoPctOverview = restateOpsOverview(overview, boPct!);
+  assert.equal(afterBoPctOverview.kpis.boQty, 157.5);
+  assert.equal(afterBoPctOverview.kpis.shipped, 612.5);
+
+  const backorders = {
+    byWarehouse: [{ warehouse: "1", qtyBo: 80 }],
+    byProd: [
+      { label: "A", value: 50 },
+      { label: "B", value: 30 },
+      { label: "C", value: 20 },
+    ],
+    boByMonth: [{ yearmonth: "2026-10", bo: 21 }],
+    openOrders: [
+      { orderNum: "1", prod: "A", warehouse: "1", orderAge: 200, qtyBo: 50, openAmt: 500 },
+      { orderNum: "2", prod: "B", warehouse: "1", orderAge: 40, qtyBo: 30, openAmt: 300 },
+      { orderNum: "3", prod: "C", warehouse: "1", orderAge: 10, qtyBo: 20, openAmt: 200 },
+    ],
+    totals: { orders: 3, lines: 3, qtyBo: 100, openAmt: 1000, orderAge: 83 },
+  };
+  const afterBoPct = restateOpsBackorders(backorders, boPct!);
+  assert.equal(afterBoPct.totals.qtyBo, 75);
+  assert.equal(afterBoPct.openOrders[0].qtyBo, 37.5);
+
+  const afterOlder = restateOpsBackorders(backorders, older!);
+  assert.equal(afterOlder.openOrders[0].qtyBo, 0);
+  assert.equal(afterOlder.openOrders[1].qtyBo, 30);
+  assert.equal(afterOlder.totals.qtyBo, 50);
+
+  const afterTop = restateOpsBackorders(backorders, { kind: "ops-bo-top", amount: 2, hold: "cost" });
+  assert.equal(afterTop.byProd[0].value, 0);
+  assert.equal(afterTop.byProd[1].value, 0);
+  assert.equal(afterTop.byProd[2].value, 20);
+  assert.equal(afterTop.totals.qtyBo, 20);
+
+  const writerPage = {
+    ordersByWriter: [{ label: "Ann", value: 100 }],
+    linesByWriter: [{ label: "Ann", value: 400 }],
+    monthly: [{ yearmonth: "2026-10", orders: 100, lines: 400, bo: 2 }],
+  };
+  const afterWriters = restateOpsWriters(writerPage, writers!);
+  assert.equal(afterWriters.ordersByWriter[0].value, 110);
+  assert.equal(afterWriters.monthly[0].orders, 110);
+
+  const cyclePage = {
+    kpis: { typicalAvg: 5, typicalN: 80, outlierN: 10, sameDayN: 70, datedN: 100, d1to3: 10, d4to7: 12, d8to30: 8, gaugeMax: 30 },
+    histogram: [
+      { label: "0-3", value: 80 },
+      { label: "3-6", value: 10 },
+      { label: "6-9", value: 6 },
+    ],
+    largest: [{ orderNum: "9", days: 7 }],
+    outliers: [{ orderNum: "8", days: 40 }],
+  };
+  const afterCycle = restateOpsCycleTimes(cyclePage, cycle!);
+  assert.equal(afterCycle.kpis.d4to7, 6);
+  assert.equal(afterCycle.kpis.d8to30, 4);
+  assert.equal(afterCycle.kpis.d1to3, 20);
+  assert.equal(afterCycle.largest[0].days, 5);
+  assert.equal(afterCycle.outliers[0].days, 21.5);
+  assert.equal(afterCycle.histogram[0].value, 88);
+
+  const warehouse = {
+    kpis: { exceptionSkus: 3, fillFromStock: 0.088, agedShort: 2 },
+    exceptions: [
+      { prod: "A", avail: 10, shortQty: 4, bo: 4 },
+      { prod: "B", avail: 0, shortQty: 8, bo: 8 },
+      { prod: "C", avail: 2, shortQty: 2, bo: 2 },
+    ],
+    totalExceptions: 3,
+    aging: [{ orderNum: "1", orderAge: 200 }],
+  };
+  const afterEx = restateOpsWarehouse(warehouse, exceptions!);
+  assert.equal(afterEx.kpis.exceptionSkus, 0);
+  assert.equal(afterEx.exceptions.length, 0);
+  assert.equal(afterEx.kpis.fillFromStock, 1);
+
+  const afterStock = restateOpsWarehouse(warehouse, fillStock!);
+  assert.equal(afterStock.exceptions.length, 1);
+  assert.equal(afterStock.exceptions[0].prod, "B");
+  assert.equal(afterStock.kpis.exceptionSkus, 1);
+
+  const identity = applyWhatIf(1000, 200, fill!);
+  assert.equal(identity.sales, 1000);
+  assert.equal(identity.gp, 200);
+
+  assert.match(read("app/what-if/operations/overview/page.tsx"), /operations-dash\/overview\/page/);
+  assert.match(read("app/what-if/operations/backorders/page.tsx"), /operations-dash\/backorders\/page/);
+  assert.match(read("app/what-if/operations/writers/page.tsx"), /operations-dash\/writers\/page/);
+  assert.match(read("app/what-if/operations/cycle-times/page.tsx"), /operations-dash\/cycle-times\/page/);
+  assert.match(read("app/what-if/operations/warehouse/page.tsx"), /operations-dash\/warehouse\/page/);
+  assert.match(read("app/api/ops/overview/route.ts"), /restateOpsOverview/);
+  assert.match(read("app/api/ops/overview/core/route.ts"), /restateOpsOverview/);
+  assert.match(read("app/api/ops/backorders/route.ts"), /restateOpsBackorders/);
+  assert.match(read("app/api/ops/writers/route.ts"), /restateOpsWriters/);
+  assert.match(read("app/api/ops/cycle-times/route.ts"), /restateOpsCycleTimes/);
+  assert.match(read("app/api/ops/warehouse/route.ts"), /restateOpsWarehouse/);
+  assert.match(read("app/api/ops/warehouse/core/route.ts"), /restateOpsWarehouse/);
+  assert.match(read("app/lib/useOpsQuery.ts"), /params.set\("whatIf", whatIf\)/);
+  assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/operations/);
+  assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/operations-dash"\) === 0/);
+  assert.match(read("app/lib/nav/tabs.ts"), /"\/api\/ops"/);
 });

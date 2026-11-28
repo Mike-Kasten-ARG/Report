@@ -11,6 +11,7 @@ import {
   isGlWhatIfKind,
   isInvWhatIfKind,
   isOpenOrderWhatIfKind,
+  isOpsWhatIfKind,
   isReturnsWhatIfKind,
   sliceFromBook,
   type WhatIfSlice,
@@ -58,7 +59,8 @@ export async function loadWhatIfScales(request: Request): Promise<WhatIfScales |
     isGlWhatIfKind(scenario.kind) ||
     isArWhatIfKind(scenario.kind) ||
     isApWhatIfKind(scenario.kind) ||
-    isInvWhatIfKind(scenario.kind)
+    isInvWhatIfKind(scenario.kind) ||
+    isOpsWhatIfKind(scenario.kind)
   ) {
     const blank = identitySlice();
     const returnsMix = isReturnsWhatIfKind(scenario.kind) ? await loadReturnsSqlMix(request, scenario) : null;
