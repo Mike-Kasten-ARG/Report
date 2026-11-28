@@ -212,6 +212,10 @@ html[data-theme="light"] {
   background: linear-gradient(to left, var(--m-card-hex, #121a28), transparent);
 }
 
+.svc-job-spillin {
+  box-shadow: inset 4px 0 0 var(--m-border-hex, #1e3348);
+}
+
 .svc-tech-sticky {
   position: sticky;
   left: 0;

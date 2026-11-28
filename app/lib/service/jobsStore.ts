@@ -165,6 +165,25 @@ function boardDayRangeSql(startParam: string, endParam: string): string {
   );
 }
 
+/**
+ * Display-only spill-in tails: started before dayStart, still running after it.
+ * Bounded by the duration CHECK (scheduled_start >= dayStart - 24h). Same tenant
+ * scoping as the in-day board select. Does not change which rows are "on this day".
+ */
+function boardSpillInRangeSql(startParam: string): string {
+  return (
+    "j.scheduled_start >= " +
+    startParam +
+    "::timestamptz - " +
+    LOOKBACK_SQL +
+    " AND j.scheduled_start < " +
+    startParam +
+    "::timestamptz AND j.scheduled_start + (j.duration_hours * interval '1 hour') > " +
+    startParam +
+    "::timestamptz"
+  );
+}
+
 async function loadSettings(tenantId: string, sql: ServiceSql) {
   const rows = await sql(
     "SELECT timezone, day_start_hour, day_end_hour FROM public.service_settings WHERE " +
@@ -950,7 +969,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
     " AND d.scheduled_start >= $2::timestamptz AND d.scheduled_start < $3::timestamptz" +
     " AND j.scheduled_start < d.scheduled_start + (d.duration_hours * interval '1 hour')" +
     " AND d.scheduled_start < j.scheduled_start + (j.duration_hours * interval '1 hour'))";
-  const [techs, boardRows, companionRows, unassignedRows] = await Promise.all([
+  const [techs, boardRows, companionRows, spillInRows, unassignedRows] = await Promise.all([
     sql(
       "SELECT id, name, initials, trade, color_hue FROM public.service_technicians t WHERE " +
         serviceTenantSql("t", "$1") +
@@ -975,6 +994,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
         overlapCompanionSql,
       boardBounds
     ),
+    sql(boardJobSelect + boardSpillInRangeSql("$2"), [tenantId, bounds.start.toISOString()]),
     sql(
       "SELECT j.id, j.number, j.summary, j.priority, j.duration_hours, j.scheduled_start, c.name AS customer_name, l.address, l.city " +
         "FROM public.service_jobs j INNER JOIN public.service_customers c ON c.id = j.customer_id AND " +
@@ -987,7 +1007,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
       [tenantId]
     ),
   ]);
-  const mapped = boardRows.concat(companionRows).map(function (r) {
+  function mapBoardJob(r: Record<string, unknown>) {
     const start = isoOrNull(r.scheduled_start) || "";
     return {
       id: String(r.id),
@@ -1003,13 +1023,21 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
       durationHours: num(r.duration_hours),
       scheduledStart: start,
     };
-  });
+  }
+  const mapped = boardRows.concat(companionRows).map(mapBoardJob);
   const startMs = bounds.start.getTime();
   const endMs = bounds.end.getTime();
   const jobs = mapped.filter(function (j) {
     if (!j.scheduledStart) return false;
     const t = new Date(j.scheduledStart).getTime();
     return t >= startMs && t < endMs;
+  });
+  const spillIns = spillInRows.map(mapBoardJob).filter(function (j) {
+    if (!j.scheduledStart) return false;
+    const t = new Date(j.scheduledStart).getTime();
+    if (!(t < startMs)) return false;
+    const end = t + j.durationHours * 3600 * 1000;
+    return end > startMs;
   });
   const overlapJobs = mapped.map(function (j) {
     return {
@@ -1043,6 +1071,7 @@ export async function loadBoard(tenantId: string, dateYmd: string | null, sqlImp
       };
     }),
     jobs: jobs,
+    spillIns: spillIns,
     unassigned: unassignedRows.map(function (r) {
       return {
         id: String(r.id),

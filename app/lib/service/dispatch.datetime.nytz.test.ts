@@ -6,6 +6,7 @@ import {
   dayBoundsUtc,
   hourColumnIndex,
   instantToZonedHour,
+  isSpillInOnDay,
   jobBlockLayout,
   localDateInTz,
   visibleJobSlice,
@@ -131,4 +132,42 @@ test("DST fall-back: 1 AM job is not in the 7 AM column; 8 AM stays at 8", funct
   assert.equal(eight.startHour, 8);
   const eightBox = jobBlockLayout(eight, 7, px);
   assert.equal(eightBox.left, (8 - 7) * px + 2);
+});
+
+test("DST fall-back night: 22:00+4h on 2026-10-31 paints the Nov 1 wall-clock tail", function () {
+  const tz = "America/New_York";
+  const startDay = "2026-10-31";
+  const tailDay = "2026-11-01";
+  const start = zonedHourToInstant(startDay, 22, tz);
+  assert.equal(isSpillInOnDay(start, 4, tailDay, tz), true);
+  const slice = visibleJobSlice(start, 4, tailDay, tz);
+  assert.ok(slice);
+  assert.equal(slice.startHour, 0);
+  assert.equal(slice.continuesBefore, true);
+  assert.ok(slice.endHour > 0);
+  const grid = boardGridRange([{ scheduledStart: start.toISOString(), durationHours: 4, startHour: 22 }], tailDay, tz, 7, 19);
+  assert.equal(grid.gridStart, 0);
+  const box = jobBlockLayout(slice, grid.gridStart, COMPACT_PX_PER_HOUR);
+  assert.equal(box.left, 2);
+  assert.ok(box.width >= 8);
+});
+
+test("DST spring-forward night: 22:00+4h on 2027-03-13 paints the Mar 14 wall-clock tail", function () {
+  const tz = "America/New_York";
+  const startDay = "2027-03-13";
+  const tailDay = "2027-03-14";
+  const start = zonedHourToInstant(startDay, 22, tz);
+  assert.equal(start.toISOString(), "2027-03-14T03:00:00.000Z");
+  assert.equal(isSpillInOnDay(start, 4, tailDay, tz), true);
+  const slice = visibleJobSlice(start, 4, tailDay, tz);
+  assert.ok(slice);
+  assert.equal(slice.startHour, 0);
+  assert.equal(slice.continuesBefore, true);
+  // 2 AM is skipped: 2 elapsed hours after midnight land at 3:00 AM EDT.
+  assert.equal(slice.endHour, 3);
+  const grid = boardGridRange([{ scheduledStart: start.toISOString(), durationHours: 4, startHour: 22 }], tailDay, tz, 7, 19);
+  assert.equal(grid.gridStart, 0);
+  const box = jobBlockLayout(slice, grid.gridStart, COMPACT_PX_PER_HOUR);
+  assert.equal(box.left, 2);
+  assert.equal(box.width, 3 * COMPACT_PX_PER_HOUR - 4);
 });

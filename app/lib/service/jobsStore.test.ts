@@ -925,6 +925,8 @@ test("PGlite D-N4: board overlaps require at least one job on the displayed day"
   const board = await loadBoard(T1, "2026-12-10", sql);
   assert.equal(board.jobs.length, 0);
   assert.equal(board.overlaps.length, 0);
+  assert.equal(board.spillIns.length, 2);
+  assert.equal(board.technicians[0].bookedHours, 0);
   await db.close();
 });
 
@@ -1067,6 +1069,18 @@ test("PGlite: overlap and companion queries use the fixed duration-CHECK lookbac
       "j.scheduled_start >= $2::timestamptz - interval '24 hours' AND j.scheduled_start < $3::timestamptz + interval '24 hours'"
     ) >= 0
   );
+  const spillQuery = queries.filter(function (q) {
+    return (
+      q.indexOf("j.technician_id IS NOT NULL") >= 0 &&
+      q.indexOf("j.scheduled_start < $2::timestamptz") >= 0 &&
+      q.indexOf("NOT (") < 0 &&
+      q.indexOf("interval '24 hours'") >= 0 &&
+      q.indexOf("$3::timestamptz") < 0
+    );
+  })[0];
+  assert.ok(spillQuery, "expected board spill-in query");
+  assert.ok(spillQuery.indexOf("j.scheduled_start >= $2::timestamptz - interval '24 hours'") >= 0);
+  assert.ok(spillQuery.indexOf("j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz") >= 0);
   await db.close();
 });
 
@@ -1087,5 +1101,62 @@ test("PGlite: 24h job spilling in from the previous day is still a board compani
   const board = await loadBoard(T1, "2026-12-10", sql);
   assert.equal(board.jobs.length, 1);
   assert.equal(board.overlaps.length, 1);
+  assert.equal(board.spillIns.length, 1);
+  assert.equal(board.spillIns[0].number, 1001);
+  assert.equal(board.technicians[0].bookedHours, 1);
+  await db.close();
+});
+
+test("PGlite: cross-midnight tail is a spill-in on D+1, gone on D+2, and not booked", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Alvarez HVAC", tech: "Tech A" });
+  const late = zonedHourToInstant("2026-11-26", 22, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours, summary) VALUES ($1::uuid, 1060, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 4, 'After-hours leak')",
+    [T1, a.customerId, a.locationId, a.techId, late.toISOString()]
+  );
+  const day1 = await loadBoard(T1, "2026-11-26", sql);
+  assert.equal(day1.jobs.length, 1);
+  assert.equal(day1.spillIns.length, 0);
+  assert.equal(day1.technicians[0].bookedHours, 4);
+
+  const day2 = await loadBoard(T1, "2026-11-27", sql);
+  assert.equal(day2.jobs.length, 0);
+  assert.equal(day2.spillIns.length, 1);
+  assert.equal(day2.spillIns[0].number, 1060);
+  assert.equal(day2.technicians[0].bookedHours, 0);
+  assert.equal(day2.overlaps.length, 0);
+
+  const day3 = await loadBoard(T1, "2026-11-28", sql);
+  assert.equal(day3.jobs.length, 0);
+  assert.equal(day3.spillIns.length, 0);
+
+  const endsMidnight = zonedHourToInstant("2026-11-26", 22, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1061, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T1, a.customerId, a.locationId, a.techId, endsMidnight.toISOString()]
+  );
+  const exact = await loadBoard(T1, "2026-11-27", sql);
+  assert.equal(
+    exact.spillIns.filter(function (j) {
+      return j.number === 1061;
+    }).length,
+    0
+  );
+  await db.close();
+});
+
+test("PGlite: lookback cap excludes a 24h job that ended before D 00:00", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const dayStart = zonedHourToInstant("2026-11-28", 0, "America/New_York");
+  const tooOld = new Date(dayStart.getTime() - 25 * 3600 * 1000);
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1099, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 24)",
+    [T1, a.customerId, a.locationId, a.techId, tooOld.toISOString()]
+  );
+  const board = await loadBoard(T1, "2026-11-28", sql);
+  assert.equal(board.jobs.length, 0);
+  assert.equal(board.spillIns.length, 0);
   await db.close();
 });

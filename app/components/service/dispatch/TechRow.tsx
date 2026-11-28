@@ -2,7 +2,13 @@
 
 import type { DragEvent } from "react";
 import type { BoardJobDto, BoardTechnicianDto } from "../../../lib/service/jobsModel";
-import { layoutJobOnBoard, TECH_COL_PX, workingHoursBand } from "../../../lib/service/dispatch";
+import {
+  layoutJobOnBoard,
+  localDateInTz,
+  spillInAriaLabel,
+  TECH_COL_PX,
+  workingHoursBand,
+} from "../../../lib/service/dispatch";
 import { techAvatarStyle } from "../jobs/statusColors";
 import JobBlock from "./JobBlock";
 
@@ -15,6 +21,7 @@ function initialsOf(tech: BoardTechnicianDto): string {
 export default function TechRow({
   tech,
   jobs,
+  spillIns,
   hours,
   pxPerHour,
   dateYmd,
@@ -34,6 +41,7 @@ export default function TechRow({
 }: {
   tech: BoardTechnicianDto;
   jobs: BoardJobDto[];
+  spillIns?: BoardJobDto[];
   hours: number[];
   pxPerHour: number;
   dateYmd: string;
@@ -108,11 +116,38 @@ export default function TechRow({
               left={laid.left}
               width={laid.width}
               displayStartHour={laid.slice.startHour}
+              displayEndHour={laid.slice.endHour}
               continuesBefore={laid.slice.continuesBefore}
               continuesAfter={laid.slice.continuesAfter}
               overlapping={!!overlapIds[job.id]}
               draggable={canDrag}
               roomy={roomy}
+              onOpen={onOpen}
+              onDragStart={onDragStart}
+            />
+          );
+        })}
+        {(spillIns || []).map(function (job) {
+          const laid = layoutJobOnBoard(job, dateYmd, timezone, gridStart, pxPerHour);
+          if (!laid) return null;
+          const fromYmd = localDateInTz(job.scheduledStart, timezone);
+          return (
+            <JobBlock
+              key={"spillin-" + job.id}
+              job={job}
+              left={laid.left}
+              width={laid.width}
+              displayStartHour={laid.slice.startHour}
+              displayEndHour={laid.slice.endHour}
+              continuesBefore={true}
+              continuesAfter={laid.slice.continuesAfter}
+              overlapping={false}
+              draggable={false}
+              roomy={roomy}
+              spillIn
+              continuesFromYmd={fromYmd}
+              timezone={timezone}
+              ariaLabel={spillInAriaLabel(job.number, job.customerLastName, fromYmd, laid.slice.endHour, timezone)}
               onOpen={onOpen}
               onDragStart={onDragStart}
             />

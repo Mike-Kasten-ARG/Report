@@ -92,17 +92,23 @@ export default function BoardGrid({
     },
     [board.jobs, board.technicians]
   );
+  const drawnSpillIns = useMemo(
+    function () {
+      return jobsOnDrawnTechs(board.spillIns || [], board.technicians);
+    },
+    [board.spillIns, board.technicians]
+  );
   const before = useMemo(
     function () {
-      return beforeHoursCue(drawnJobs, board.date, board.timezone, board.dayStartHour);
+      return beforeHoursCue(drawnJobs, board.date, board.timezone, board.dayStartHour, drawnSpillIns);
     },
-    [drawnJobs, board.date, board.timezone, board.dayStartHour]
+    [drawnJobs, drawnSpillIns, board.date, board.timezone, board.dayStartHour]
   );
   const after = useMemo(
     function () {
-      return afterHoursCue(drawnJobs, board.date, board.timezone, board.dayEndHour);
+      return afterHoursCue(drawnJobs, board.date, board.timezone, board.dayEndHour, drawnSpillIns);
     },
-    [drawnJobs, board.date, board.timezone, board.dayEndHour]
+    [drawnJobs, drawnSpillIns, board.date, board.timezone, board.dayEndHour]
   );
   const viewKey = boardScrollViewKey(board.date, grid.gridStart, pxPerHour);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -116,7 +122,7 @@ export default function BoardGrid({
       if (!el) return;
       if (shouldApplyInitialScroll(appliedViewKeyRef.current, viewKey)) {
         el.scrollLeft = boardInitialScrollLeft(
-          drawnJobs,
+          drawnJobs.concat(drawnSpillIns),
           board.date,
           board.timezone,
           grid.gridStart,
@@ -159,6 +165,7 @@ export default function BoardGrid({
     [
       viewKey,
       drawnJobs,
+      drawnSpillIns,
       board.date,
       board.timezone,
       grid.gridStart,
@@ -273,11 +280,15 @@ export default function BoardGrid({
               const jobs = board.jobs.filter(function (j) {
                 return j.technicianId === tech.id;
               });
+              const spillIns = (board.spillIns || []).filter(function (j) {
+                return j.technicianId === tech.id;
+              });
               return (
                 <TechRow
                   key={tech.id}
                   tech={tech}
                   jobs={jobs}
+                  spillIns={spillIns}
                   hours={hours}
                   pxPerHour={pxPerHour}
                   dateYmd={board.date}

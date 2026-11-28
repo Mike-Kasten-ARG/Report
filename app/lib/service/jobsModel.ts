@@ -543,6 +543,8 @@ export type BoardDto = {
   nowHour: number | null;
   technicians: BoardTechnicianDto[];
   jobs: BoardJobDto[];
+  /** Display-only tails of jobs that started before `date` and still run after 00:00. Not in `jobs`. */
+  spillIns: BoardJobDto[];
   unassigned: UnassignedJobDto[];
   overlaps: { jobId: string; withJobId: string }[];
 };
