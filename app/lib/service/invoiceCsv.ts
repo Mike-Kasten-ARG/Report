@@ -25,6 +25,16 @@ export const INVOICE_CSV_COLUMNS = [
 export type InvoiceCsvColumn = (typeof INVOICE_CSV_COLUMNS)[number];
 export type InvoiceCsvRow = Record<InvoiceCsvColumn, string>;
 
+export const INVOICE_CSV_TEXT_COLUMNS: InvoiceCsvColumn[] = [
+  "invoice_date",
+  "status",
+  "customer_name",
+  "customer_email",
+  "option_name",
+  "line_description",
+  "pending_sync",
+];
+
 const TEXT_COLUMNS: { [K in InvoiceCsvColumn]?: true } = {
   invoice_date: true,
   status: true,

@@ -73,12 +73,18 @@ let equipmentGETId: (request: Request, ctx: { params: { id: string } }) => Promi
 let equipmentPOST: (request: Request) => Promise<Response>;
 let equipmentPATCH: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let equipmentDELETE: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
+let partsGET: (request: Request) => Promise<Response>;
+let partsGETId: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let partsPOST: (request: Request) => Promise<Response>;
 let partsPATCH: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let partsDELETE: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
+let servicesGET: (request: Request) => Promise<Response>;
+let servicesGETId: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let servicesPOST: (request: Request) => Promise<Response>;
 let servicesPATCH: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let servicesDELETE: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
+let modelsGET: (request: Request) => Promise<Response>;
+let modelsGETId: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let modelsPOST: (request: Request) => Promise<Response>;
 let modelsPATCH: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let modelsDELETE: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
@@ -119,12 +125,18 @@ before(async function () {
   equipmentPOST = equipment.POST;
   equipmentPATCH = equipmentId.PATCH;
   equipmentDELETE = equipmentId.DELETE;
+  partsGET = parts.GET;
+  partsGETId = partId.GET;
   partsPOST = parts.POST;
   partsPATCH = partId.PATCH;
   partsDELETE = partId.DELETE;
+  servicesGET = services.GET;
+  servicesGETId = serviceId.GET;
   servicesPOST = services.POST;
   servicesPATCH = serviceId.PATCH;
   servicesDELETE = serviceId.DELETE;
+  modelsGET = models.GET;
+  modelsGETId = modelId.GET;
   modelsPOST = models.POST;
   modelsPATCH = modelId.PATCH;
   modelsDELETE = modelId.DELETE;
@@ -475,6 +487,45 @@ test("technician gets 403 on GET customers, pricebook writes, import, and delete
       })
     );
     assert.equal(await count(db, "SELECT COUNT(*)::int AS n FROM public.service_model_bom WHERE tenant_id = $1::uuid", [TENANT]), 0);
+  });
+});
+
+test("D3: technician can GET pricebook parts/services/models read-only", async function () {
+  await withPglite(async function () {
+    const part = await createPart(TENANT, { sku: "CAP-455-440", name: "Dual run capacitor", cost: 14, price: 165, laborHours: 0.5 });
+    const service = await createServiceItem(TENANT, { sku: "SVC-DIAG", name: "Diagnostic", price: 89, laborHours: 1 });
+    const model = await createModel(TENANT, { sku: "TC16-36", name: "3-ton condenser", cost: 2150, price: 5400, installHours: 8 });
+    asTechnician();
+
+    const partsList = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
+    assert.equal(partsList.status, 200);
+    const partsBody = (await partsList.json()) as { parts: { id: string }[] };
+    assert.equal(partsBody.parts.length, 1);
+
+    const partOne = await partsGETId(new Request("http://local.test/api/service/pricebook/parts/" + part.id), {
+      params: { id: part.id },
+    });
+    assert.equal(partOne.status, 200);
+
+    const servicesList = await servicesGET(new Request("http://local.test/api/service/pricebook/services"));
+    assert.equal(servicesList.status, 200);
+    const servicesBody = (await servicesList.json()) as { services: { id: string }[] };
+    assert.equal(servicesBody.services.length, 1);
+
+    const serviceOne = await servicesGETId(new Request("http://local.test/api/service/pricebook/services/" + service.id), {
+      params: { id: service.id },
+    });
+    assert.equal(serviceOne.status, 200);
+
+    const modelsList = await modelsGET(new Request("http://local.test/api/service/pricebook/models"));
+    assert.equal(modelsList.status, 200);
+    const modelsBody = (await modelsList.json()) as { models: { id: string }[] };
+    assert.equal(modelsBody.models.length, 1);
+
+    const modelOne = await modelsGETId(new Request("http://local.test/api/service/pricebook/models/" + model.id), {
+      params: { id: model.id },
+    });
+    assert.equal(modelOne.status, 200);
   });
 });
 

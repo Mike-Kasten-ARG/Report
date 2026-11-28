@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Guard mutants for AskMike Service D. Restores sources after each mutant.
- * EPM 30-mutant single-guard set (S1–S28 + S1b + S29) plus S28b. Kills must be
+ * EPM 30-mutant single-guard set (S1–S28 + S1b + S29) plus S28b, S30–S32. Kills must be
  * assertion/behavior, not 42P18. Tenant mutants keep $1 referenced.
  * Local only — never run against a live DB. Baseline red fails the run.
  */
@@ -18,6 +18,7 @@ const tsxCli = require.resolve("tsx/cli");
 const FILES = {
   estimates: join(root, "app/lib/service/estimatesStore.ts"),
   invoices: join(root, "app/lib/service/invoicesStore.ts"),
+  invoiceEmail: join(root, "app/lib/service/invoiceEmail.ts"),
   dView: join(root, "app/lib/service/dView.ts"),
   dPresent: join(root, "app/lib/service/dPresent.ts"),
   dWrite: join(root, "app/api/service/_d.ts"),
@@ -46,6 +47,8 @@ const tests = [
   "app/lib/service/dContrast.test.ts",
   "app/api/service/estimates/route.test.ts",
   "app/components/service/jobTabs.loading.test.ts",
+  "app/lib/service/invoiceEmail.test.ts",
+  "app/lib/service/invoiceCsv.test.ts",
 ];
 
 function runTests() {
@@ -274,7 +277,7 @@ const mutants = [
     apply: function () {
       patch(
         "invoices",
-        "SET status = 'invoiced', updated_at = clock_timestamp()",
+        "SET status = CASE WHEN prev.status IN ('scheduled','dispatched','working','done') THEN 'invoiced' ELSE prev.status END -- lock:invoice-job-flip\\n, updated_at = clock_timestamp()",
         "SET updated_at = clock_timestamp()",
         "S18"
       );
@@ -371,19 +374,19 @@ const mutants = [
   },
   {
     id: "S28",
-    name: "ctid, concurrency",
+    name: "N7 invoice-job parent-lock status gate",
     apply: function () {
       patch(
         "invoices",
-        "AND prev.ctid = j.ctid\\n AND prev.tenant_id = j.tenant_id\\n AND prev.status IN",
-        "AND prev.tenant_id = j.tenant_id\\n AND prev.status IN",
+        "AND prev.status IN ('scheduled','dispatched','working','done','canceled','invoiced') -- lock:invoice-job",
+        "AND prev.status IS NOT NULL -- lock:invoice-job",
         "S28"
       );
     },
   },
   {
     id: "S28b",
-    name: "ctid old-status RETURNING",
+    name: "joblock old-status RETURNING",
     apply: function () {
       patch(
         "invoices",
@@ -402,6 +405,42 @@ const mutants = [
         "AND e.status = 'sold' AND e.deleted_at IS NULL AND e.updated_at = $3::timestamptz",
         "AND e.status = 'sold' AND e.deleted_at IS NULL AND $3::timestamptz IS NOT NULL",
         "S29"
+      );
+    },
+  },
+  {
+    id: "S30",
+    name: "N4 canceled job flip gate",
+    apply: function () {
+      patch(
+        "invoices",
+        "THEN 'invoiced' ELSE prev.status END -- lock:invoice-job-flip",
+        "THEN 'invoiced' ELSE 'invoiced' END -- lock:invoice-job-flip",
+        "S30"
+      );
+    },
+  },
+  {
+    id: "S31",
+    name: "N-E1 invoice email NOT EXISTS window",
+    apply: function () {
+      patch(
+        "invoiceEmail",
+        "FROM lock\\n WHERE NOT EXISTS (\\n SELECT 1 FROM public.service_notifications n\\n WHERE ",
+        "FROM lock\\n WHERE true OR NOT EXISTS (\\n SELECT 1 FROM public.service_notifications n\\n WHERE ",
+        "S31"
+      );
+    },
+  },
+  {
+    id: "S32",
+    name: "N-E2 stale queued created_at window",
+    apply: function () {
+      patch(
+        "invoiceEmail",
+        "AND n.created_at < clock_timestamp() - interval '\" +\n      NIGHTLY_QUEUED_STALE_INTERVAL +\n      \"' -- lock:nightly-stale",
+        "AND n.created_at IS NOT NULL -- lock:nightly-stale",
+        "S32"
       );
     },
   },

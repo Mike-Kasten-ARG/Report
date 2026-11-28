@@ -333,10 +333,25 @@ test("MF4 P10: invoice header equals snap_total after tax-rate change", async fu
   const sql = await fresh();
   const signed = await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const snap = money(optionSnap(signed, D_IDS.optionRepair).totals.total);
+  const snapTax = money(optionSnap(signed, D_IDS.optionRepair).totals.tax);
   await sql("UPDATE public.service_settings SET tax_rate = 0.0875 WHERE tenant_id=$1::uuid", [D_IDS.tenant]);
   const inv = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
   assert.equal(money(inv.total), snap);
   assert.equal(money(inv.total), 1323.55);
+  assert.equal(money(inv.tax), snapTax);
+  assert.equal(money(inv.taxable * inv.taxRate), money(inv.tax));
+  assert.equal(inv.taxRate, 0.07);
+});
+
+test("N5: 8.75% snap stores tax_rate 0.0875, not a rounded 9%", async function () {
+  const sql = await fresh();
+  await sql("UPDATE public.service_settings SET tax_rate = 0.0875 WHERE tenant_id=$1::uuid", [D_IDS.tenant]);
+  const signed = await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
+  await sql("UPDATE public.service_settings SET tax_rate = 0.07 WHERE tenant_id=$1::uuid", [D_IDS.tenant]);
+  const inv = (await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate })).invoice;
+  assert.equal(inv.taxRate, 0.0875);
+  assert.equal(money(inv.tax), money(optionSnap(signed, D_IDS.optionRepair).totals.tax));
+  assert.equal(money(inv.taxable * inv.taxRate), money(inv.tax));
 });
 
 test("MF5 P7: concurrent createInvoice yields one invoice row", async function () {
@@ -816,6 +831,47 @@ test("S2: revise sold is 400; revise draft is 409", async function () {
   assert.equal((sold as { status: number }).status, 400);
   const est = await getEstimate(D_IDS.tenant, D_IDS.estimate);
   assert.equal(est.status, "sold");
+});
+
+test("N4 D2: canceled jobs can be invoiced today; job stays canceled", async function () {
+  const sql = await fresh();
+  await sql("UPDATE public.service_jobs SET status='canceled' WHERE id=$1::uuid", [D_IDS.job]);
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
+  const created = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  assert.equal(created.existing, false);
+  assert.ok(created.invoice.id);
+  const job = (await sql("SELECT status FROM public.service_jobs WHERE id=$1::uuid", [D_IDS.job]))[0];
+  assert.equal(job.status, "canceled");
+  const ev = await sql("SELECT count(*) n FROM public.service_job_events WHERE job_id=$1::uuid", [D_IDS.job]);
+  assert.equal(Number(ev[0].n), 0);
+});
+
+test("N7: concurrent unassigned job status 409s with no invoice", async function () {
+  const sql = await fresh();
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
+  setInvoiceCreateRaceHookForTests(async function () {
+    await sql("UPDATE public.service_jobs SET status='unassigned' WHERE id=$1::uuid", [D_IDS.job]);
+  });
+  const raced = await catchErr(createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate }));
+  assert.equal((raced as { status: number }).status, 409);
+  assert.match((raced as { message: string }).message, /Job cannot be invoiced/);
+  const rows = await sql("SELECT count(*) n FROM public.service_invoices WHERE estimate_id=$1::uuid", [D_IDS.estimate]);
+  assert.equal(Number(rows[0].n), 0);
+  const job = (await sql("SELECT status FROM public.service_jobs WHERE id=$1::uuid", [D_IDS.job]))[0];
+  assert.equal(job.status, "unassigned");
+});
+
+test("N7: parent-lock still invoices when the job moves to another invoiceable status", async function () {
+  const sql = await fresh();
+  await sql("UPDATE public.service_jobs SET status='scheduled' WHERE id=$1::uuid", [D_IDS.job]);
+  await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
+  setInvoiceCreateRaceHookForTests(async function () {
+    await sql("UPDATE public.service_jobs SET status='working' WHERE id=$1::uuid", [D_IDS.job]);
+  });
+  const created = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate });
+  assert.equal(created.existing, false);
+  const job = (await sql("SELECT status FROM public.service_jobs WHERE id=$1::uuid", [D_IDS.job]))[0];
+  assert.equal(job.status, "invoiced");
 });
 
 test("S29: invoice create CAS 409 when updated_at moves after the header read", async function () {

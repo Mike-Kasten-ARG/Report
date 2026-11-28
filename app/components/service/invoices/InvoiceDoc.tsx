@@ -1,4 +1,4 @@
-import { formatMoney, formatServiceLongDate, type InvoiceDetailDto } from "../../../lib/service/dView";
+import { formatMoney, formatServiceLongDate, formatTaxRate, type InvoiceDetailDto } from "../../../lib/service/dView";
 import { InvoiceStatusChip } from "../chips";
 import "../print.css";
 
@@ -79,7 +79,7 @@ export default function InvoiceDoc({
           <dd className="tabular-nums">{formatMoney(invoice.subtotal)}</dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-m-text-muted">Tax ({Math.round(invoice.taxRate * 100)}% on materials)</dt>
+          <dt className="text-m-text-muted">Tax ({formatTaxRate(invoice.taxRate)} on materials)</dt>
           <dd className="tabular-nums">{formatMoney(invoice.tax)}</dd>
         </div>
         <div className="flex justify-between text-base font-semibold">

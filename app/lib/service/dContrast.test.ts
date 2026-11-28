@@ -13,6 +13,15 @@ function src(rel: string): string {
   return readFileSync(join(root, rel), "utf8");
 }
 
+test("N5: invoice and estimate tax labels use formatTaxRate, not integer percent", function () {
+  const invoice = src("app/components/service/invoices/InvoiceDoc.tsx");
+  const totals = src("app/components/service/estimates/TotalsPanel.tsx");
+  assert.match(invoice, /formatTaxRate\(invoice\.taxRate\)/);
+  assert.match(totals, /formatTaxRate\(settings\.taxRate\)/);
+  assert.doesNotMatch(invoice, /Math\.round\(invoice\.taxRate \* 100\)/);
+  assert.doesNotMatch(totals, /Math\.round\(settings\.taxRate \* 100\)/);
+});
+
 test("MF9: D estimate/invoice links use text-m-text underline, not text-m-accent", function () {
   const files = [
     "app/service/estimates/page.tsx",

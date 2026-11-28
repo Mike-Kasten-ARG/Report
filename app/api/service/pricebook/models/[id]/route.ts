@@ -5,6 +5,7 @@ import { deleteModel, getModel, updateModel } from "../../../../../lib/service/p
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** D3: technicians may GET the pricebook (read-only). Writes stay SERVICE_B_MANAGE. */
 export async function GET(request: Request, context: { params: { id: string } }) {
   return withServiceRead(request, "service/pricebook/models/id", async function (auth) {
     const model = await getModel(auth.tenantId, context.params.id);

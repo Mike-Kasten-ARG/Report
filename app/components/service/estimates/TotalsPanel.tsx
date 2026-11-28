@@ -1,7 +1,7 @@
 "use client";
 
 import { marginTone, type PricingSettings } from "../../../lib/service/pricing";
-import { formatHours, formatMoney, type EstimateOptionDto } from "../../../lib/service/dView";
+import { formatHours, formatMoney, formatTaxRate, type EstimateOptionDto } from "../../../lib/service/dView";
 
 export default function TotalsPanel({
   option,
@@ -47,7 +47,7 @@ export default function TotalsPanel({
           </dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-m-text-muted">Tax ({Math.round(settings.taxRate * 100)}% on materials)</dt>
+          <dt className="text-m-text-muted">Tax ({formatTaxRate(settings.taxRate)} on materials)</dt>
           <dd className="tabular-nums">{formatMoney(t.tax)}</dd>
         </div>
         <div className="flex justify-between border-t border-m-border pt-2 text-base font-semibold">

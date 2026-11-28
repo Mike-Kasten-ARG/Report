@@ -30,8 +30,14 @@ import {
   ymd,
 } from "./dSql";
 
-/** D2: invoicing before Done is allowed today. Tighten this list to gate. */
+/**
+ * Statuses that flip to `invoiced` on invoice create.
+ * D2 / N4: canceled jobs can still be invoiced today (invoice inserts, job stays
+ * canceled). Mike's call whether to block that; do not tighten this list here.
+ */
 export const INVOICEABLE_JOB_STATUSES = ["scheduled", "dispatched", "working", "done"] as const;
+/** N7 parent-lock: invoice insert is allowed for these job statuses (includes N4 canceled + already-invoiced). */
+export const INVOICE_CREATE_JOB_STATUSES = ["scheduled", "dispatched", "working", "done", "canceled", "invoiced"] as const;
 
 function asInvoiceStatus(value: unknown): InvoiceStatus {
   const raw = String(value || "");
@@ -62,8 +68,24 @@ function statusFromPaid(total: number, paidTotal: number, current: InvoiceStatus
   return "partial";
 }
 
-function roundRate(n: number): number {
-  return Math.round(n * 10000) / 10000;
+/** numeric(6,4) tax_rate. Prefer `preferred` when it reconstitutes snap_tax. */
+export function derivedInvoiceTaxRate(snapTax: number, taxable: number, preferred?: number): number {
+  if (!(taxable > 0)) return 0;
+  const tax = roundMoney(snapTax);
+  const base = roundMoney(taxable);
+  if (preferred != null && roundMoney(base * preferred) === tax) {
+    return Math.round(preferred * 10000) / 10000;
+  }
+  const raw = tax / base;
+  const rounded = Math.round(raw * 10000) / 10000;
+  if (roundMoney(base * rounded) === tax) return rounded;
+  for (let d = 1; d <= 8; d++) {
+    const up = (Math.round(raw * 10000) + d) / 10000;
+    if (roundMoney(base * up) === tax) return up;
+    const down = (Math.round(raw * 10000) - d) / 10000;
+    if (down >= 0 && roundMoney(base * down) === tax) return down;
+  }
+  return rounded;
 }
 
 export async function listInvoices(tenantId: string, jobId?: string | null): Promise<InvoiceListRow[]> {
@@ -264,7 +286,8 @@ export async function createInvoiceFromSoldEstimate(
   let taxable = 0;
   for (let i = 0; i < drafts.length; i++) taxable += drafts[i].taxable;
   taxable = roundMoney(taxable);
-  const taxRate = taxable > 0 ? roundRate(snapTax / taxable) : 0;
+  const settings = await loadSettings(tenantId);
+  const taxRate = derivedInvoiceTaxRate(snapTax, taxable, settings.taxRate);
   if (roundMoney(snapTotal) !== snapTotal) throw serviceClientError(409, "Invoice total does not match the signed amount");
   const id = newServiceId();
   const invoiceDate = ymd(input.invoiceDate) || ymd(new Date()) || "1970-01-01";
@@ -274,13 +297,13 @@ export async function createInvoiceFromSoldEstimate(
     "WITH lock AS (\n UPDATE public.service_estimates e\n SET updated_at = clock_timestamp()\n WHERE " +
       serviceTenantSql("e", "$1") +
       " AND e.id = $2::uuid AND e.status = 'sold' AND e.deleted_at IS NULL AND e.updated_at = $3::timestamptz\n AND NOT EXISTS (\n SELECT 1 FROM public.service_invoices i\n WHERE i.tenant_id = e.tenant_id AND i.estimate_id = e.id AND i.voided_at IS NULL\n )\n RETURNING e.id, e.job_id, e.tenant_id\n),\n" +
-      "seq AS (\n INSERT INTO public.service_sequences (tenant_id, kind, next_value)\n SELECT lock.tenant_id, 'invoice', $4::bigint + 1 FROM lock\n ON CONFLICT (tenant_id, kind) DO UPDATE SET next_value = public.service_sequences.next_value + 1\n RETURNING next_value - 1 AS value, tenant_id\n),\n" +
-      "inv AS (\n INSERT INTO public.service_invoices (\n id, tenant_id, number, job_id, customer_id, location_id, estimate_id, option_name,\n invoice_date, status, subtotal, taxable, tax_rate, tax, total, paid_total, created_by\n ) SELECT $5::uuid, lock.tenant_id, seq.value, lock.job_id, j.customer_id, j.location_id, lock.id, $6,\n $7::date, 'unpaid', $8, $9, $10, $11, $12, 0, $13\n FROM lock\n JOIN seq ON seq.tenant_id = lock.tenant_id\n JOIN public.service_jobs j ON j.id = lock.job_id AND j.tenant_id = lock.tenant_id\n RETURNING id, tenant_id, job_id\n),\n" +
+      // N7: one UPDATE locks the job and flips invoiceable statuses. A second
+      // UPDATE of the same row in this statement matches 0 rows.
+      "joblock AS (\n UPDATE public.service_jobs j\n SET status = CASE WHEN prev.status IN ('scheduled','dispatched','working','done') THEN 'invoiced' ELSE prev.status END -- lock:invoice-job-flip\n, updated_at = clock_timestamp()\n FROM lock, public.service_jobs prev\n WHERE j.id = lock.job_id AND j.tenant_id = lock.tenant_id\n AND prev.ctid = j.ctid\n AND prev.tenant_id = j.tenant_id\n AND prev.status IN ('scheduled','dispatched','working','done','canceled','invoiced') -- lock:invoice-job\n RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value\n),\n" +
+      "seq AS (\n INSERT INTO public.service_sequences (tenant_id, kind, next_value)\n SELECT lock.tenant_id, 'invoice', $4::bigint + 1 FROM lock, joblock\n WHERE joblock.tenant_id = lock.tenant_id AND joblock.id = lock.job_id\n ON CONFLICT (tenant_id, kind) DO UPDATE SET next_value = public.service_sequences.next_value + 1\n RETURNING next_value - 1 AS value, tenant_id\n),\n" +
+      "inv AS (\n INSERT INTO public.service_invoices (\n id, tenant_id, number, job_id, customer_id, location_id, estimate_id, option_name,\n invoice_date, status, subtotal, taxable, tax_rate, tax, total, paid_total, created_by\n ) SELECT $5::uuid, lock.tenant_id, seq.value, lock.job_id, j.customer_id, j.location_id, lock.id, $6,\n $7::date, 'unpaid', $8, $9, $10, $11, $12, 0, $13\n FROM lock\n JOIN seq ON seq.tenant_id = lock.tenant_id\n JOIN joblock ON joblock.id = lock.job_id AND joblock.tenant_id = lock.tenant_id\n JOIN public.service_jobs j ON j.id = lock.job_id AND j.tenant_id = lock.tenant_id\n RETURNING id, tenant_id, job_id\n),\n" +
       "lines AS (\n INSERT INTO public.service_invoice_lines (id, tenant_id, invoice_id, description, qty, amount, taxable, sort_order)\n SELECT x.id, inv.tenant_id, inv.id, x.description, x.qty, x.amount, x.taxable, x.sort_order\n FROM inv, jsonb_to_recordset($14::jsonb) AS x(id uuid, description text, qty numeric, amount numeric, taxable numeric, sort_order int)\n RETURNING id\n),\n" +
-      // N7: ctid CAS + status IN. Invoice still inserts if the job row moved
-      // (canceled, or concurrent status change). Job then stays un-invoiced.
-      "job AS (\n UPDATE public.service_jobs j\n SET status = 'invoiced', updated_at = clock_timestamp()\n FROM inv, public.service_jobs prev\n WHERE j.id = inv.job_id AND j.tenant_id = inv.tenant_id\n AND prev.ctid = j.ctid\n AND prev.tenant_id = j.tenant_id\n AND prev.status IN ('scheduled','dispatched','working','done')\n RETURNING j.id, j.tenant_id, prev.status AS from_value, j.status AS to_value\n),\n" +
-      "ev AS (\n INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, actor)\n SELECT job.tenant_id, job.id, 'status:invoiced', job.from_value, job.to_value, $13\n FROM job\n RETURNING id\n)\n SELECT inv.id FROM inv",
+      "ev AS (\n INSERT INTO public.service_job_events (tenant_id, job_id, event, from_value, to_value, actor)\n SELECT joblock.tenant_id, joblock.id, 'status:invoiced', joblock.from_value, joblock.to_value, $13\n FROM joblock, inv\n WHERE joblock.to_value = 'invoiced' AND joblock.from_value IS DISTINCT FROM joblock.to_value\n RETURNING id\n)\n SELECT inv.id FROM inv",
     [
       tenantId,
       estimateId,
@@ -306,6 +329,15 @@ export async function createInvoiceFromSoldEstimate(
     [tenantId, estimateId]
   );
   if (raced[0]) return { invoice: await getInvoice(tenantId, String(raced[0].id)), existing: true };
+  const jobRow = await sql(
+    "SELECT j.status FROM public.service_estimates e\n JOIN public.service_jobs j ON j.id = e.job_id AND j.tenant_id = e.tenant_id\n WHERE " +
+      serviceTenantSql("e", "$1") +
+      " AND e.id = $2::uuid AND e.status = 'sold' AND e.deleted_at IS NULL\n LIMIT 1",
+    [tenantId, estimateId]
+  );
+  if (jobRow[0] && (INVOICE_CREATE_JOB_STATUSES as readonly string[]).indexOf(text(jobRow[0].status)) < 0) {
+    throw serviceClientError(409, "Job cannot be invoiced in its current status");
+  }
   throw serviceClientError(409, "Estimate was updated by another request");
 }
 

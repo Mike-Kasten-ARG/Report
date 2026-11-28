@@ -9,6 +9,7 @@ import {
   emailInvoiceCsv,
   emailPendingErpInvoicesForTenant,
   emailPendingErpInvoicesNightly,
+  ERP_NIGHTLY_TEMPLATE,
   INVOICE_EMAIL_TEMPLATE,
   listPendingErpInvoiceRows,
   nightlyErpClaimId,
@@ -247,6 +248,82 @@ test("disabled service_tenant_access tenants are skipped by the nightly cron", a
   const result = await emailPendingErpInvoicesNightly(new Date("2026-11-27T18:00:00.000Z"));
   assert.equal(result.tenants.length, 0);
   assert.equal(sent.length, 0);
+});
+
+test("N-E1: concurrent invoice emails share one queued claim", async function () {
+  const { invoice } = await soldInvoice();
+  const sent: ServiceMailSend[] = [];
+  configuredMailer(sent);
+  const r = await Promise.allSettled([
+    emailInvoiceCsv(D_IDS.tenant, invoice.id, "a@example.com"),
+    emailInvoiceCsv(D_IDS.tenant, invoice.id, "b@example.com"),
+  ]);
+  const ok = r.filter(function (x) {
+    return x.status === "fulfilled";
+  }).length;
+  const conflict = r.filter(function (x) {
+    return x.status === "rejected" && errStatus((x as PromiseRejectedResult).reason) === 409;
+  }).length;
+  assert.equal(ok, 1);
+  assert.equal(conflict, 1);
+  assert.equal(sent.length, 1);
+});
+
+test("N-E2: stale queued nightly claim is reclaimed with a warning", async function () {
+  const { sql } = await soldInvoice();
+  await sql("UPDATE public.service_settings SET company_email = $2 WHERE tenant_id = $1::uuid", [
+    D_IDS.tenant,
+    "ap@maplegrove.example",
+  ]);
+  const night = "2026-11-27";
+  const id = nightlyErpClaimId(D_IDS.tenant, night);
+  const claimed = await claimNightlyErpSend(D_IDS.tenant, "ap@maplegrove.example", night);
+  assert.equal(claimed, id);
+  await sql("UPDATE public.service_notifications SET created_at = clock_timestamp() - interval '31 minutes' WHERE id=$1::uuid", [
+    id,
+  ]);
+  const warnings: string[] = [];
+  const orig = console.warn;
+  console.warn = function (msg) {
+    warnings.push(String(msg));
+  };
+  try {
+    const sent: ServiceMailSend[] = [];
+    configuredMailer(sent);
+    const result = await emailPendingErpInvoicesForTenant(D_IDS.tenant, night);
+    assert.equal(result.sent, true);
+    assert.equal(sent.length, 1);
+    assert.ok(
+      warnings.some(function (w) {
+        return /stale queued claim reclaimed/.test(w);
+      })
+    );
+  } finally {
+    console.warn = orig;
+  }
+});
+
+test("N-E3: nightly skipped status is persisted when nothing is pending", async function () {
+  const { sql, invoice } = await soldInvoice();
+  await sql("UPDATE public.service_settings SET company_email = $2 WHERE tenant_id = $1::uuid", [
+    D_IDS.tenant,
+    "ap@maplegrove.example",
+  ]);
+  await sql("UPDATE public.service_invoices SET external_ref = $2 WHERE id=$1::uuid", [invoice.id, "ERP-1"]);
+  const sent: ServiceMailSend[] = [];
+  configuredMailer(sent);
+  const result = await emailPendingErpInvoicesForTenant(D_IDS.tenant, "2026-11-27");
+  assert.equal(result.skipped, true);
+  assert.equal(result.reason, "none_pending");
+  assert.equal(sent.length, 0);
+  const row = (
+    await sql("SELECT status, sent_at FROM public.service_notifications WHERE template=$1 AND tenant_id=$2::uuid", [
+      ERP_NIGHTLY_TEMPLATE,
+      D_IDS.tenant,
+    ])
+  )[0];
+  assert.equal(row.status, "skipped");
+  assert.equal(row.sent_at, null);
 });
 
 test("per-tenant invoice email throttle is 409 at the cap", async function () {

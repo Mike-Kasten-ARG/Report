@@ -2,11 +2,27 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { D_IDS, resetServicePglite, presentThenSign, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
 import { setServiceSqlForTests } from "./dSql";
-import { createInvoiceFromSoldEstimate, getInvoice, recordPayment } from "./invoicesStore";
+import { formatTaxRate } from "./dView";
+import { createInvoiceFromSoldEstimate, derivedInvoiceTaxRate, getInvoice, recordPayment } from "./invoicesStore";
 
 afterEach(function () {
   setServiceSqlForTests(null);
 });
+
+test("N5: derivedInvoiceTaxRate prefers a reconstituting rate and formatTaxRate keeps 8.75%", function () {
+  assert.equal(derivedInvoiceTaxRate(7, 100, 0.07), 0.07);
+  assert.equal(derivedInvoiceTaxRate(8.75, 100, 0.0875), 0.0875);
+  assert.equal(derivedInvoiceTaxRate(7, 100, 0.0875), 0.07);
+  assert.equal(derivedInvoiceTaxRate(0.09, 1.33, 0.0875), 0.0677);
+  assert.equal(roundMoneyForTest(1.33 * derivedInvoiceTaxRate(0.09, 1.33, 0.0875)), 0.09);
+  assert.equal(formatTaxRate(0.07), "7%");
+  assert.equal(formatTaxRate(0.0875), "8.75%");
+  assert.equal(formatTaxRate(0), "0%");
+});
+
+function roundMoneyForTest(n: number): number {
+  return Math.round(n * 100) / 100;
+}
 
 function money(n: number): number {
   return Math.round(n * 100) / 100;

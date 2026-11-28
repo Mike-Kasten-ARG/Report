@@ -316,6 +316,14 @@ export function formatPct(ratio: number): string {
   return Math.round(ratio * 1000) / 10 + "%";
 }
 
+/** Sales-tax fraction (0.0875) → "8.75%". Matches settings/pricebook, not Math.round(rate*100). */
+export function formatTaxRate(rate: number): string {
+  const n = Number(rate);
+  const pct = Math.round((Number.isFinite(n) ? n : 0) * 10000) / 100;
+  if (pct === Math.round(pct)) return String(Math.round(pct)) + "%";
+  return String(pct) + "%";
+}
+
 export function formatHours(hrs: number): string {
   return Math.round(hrs * 100) / 100 + " h";
 }
