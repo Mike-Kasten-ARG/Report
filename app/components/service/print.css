@@ -1,0 +1,57 @@
+/**
+ * Print chrome + forced-light document. Do not hide the bare `header` element:
+ * InvoiceDoc and PresentView use <header> for the company/number block.
+ */
+
+.service-print-doc {
+  background: #fff !important;
+  color: #111827 !important;
+  color-scheme: light;
+}
+
+.service-print-doc,
+.service-print-doc * {
+  background-color: #fff !important;
+  color: #111827 !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: none !important;
+}
+
+@media print {
+  aside,
+  nav,
+  header.fixed,
+  #service-sidebar,
+  .service-no-print,
+  .no-print,
+  .service-pending-sync,
+  [data-testid="service-top-bar"],
+  [data-testid="service-new-job"] {
+    display: none !important;
+  }
+
+  html,
+  body,
+  main,
+  .app-main {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #111827 !important;
+    color-scheme: light;
+    overflow: visible !important;
+  }
+
+  .service-print-doc,
+  .service-print-doc *,
+  .service-present-overlay,
+  .service-present-overlay *,
+  article {
+    background-color: #fff !important;
+    color: #111827 !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
