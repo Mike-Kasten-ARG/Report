@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   actorCanToggleCostMargin,
   actorCanViewCostMargin,
+  attachMembershipViewCostMargin,
   attachViewCostMarginFlags,
   clearViewCostMarginOverride,
   FIELD_PERMISSIONS_NOT_PROVISIONED,
@@ -20,6 +21,8 @@ import {
   SELF_TECH_WRITE_ERROR,
   TECHNICIANS_WRITE_ERROR,
   userMasterFlagWriteError,
+  viewCostMarginAccessLabel,
+  viewCostMarginDefaultFromLinks,
   viewCostMarginRoleDefault,
   viewCostMarginWriteError,
 } from "./costMarginAccess";
@@ -42,6 +45,21 @@ test("role defaults: technician OFF, office/admin/advisor/dispatcher ON", functi
   assert.equal(viewCostMarginRoleDefault("office"), true);
   assert.equal(viewCostMarginRoleDefault("manager"), true);
   assert.equal(roles.length, 5);
+});
+
+test("view default from links: technician any status OFF; active non-tech ON; inactive/deleted non-tech OFF", function () {
+  assert.equal(viewCostMarginDefaultFromLinks([]), true);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "technician", active: true, deleted: false }]), false);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "technician", active: false, deleted: false }]), false);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "technician", active: true, deleted: true }]), false);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "advisor", active: true, deleted: false }]), true);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "dispatcher", active: true, deleted: false }]), true);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "office", active: true, deleted: false }]), true);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "manager", active: true, deleted: false }]), true);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "advisor", active: false, deleted: false }]), false);
+  assert.equal(viewCostMarginDefaultFromLinks([{ role: "office", active: true, deleted: true }]), false);
+  assert.equal(viewCostMarginAccessLabel(true, false), "Default (On)");
+  assert.equal(viewCostMarginAccessLabel(false, false), "Default (Off)");
 });
 
 test("absent/unset map values resolve to the role default", function () {
@@ -213,6 +231,10 @@ test("wrappers call serviceJsonPayload (gates live in routeHandler, b/api, and _
   assert.doesNotMatch(access, /CREATE TABLE IF NOT EXISTS/i);
   assert.match(
     access,
+    /SELECT service_role, active, \(deleted_at IS NOT NULL\) AS deleted FROM public\.service_technicians WHERE user_id = \$1::uuid/
+  );
+  assert.match(
+    access,
     /SELECT count\(\*\)::int AS n FROM public\.service_technicians WHERE user_id = \$1::uuid AND service_role IN \('technician', 'advisor', 'dispatcher', 'office'\)/
   );
   assert.doesNotMatch(
@@ -308,6 +330,90 @@ test("Master-linked technician defaults OFF; explicit ON and unlinked Master sta
     serviceRole: "office" as const,
   };
   assert.equal(await actorCanViewCostMargin(office, sql), true);
+  await db.close();
+});
+
+test("runtime default matches GET label for each role and status", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  const { mapTechnicianRow } = await import("./settingsStore");
+  const roles: ServiceRole[] = ["technician", "advisor", "dispatcher", "office", "manager"];
+  const statuses: Array<"active" | "inactive" | "deleted"> = ["active", "inactive", "deleted"];
+
+  function expectedView(role: ServiceRole, status: "active" | "inactive" | "deleted") {
+    if (role === "technician") return false;
+    return status === "active";
+  }
+
+  const actor = {
+    ok: true as const,
+    tenantId: T1,
+    tenantName: "One",
+    userId: USER_A,
+    username: "mike",
+    isMaster: true,
+    techId: null as string | null,
+    serviceRole: "manager" as const,
+  };
+
+  for (let r = 0; r < roles.length; r++) {
+    for (let s = 0; s < statuses.length; s++) {
+      const role = roles[r];
+      const status = statuses[s];
+      await sql("DELETE FROM public.service_technicians WHERE user_id = $1::uuid", [USER_A]);
+      const inserted = await sql(
+        "INSERT INTO public.service_technicians (tenant_id, name, service_role, user_id, active) VALUES ($1::uuid, $2, $3, $4::uuid, true) RETURNING id, tenant_id, user_id, name, initials, trade, service_role, color_hue, phone, email, active, sort_order, external_ref, created_at, updated_at, deleted_at",
+        [T1, role, role, USER_A]
+      );
+      const id = String(inserted[0].id);
+      if (status === "inactive") {
+        await sql("UPDATE public.service_technicians SET active = FALSE WHERE id = $1::uuid", [id]);
+      }
+      if (status === "deleted") {
+        await sql("UPDATE public.service_technicians SET deleted_at = now() WHERE id = $1::uuid", [id]);
+      }
+      const rows = await sql(
+        "SELECT id, tenant_id, user_id, name, initials, trade, service_role, color_hue, phone, email, active, sort_order, external_ref, created_at, updated_at, deleted_at FROM public.service_technicians WHERE id = $1::uuid",
+        [id]
+      );
+      const tech = mapTechnicianRow(rows[0]);
+      const want = expectedView(role, status);
+      actor.techId = status === "active" ? id : null;
+      actor.serviceRole = status === "active" ? role : "manager";
+      actor.isMaster = role === "technician" || status !== "active";
+      const runtime = await actorCanViewCostMargin(actor, sql);
+      assert.equal(runtime, want, role + " " + status + " runtime");
+      const flagged = await attachViewCostMarginFlags(sql, T1, [tech]);
+      assert.equal(flagged[0].viewCostMargin, runtime, role + " " + status + " GET flag");
+      assert.equal(flagged[0].viewCostMarginExplicit, false);
+      assert.equal(viewCostMarginAccessLabel(flagged[0].viewCostMargin === true, false), want ? "Default (On)" : "Default (Off)");
+      const memberships = await attachMembershipViewCostMargin(sql, [
+        { id: USER_A, memberships: [{ tenantId: T1 }] },
+      ]);
+      assert.equal(memberships[0].memberships[0].viewCostMargin, runtime, role + " " + status + " User Master");
+      if (role !== "manager") {
+        assert.equal(await actorCanToggleCostMargin(actor, sql), false, role + " " + status + " write deny");
+      }
+    }
+  }
+
+  await sql("DELETE FROM public.service_technicians WHERE user_id = $1::uuid", [USER_A]);
+  const unlinkedMaster = {
+    ok: true as const,
+    tenantId: T1,
+    tenantName: "One",
+    userId: USER_A,
+    username: "mike",
+    isMaster: true,
+    techId: null,
+    serviceRole: "manager" as const,
+  };
+  assert.equal(await actorCanViewCostMargin(unlinkedMaster, sql), true);
+  const techLinked = await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, service_role, user_id, active) VALUES ($1::uuid, 'Alex', 'technician', $2::uuid, true) RETURNING id",
+    [T1, USER_A]
+  );
+  const masterLinked = { ...unlinkedMaster, techId: String(techLinked[0].id) };
+  assert.equal(await actorCanViewCostMargin(masterLinked, sql), false);
   await db.close();
 });
 
