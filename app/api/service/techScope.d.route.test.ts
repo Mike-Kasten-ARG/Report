@@ -170,11 +170,86 @@ async function jsonStatus(res: Response): Promise<{ status: number; body: Record
   return { status: res.status, body: body };
 }
 
+type SqlFn = (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]>;
+
+function asText(value: unknown): string {
+  return value == null ? "" : String(value);
+}
+
+function snapRows(rows: Record<string, unknown>[], keys: string[]): Array<Record<string, string>> {
+  return rows.map(function (row) {
+    const out: Record<string, string> = {};
+    for (let i = 0; i < keys.length; i++) out[keys[i]] = asText(row[keys[i]]);
+    return out;
+  });
+}
+
+/** Count + status/total snapshot of tech B's job. A 404 that still wrote must fail this. */
+async function snapJobB(sql: SqlFn) {
+  const jobParams = [D_IDS.tenant, D_IDS.job];
+  const estimates = snapRows(
+    await sql(
+      "SELECT e.id, e.status, e.name, e.number FROM public.service_estimates e WHERE e.tenant_id = $1::uuid AND e.job_id = $2::uuid AND e.deleted_at IS NULL ORDER BY e.id",
+      jobParams
+    ),
+    ["id", "status", "name", "number"]
+  );
+  const options = snapRows(
+    await sql(
+      "SELECT o.id, o.estimate_id, o.name, o.discount_pct FROM public.service_estimate_options o\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = o.tenant_id\n WHERE e.tenant_id = $1::uuid AND e.job_id = $2::uuid AND e.deleted_at IS NULL ORDER BY o.id",
+      jobParams
+    ),
+    ["id", "estimate_id", "name", "discount_pct"]
+  );
+  const lines = snapRows(
+    await sql(
+      "SELECT l.id, l.option_id, l.qty FROM public.service_estimate_lines l\n JOIN public.service_estimate_options o ON o.id = l.option_id AND o.tenant_id = l.tenant_id\n JOIN public.service_estimates e ON e.id = o.estimate_id AND e.tenant_id = l.tenant_id\n WHERE e.tenant_id = $1::uuid AND e.job_id = $2::uuid AND e.deleted_at IS NULL ORDER BY l.id",
+      jobParams
+    ),
+    ["id", "option_id", "qty"]
+  );
+  const invoices = snapRows(
+    await sql(
+      "SELECT i.id, i.status, i.total, i.paid_total FROM public.service_invoices i WHERE i.tenant_id = $1::uuid AND i.job_id = $2::uuid AND i.voided_at IS NULL ORDER BY i.id",
+      jobParams
+    ),
+    ["id", "status", "total", "paid_total"]
+  );
+  const payments = snapRows(
+    await sql(
+      "SELECT p.id, p.amount FROM public.service_payments p\n JOIN public.service_invoices i ON i.id = p.invoice_id AND i.tenant_id = p.tenant_id\n WHERE i.tenant_id = $1::uuid AND i.job_id = $2::uuid ORDER BY p.id",
+      jobParams
+    ),
+    ["id", "amount"]
+  );
+  return {
+    estimateCount: estimates.length,
+    optionCount: options.length,
+    lineCount: lines.length,
+    invoiceCount: invoices.length,
+    paymentCount: payments.length,
+    estimates: estimates,
+    options: options,
+    lines: lines,
+    invoices: invoices,
+    payments: payments,
+  };
+}
+
+async function estimateSeq(sql: SqlFn): Promise<string> {
+  const rows = await sql(
+    "SELECT next_value FROM public.service_sequences WHERE tenant_id = $1::uuid AND kind = $2 LIMIT 1",
+    [D_IDS.tenant, "estimate"]
+  );
+  return asText(rows[0] && rows[0].next_value);
+}
+
 test("tech A gets 404 on every estimate, invoice and payment action for tech B's job", async function () {
   const sql = await resetServicePglite();
   setServiceSqlForTests(sql);
   await seedTwoTechs(sql);
   asTechA();
+  const before = await snapJobB(sql);
   const b = { params: { id: D_IDS.estimate } };
   const opt = { params: { id: D_IDS.estimate, optionId: D_IDS.optionRepair } };
   const line = { params: { id: D_IDS.estimate, lineId: D_IDS.lineDiag } };
@@ -220,6 +295,7 @@ test("tech A gets 404 on every estimate, invoice and payment action for tech B's
     await POST_REVISE(new Request("http://local.test/api/service/estimates/" + D_IDS.estimate + "/revise", { method: "POST" }), b)
   );
   assert.equal(revise.status, 404, "revise");
+  assert.deepEqual(await snapJobB(sql), before, "present/sign/decline/revise must not write tech B rows");
 
   const create = await jsonStatus(
     await POST_EST(
@@ -231,6 +307,7 @@ test("tech A gets 404 on every estimate, invoice and payment action for tech B's
     )
   );
   assert.equal(create.status, 404, "create estimate");
+  assert.deepEqual(await snapJobB(sql), before, "createEstimate must not insert on tech B's job");
 
   const quick = await jsonStatus(
     await POST_QUICK(
@@ -318,10 +395,12 @@ test("tech A gets 404 on every estimate, invoice and payment action for tech B's
     )
   );
   assert.equal(parts.status, 404, "set line parts");
+  assert.deepEqual(await snapJobB(sql), before, "option/line writes must not change tech B rows");
 
   asOffice();
   await presentThenSign(D_IDS.tenant, D_IDS.estimate, D_IDS.optionRepair);
   const created = await createInvoiceFromSoldEstimate(D_IDS.tenant, { estimateId: D_IDS.estimate, createdBy: "dana" });
+  const afterInvoice = await snapJobB(sql);
   asTechA();
 
   const postInv = await jsonStatus(
@@ -369,6 +448,34 @@ test("tech A gets 404 on every estimate, invoice and payment action for tech B's
     )
   );
   assert.equal(pay.status, 404, "create payment");
+  assert.deepEqual(await snapJobB(sql), afterInvoice, "invoice/payment actions must not write tech B rows");
+});
+
+test("cross-tech createEstimate does not advance the next estimate number", async function () {
+  const sql = await resetServicePglite();
+  setServiceSqlForTests(sql);
+  await seedTwoTechs(sql);
+  asTechA();
+  const seqBefore = await estimateSeq(sql);
+  const before = await snapJobB(sql);
+  const create = await jsonStatus(
+    await POST_EST(
+      new Request("http://local.test/api/service/estimates", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jobId: D_IDS.job, name: "Stolen" }),
+      })
+    )
+  );
+  assert.equal(create.status, 404);
+  assert.equal(await estimateSeq(sql), seqBefore);
+  assert.deepEqual(await snapJobB(sql), before);
+  const extra = await sql("SELECT id FROM public.service_estimates WHERE tenant_id = $1::uuid AND job_id = $2::uuid AND id <> $3::uuid", [
+    D_IDS.tenant,
+    D_IDS.job,
+    D_IDS.estimate,
+  ]);
+  assert.equal(extra.length, 0);
 });
 
 test("list endpoints return only tech A's rows; office still gets everything", async function () {

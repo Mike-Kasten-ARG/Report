@@ -747,6 +747,7 @@ export async function createEstimate(
   techId?: string | null
 ): Promise<EstimateDetailDto> {
   const jobId = requireUuidParam(input.jobId, "jobId is required");
+  await requireJob(tenantId, jobId, techId);
   const sql = getSql();
   const id = newServiceId();
   const number = await nextNumber(sql, tenantId, "estimate");

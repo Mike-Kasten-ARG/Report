@@ -77,3 +77,17 @@ test("own-job SQL helpers live in techScope, not JSON wrappers", function () {
   assert.equal(countNeedle(src("app/api/service/_d.ts"), "requireOfficeOnly"), 0);
   assert.equal(countNeedle(src("app/lib/service/routeHandler.ts"), "requireOfficeOnly"), 0);
 });
+
+test("createEstimate requires the assigned job before taking a number", function () {
+  const body = src("app/lib/service/estimatesStore.ts");
+  const start = body.indexOf("export async function createEstimate");
+  const end = body.indexOf("export async function renameEstimate");
+  assert.ok(start >= 0 && end > start);
+  const create = body.slice(start, end);
+  const jobCheck = create.indexOf("await requireJob(");
+  const number = create.indexOf("nextNumber(");
+  assert.ok(jobCheck >= 0, "createEstimate must call requireJob");
+  assert.ok(number >= 0, "createEstimate must still take a number");
+  assert.ok(jobCheck < number, "requireJob must run before nextNumber");
+  assert.match(create, /pushOwnAssignedJob/);
+});
