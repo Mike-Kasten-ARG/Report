@@ -136,12 +136,18 @@ async function makeTech(
   return createServiceTechnician(sql, tenantId, { name: name, serviceRole: role, userId: userId });
 }
 
-function asRole(role: ServiceRole, techId: string | null = TECH_ID, tenantId = TENANT, isMaster?: boolean) {
+function asRole(
+  role: ServiceRole,
+  techId: string | null = TECH_ID,
+  tenantId = TENANT,
+  isMaster?: boolean,
+  userId = USER
+) {
   authBox.value = {
     ok: true,
     tenantId: tenantId,
     tenantName: "One",
-    userId: USER,
+    userId: userId,
     username: role === "technician" ? "tech" : "mike",
     isMaster: isMaster == null ? role === "manager" : isMaster,
     techId: techId,
@@ -545,6 +551,43 @@ test("Master-linked advisor/dispatcher/office cannot grant cost; manager-linked 
     const resetBody = await reset.json();
     assert.equal(resetBody.technician.viewCostMarginExplicit, false);
     assert.equal(resetBody.technician.viewCostMargin, false);
+  } finally {
+    setASql(null);
+    await db.close();
+  }
+});
+
+test("technicians PATCH: tech-linked actor in T1 cannot grant in T2; manager-only can", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  setASql(sql);
+  try {
+    const actorTech = await makeTech(sql, "Alex Ruiz", "technician", LOGIN.alex);
+    const managerActor = await makeTech(sql, "Pat Admin", "manager", LOGIN.bo);
+    const target = await makeTech(sql, "Other Shop", "technician", LOGIN.otherShop, OTHER);
+
+    async function patchFlag(id: string, value: boolean | null) {
+      return techsPATCH(
+        new Request("http://local.test/api/service/technicians/" + id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ viewCostMargin: value }),
+        }),
+        { params: { id: id } }
+      );
+    }
+
+    asRole("manager", null, OTHER, true, LOGIN.alex);
+    const denied = await patchFlag(target.id, true);
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { error: "You cannot change technicians." });
+    assert.deepEqual(await loadViewCostMarginMap(sql, OTHER), {});
+    assert.ok(actorTech.id);
+
+    asRole("manager", null, OTHER, true, LOGIN.bo);
+    const ok = await patchFlag(target.id, true);
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await loadViewCostMarginMap(sql, OTHER), { [LOGIN.otherShop]: true });
+    assert.ok(managerActor.id);
   } finally {
     setASql(null);
     await db.close();

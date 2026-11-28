@@ -16,6 +16,8 @@ import {
   setViewCostMarginOverride,
   STRIP_KEYS,
   stripCostMargin,
+  saveMembershipViewCostMargins,
+  TECHNICIANS_WRITE_ERROR,
   userMasterFlagWriteError,
   viewCostMarginRoleDefault,
   viewCostMarginWriteError,
@@ -208,6 +210,10 @@ test("wrappers call serviceJsonPayload (gates live in routeHandler, b/api, and _
   assert.match(access, /membership_field_permissions/);
   assert.doesNotMatch(access, /service_import_batches/);
   assert.doesNotMatch(access, /CREATE TABLE IF NOT EXISTS/i);
+  assert.match(
+    access,
+    /SELECT service_role FROM public\.service_technicians WHERE user_id = \$1::uuid AND deleted_at IS NULL AND active/
+  );
   const store = read("app/lib/auth/fieldPermissions.ts");
   assert.match(store, /ON CONFLICT \(user_id, tenant_id\) DO UPDATE SET/);
   assert.match(store, /jsonb_set\(/);
@@ -377,6 +383,56 @@ test("User Master flag write: self and technician-linked Master are 403", async 
   assert.equal(await userMasterFlagWriteError(sql, USER_A, USER_B, T1), "You cannot change technicians.");
   assert.equal(await userMasterFlagWriteError(sql, USER_B, USER_A, T1), null);
   assert.ok(tech[0].id);
+  await db.close();
+});
+
+test("User Master flag write is any-tenant: tech in T1 cannot write T2; manager-only can", async function () {
+  const { db, sql } = await pgliteServiceDb();
+  await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, service_role, user_id, active) VALUES ($1::uuid, 'Alex', 'technician', $2::uuid, true)",
+    [T1, USER_A]
+  );
+  assert.equal(await userMasterFlagWriteError(sql, USER_A, USER_B, T2), TECHNICIANS_WRITE_ERROR);
+  await assert.rejects(
+    function () {
+      return saveMembershipViewCostMargins(sql, USER_A, USER_B, [{ tenantId: T2, viewCostMargin: true }]);
+    },
+    function (e: unknown) {
+      const row = e as { status?: unknown; message?: unknown };
+      assert.equal(row.status, 403);
+      assert.equal(row.message, TECHNICIANS_WRITE_ERROR);
+      return true;
+    }
+  );
+  const denied = await loadViewCostMarginMap(sql, T2);
+  assert.equal(Object.prototype.hasOwnProperty.call(denied, USER_B), false);
+
+  await sql(
+    "INSERT INTO public.service_technicians (tenant_id, name, service_role, user_id, active) VALUES ($1::uuid, 'Pat', 'manager', $2::uuid, true)",
+    [T1, USER_B]
+  );
+  assert.equal(await userMasterFlagWriteError(sql, USER_B, USER_A, T2), null);
+  await saveMembershipViewCostMargins(sql, USER_B, USER_A, [{ tenantId: T2, viewCostMargin: true }]);
+  const allowed = await loadViewCostMarginMap(sql, T2);
+  assert.equal(allowed[USER_A], true);
+
+  const masterInT2 = {
+    ok: true as const,
+    tenantId: T2,
+    tenantName: "Two",
+    userId: USER_A,
+    username: "mike",
+    isMaster: true,
+    techId: null,
+    serviceRole: "manager" as const,
+  };
+  assert.equal(await actorCanToggleCostMargin(masterInT2, sql), false);
+  assert.equal(await actorCanToggleCostMargin({ ...masterInT2, userId: USER_B }, sql), true);
+
+  const boom: typeof sql = async function () {
+    throw new Error("lookup failed");
+  };
+  assert.equal(await userMasterFlagWriteError(boom, USER_B, USER_A, T2), TECHNICIANS_WRITE_ERROR);
   await db.close();
 });
 

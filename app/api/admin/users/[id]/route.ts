@@ -39,6 +39,7 @@ import { internalErrorResponse } from "../../../../lib/http/internalError";
 import { getFieldSql, SELF_USER_WRITE_ERROR, selfUserWriteError } from "../../../../lib/auth/fieldPermissions";
 import {
   membershipsHaveViewCostMargin,
+  requestTouchesViewCostMargin,
   saveMembershipViewCostMargins,
 } from "../../../../lib/service/costMarginAccess";
 
@@ -106,8 +107,10 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
     const existing = await findUserById(userId);
     if (!existing) return NextResponse.json({ error: "User not found" }, { status: 404 });
-    const selfErr = selfUserWriteError(scoped.userId, userId);
-    if (selfErr) return NextResponse.json({ error: SELF_USER_WRITE_ERROR }, { status: 403 });
+    if (requestTouchesViewCostMargin(body)) {
+      const selfErr = selfUserWriteError(scoped.userId, userId);
+      if (selfErr) return NextResponse.json({ error: SELF_USER_WRITE_ERROR }, { status: 403 });
+    }
     const beforeMemberships = await listMembershipTenants(existing.id);
 
     if (nextEmail !== undefined) {

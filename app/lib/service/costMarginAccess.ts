@@ -159,18 +159,52 @@ export async function loadTechnicianServiceRole(
   return null;
 }
 
+export type ActorTechnicianLinkWrite = "unlinked" | "manager-only" | "denied";
+
+/**
+ * Actor authority for viewCostMargin writes: any-tenant, not the target tenant.
+ * Denied when the actor has an active non-manager technician link in ANY tenant,
+ * or when the lookup fails (fail closed). Manager-only links and fully unlinked
+ * actors are not denied here.
+ */
+export async function actorTechnicianLinkWrite(
+  sql: FieldSql,
+  actorUserId: string | null | undefined
+): Promise<ActorTechnicianLinkWrite> {
+  const uid = String(actorUserId || "").trim();
+  if (!uid) return "denied";
+  try {
+    const rows = await sql(
+      "SELECT service_role FROM public.service_technicians WHERE user_id = $1::uuid AND deleted_at IS NULL AND active",
+      [uid]
+    );
+    if (!rows.length) return "unlinked";
+    for (let i = 0; i < rows.length; i++) {
+      const role = parseServiceRole(rows[i].service_role) || "technician";
+      if (role !== "manager") return "denied";
+    }
+    return "manager-only";
+  } catch {
+    return "denied";
+  }
+}
+
 /**
  * Admin tier for technicians writes and the viewCostMargin toggle:
  * - Unlinked Master (isMaster, no techId)
  * - Unlinked tenant manager (serviceRole === "manager", no techId)
- * - Linked to an active service_technicians row whose role is manager
- * Linked technician, advisor, dispatcher, or office — Master or not — is denied.
- * Missing/deleted/inactive linked row, or lookup failure, is fail-closed (denied).
+ * - Linked ONLY to active service_technicians rows whose role is manager
+ * Linked technician, advisor, dispatcher, or office in ANY tenant — Master or
+ * not — is denied. Missing/deleted/inactive linked row, or lookup failure, is
+ * fail-closed (denied).
  */
 export async function actorCanToggleCostMargin(auth: ServiceTenantOk, sql: ServiceSql): Promise<boolean> {
   const linked = await loadLinkedTechnician(sql, auth.tenantId, auth.techId);
   if (linked.status === "unavailable") return false;
-  if (linked.status === "ok") return linked.role === "manager";
+  if (linked.status === "ok" && linked.role !== "manager") return false;
+  const anyTenant = await actorTechnicianLinkWrite(sql, auth.userId);
+  if (anyTenant === "denied") return false;
+  if (anyTenant === "manager-only") return true;
   return auth.isMaster === true || auth.serviceRole === "manager";
 }
 
@@ -312,7 +346,15 @@ export async function loadLinkedRoleByUser(
   }
 }
 
-/** User Master / technicians flag write: 403 if actor is the target or is not admin-tier in this tenant. */
+export function requestTouchesViewCostMargin(body: unknown): boolean {
+  if (!body || typeof body !== "object") return false;
+  const row = body as { viewCostMargin?: unknown; memberships?: unknown };
+  if (Object.prototype.hasOwnProperty.call(row, "viewCostMargin")) return true;
+  if (!Array.isArray(row.memberships)) return false;
+  return membershipsHaveViewCostMargin(row.memberships as { viewCostMargin?: boolean | null }[]);
+}
+
+/** User Master flag write: 403 if actor is the target or has a non-manager link in ANY tenant. */
 export async function userMasterFlagWriteError(
   sql: FieldSql,
   actorUserId: string,
@@ -321,11 +363,9 @@ export async function userMasterFlagWriteError(
 ): Promise<string | null> {
   const self = selfUserWriteError(actorUserId, targetUserId);
   if (self) return self;
-  const linked = await loadLinkedRoleByUser(sql, tenantId, actorUserId);
-  if (linked === "unavailable") return TECHNICIANS_WRITE_ERROR;
-  if (linked === "technician" || linked === "advisor" || linked === "dispatcher" || linked === "office") {
-    return TECHNICIANS_WRITE_ERROR;
-  }
+  void tenantId;
+  const actorLink = await actorTechnicianLinkWrite(sql, actorUserId);
+  if (actorLink === "denied") return TECHNICIANS_WRITE_ERROR;
   return null;
 }
 

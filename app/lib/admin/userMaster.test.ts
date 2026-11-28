@@ -168,6 +168,8 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.match(editor, /CRM User Master/);
   assert.match(editor, /View cost &amp; margin/);
   assert.match(editor, /viewCostMargin/);
+  assert.match(detailApi, /requestTouchesViewCostMargin/);
+  assert.match(listApi, /requestTouchesViewCostMargin/);
   assert.match(editor, /admin-user-email/);
   assert.match(editor, /admin-user-email-error/);
   assert.match(editor, /adminUserEmailFieldError/);

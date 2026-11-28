@@ -202,8 +202,8 @@ const mutants = [
     apply: function () {
       patch(
         "strip",
-        '  if (linked.status === "ok") return linked.role === "manager";',
-        '  if (linked.status === "ok") return linked.role !== "technician";',
+        '  if (linked.status === "ok" && linked.role !== "manager") return false;',
+        '  if (linked.status === "ok" && linked.role === "technician") return false;',
         "CM13"
       );
     },
@@ -241,6 +241,18 @@ const mutants = [
         "  if (actor && target && actor === target) return SELF_USER_WRITE_ERROR;\n",
         "",
         "CM16"
+      );
+    },
+  },
+  {
+    id: "CM17",
+    name: "any-tenant technician link denies flag write",
+    apply: function () {
+      patch(
+        "strip",
+        "  void tenantId;\n  const actorLink = await actorTechnicianLinkWrite(sql, actorUserId);\n  if (actorLink === \"denied\") return TECHNICIANS_WRITE_ERROR;\n",
+        "  const linked = await loadLinkedRoleByUser(sql, tenantId, actorUserId);\n  if (linked === \"unavailable\" || linked === \"technician\" || linked === \"advisor\" || linked === \"dispatcher\" || linked === \"office\") return TECHNICIANS_WRITE_ERROR;\n",
+        "CM17"
       );
     },
   },
