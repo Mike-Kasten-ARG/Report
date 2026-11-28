@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Guard mutants for AskMike Service D. Restores sources after each mutant.
- * EPM 30-mutant single-guard set (S1–S28 + S1b + S29) plus S28b, S30–S32. Kills must be
+ * EPM 30-mutant single-guard set (S1–S28 + S1b + S29) plus S28b, S30–S34. Kills must be
  * assertion/behavior, not 42P18. Tenant mutants keep $1 referenced.
  * Local only — never run against a live DB. Baseline red fails the run.
  */
@@ -426,21 +426,45 @@ const mutants = [
     apply: function () {
       patch(
         "invoiceEmail",
-        "FROM lock\\n WHERE NOT EXISTS (\\n SELECT 1 FROM public.service_notifications n\\n WHERE ",
-        "FROM lock\\n WHERE true OR NOT EXISTS (\\n SELECT 1 FROM public.service_notifications n\\n WHERE ",
+        "FROM lock\\n JOIN public.service_invoices inv_own ON inv_own.id = $2::uuid AND inv_own.tenant_id = $1::uuid -- lock:invoice-email-tenant\\n WHERE NOT EXISTS (\\n SELECT 1 FROM public.service_notifications n\\n WHERE ",
+        "FROM lock\\n JOIN public.service_invoices inv_own ON inv_own.id = $2::uuid AND inv_own.tenant_id = $1::uuid -- lock:invoice-email-tenant\\n WHERE true OR NOT EXISTS (\\n SELECT 1 FROM public.service_notifications n\\n WHERE ",
         "S31"
       );
     },
   },
   {
     id: "S32",
-    name: "N-E2 stale queued created_at window",
+    name: "N-E2 queued claim reclaim (warn-only)",
     apply: function () {
       patch(
         "invoiceEmail",
-        "AND n.created_at < clock_timestamp() - interval '\" +\n      NIGHTLY_QUEUED_STALE_INTERVAL +\n      \"' -- lock:nightly-stale",
-        "AND n.created_at IS NOT NULL -- lock:nightly-stale",
+        "return null; // lock:nightly-stale-no-reclaim",
+        "return String(existing[0].id); // lock:nightly-stale-no-reclaim",
         "S32"
+      );
+    },
+  },
+  {
+    id: "S33",
+    name: "N-E2 finish tenant and queued-status guard",
+    apply: function () {
+      patch(
+        "invoiceEmail",
+        "WHERE id = $1::uuid AND tenant_id = $4::uuid AND status = 'queued' -- lock:nightly-finish",
+        "WHERE id = $1::uuid -- lock:nightly-finish",
+        "S33"
+      );
+    },
+  },
+  {
+    id: "S34",
+    name: "N-E1 invoice email tenant JOIN",
+    apply: function () {
+      patch(
+        "invoiceEmail",
+        "JOIN public.service_invoices inv_own ON inv_own.id = $2::uuid AND inv_own.tenant_id = $1::uuid -- lock:invoice-email-tenant",
+        "JOIN public.service_invoices inv_own ON inv_own.id = $2::uuid -- lock:invoice-email-tenant",
+        "S34"
       );
     },
   },

@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { D_IDS, presentThenSign, resetServicePglite, seedEst3101Catalog, seedEst3101Draft } from "./_d_pglite";
+import { D_IDS, presentThenSign, resetServicePglite, seedEst3101Catalog, seedEst3101Draft, seedOtherTenant } from "./_d_pglite";
 import { setServiceSqlForTests } from "./dSql";
 import { createInvoiceFromSoldEstimate } from "./invoicesStore";
 import {
   asEmailAddress,
+  claimInvoiceEmailSend,
   claimNightlyErpSend,
   emailInvoiceCsv,
   emailPendingErpInvoicesForTenant,
   emailPendingErpInvoicesNightly,
   ERP_NIGHTLY_TEMPLATE,
+  finishNightlyClaim,
   INVOICE_EMAIL_TEMPLATE,
   listPendingErpInvoiceRows,
   nightlyErpClaimId,
@@ -269,7 +271,7 @@ test("N-E1: concurrent invoice emails share one queued claim", async function ()
   assert.equal(sent.length, 1);
 });
 
-test("N-E2: stale queued nightly claim is reclaimed with a warning", async function () {
+test("N-E2: aged queued nightly claim is left in place with a warning", async function () {
   const { sql } = await soldInvoice();
   await sql("UPDATE public.service_settings SET company_email = $2 WHERE tenant_id = $1::uuid", [
     D_IDS.tenant,
@@ -291,16 +293,122 @@ test("N-E2: stale queued nightly claim is reclaimed with a warning", async funct
     const sent: ServiceMailSend[] = [];
     configuredMailer(sent);
     const result = await emailPendingErpInvoicesForTenant(D_IDS.tenant, night);
-    assert.equal(result.sent, true);
-    assert.equal(sent.length, 1);
+    assert.equal(result.sent, false);
+    assert.equal(result.skipped, true);
+    assert.equal(result.reason, "already_sent");
+    assert.equal(sent.length, 0);
     assert.ok(
       warnings.some(function (w) {
-        return /stale queued claim reclaimed/.test(w);
+        return /in-flight queued claim left in place/.test(w);
+      })
+    );
+    const row = (await sql("SELECT status, sent_at FROM public.service_notifications WHERE id=$1::uuid", [id]))[0];
+    assert.equal(row.status, "queued");
+    assert.equal(row.sent_at, null);
+  } finally {
+    console.warn = orig;
+  }
+});
+
+test("N-E2: hung sender plus a second nightly run sends once", async function () {
+  const { sql } = await soldInvoice();
+  await sql("UPDATE public.service_settings SET company_email = $2 WHERE tenant_id = $1::uuid", [
+    D_IDS.tenant,
+    "ap@maplegrove.example",
+  ]);
+  const night = "2026-11-27";
+  const sent: ServiceMailSend[] = [];
+  let releaseHung: () => void = function () {};
+  const hung = new Promise<void>(function (resolve) {
+    releaseHung = resolve;
+  });
+  let sendCalls = 0;
+  setServiceMailerForTests({
+    configured: function () {
+      return true;
+    },
+    send: async function (opts) {
+      sendCalls += 1;
+      if (sendCalls === 1) await hung;
+      sent.push(opts);
+    },
+  });
+  const first = emailPendingErpInvoicesForTenant(D_IDS.tenant, night);
+  const waitStart = Date.now();
+  while (sendCalls < 1) {
+    if (Date.now() - waitStart > 8000) throw new Error("first send() never started");
+    await new Promise(function (resolve) {
+      setTimeout(resolve, 5);
+    });
+  }
+  const id = nightlyErpClaimId(D_IDS.tenant, night);
+  await sql("UPDATE public.service_notifications SET created_at = clock_timestamp() - interval '31 minutes' WHERE id=$1::uuid", [
+    id,
+  ]);
+  const warnings: string[] = [];
+  const orig = console.warn;
+  console.warn = function (msg) {
+    warnings.push(String(msg));
+  };
+  try {
+    const second = await emailPendingErpInvoicesForTenant(D_IDS.tenant, night);
+    assert.equal(second.sent, false);
+    assert.equal(second.skipped, true);
+    assert.equal(second.reason, "already_sent");
+    assert.equal(sent.length, 0);
+    assert.equal(sendCalls, 1);
+    assert.ok(
+      warnings.some(function (w) {
+        return /in-flight queued claim left in place/.test(w);
       })
     );
   } finally {
     console.warn = orig;
   }
+  releaseHung();
+  const firstResult = await first;
+  assert.equal(firstResult.sent, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sendCalls, 1);
+});
+
+test("N-E2: finishNightlyClaim requires tenant and queued status", async function () {
+  const { sql } = await soldInvoice();
+  const night = "2026-11-27";
+  const id = await claimNightlyErpSend(D_IDS.tenant, "ap@maplegrove.example", night);
+  assert.ok(id);
+  const foreign = await finishNightlyClaim(D_IDS.otherTenant, id, "sent");
+  assert.equal(foreign, false);
+  const stillQueued = (await sql("SELECT status, sent_at FROM public.service_notifications WHERE id=$1::uuid", [id]))[0];
+  assert.equal(stillQueued.status, "queued");
+  assert.equal(stillQueued.sent_at, null);
+  const skipped = await finishNightlyClaim(D_IDS.tenant, id, "skipped");
+  assert.equal(skipped, true);
+  const afterSkip = (await sql("SELECT status, sent_at FROM public.service_notifications WHERE id=$1::uuid", [id]))[0];
+  assert.equal(afterSkip.status, "skipped");
+  const after = await finishNightlyClaim(D_IDS.tenant, id, "sent");
+  assert.equal(after, false);
+  const finalRow = (await sql("SELECT status, sent_at FROM public.service_notifications WHERE id=$1::uuid", [id]))[0];
+  assert.equal(finalRow.status, "skipped");
+  assert.equal(finalRow.sent_at, null);
+});
+
+test("N-E1: claimInvoiceEmailSend other tenant inserts 0 rows", async function () {
+  const { sql, invoice } = await soldInvoice();
+  await seedOtherTenant(sql);
+  await assert.rejects(
+    function () {
+      return claimInvoiceEmailSend(D_IDS.otherTenant, invoice.id, "x@example.com");
+    },
+    function (err: unknown) {
+      return errStatus(err) === 404 && err instanceof Error && /Invoice not found/.test(err.message);
+    }
+  );
+  const n = await sql(
+    "SELECT count(*) n FROM public.service_notifications WHERE tenant_id=$1::uuid OR (invoice_id=$2::uuid AND tenant_id=$1::uuid)",
+    [D_IDS.otherTenant, invoice.id]
+  );
+  assert.equal(Number(n[0].n), 0);
 });
 
 test("N-E3: nightly skipped status is persisted when nothing is pending", async function () {

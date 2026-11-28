@@ -18,8 +18,6 @@ export const ERP_NIGHTLY_TEMPLATE = "invoice-erp-nightly";
 export const INVOICE_EMAIL_TEMPLATE = "invoice-csv";
 export const INVOICE_EMAIL_THROTTLE_WINDOW = "15 minutes";
 export const INVOICE_EMAIL_TENANT_LIMIT = 10;
-/** N-E2: crash-left nightly `queued` claims older than this are reclaimed with a warning. */
-export const NIGHTLY_QUEUED_STALE_INTERVAL = "30 minutes";
 
 const UUID_V5_DNS = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
 
@@ -179,17 +177,17 @@ export async function claimNightlyErpSend(tenantId: string, toAddress: string, n
     [id, tenantId, ERP_NIGHTLY_TEMPLATE, toAddress]
   );
   if (inserted[0]) return String(inserted[0].id);
-  const stale = await sql(
-    "UPDATE public.service_notifications n\n SET status = 'queued', error = NULL, sent_at = NULL\n WHERE n.id = $1::uuid AND n.tenant_id = $2::uuid AND n.template = $3 AND n.status = 'queued' AND n.sent_at IS NULL\n AND n.created_at < clock_timestamp() - interval '" +
-      NIGHTLY_QUEUED_STALE_INTERVAL +
-      "' -- lock:nightly-stale\n RETURNING n.id",
+  const existing = await sql(
+    "SELECT n.status FROM public.service_notifications n\n WHERE n.id = $1::uuid AND n.tenant_id = $2::uuid AND n.template = $3",
     [id, tenantId, ERP_NIGHTLY_TEMPLATE]
   );
-  if (stale[0]) {
+  // N-E2: no JSON/meta column for a lease token (HARD STOP on DDL). Never steal a
+  // live queued row — a hung send() would double-send. Warn and leave it.
+  if (existing[0] && text(existing[0].status) === "queued") {
     console.warn(
-      "[service/invoice-erp-email] stale queued claim reclaimed tenant=" + tenantId + " night=" + night
+      "[service/invoice-erp-email] in-flight queued claim left in place tenant=" + tenantId + " night=" + night
     );
-    return String(stale[0].id);
+    return null; // lock:nightly-stale-no-reclaim
   }
   const retried = await sql(
     "UPDATE public.service_notifications n\n SET status = 'queued', error = NULL, sent_at = NULL\n WHERE n.id = $1::uuid AND n.tenant_id = $2::uuid AND n.template = $3 AND n.status = 'failed' AND n.sent_at IS NULL\n RETURNING n.id",
@@ -198,19 +196,25 @@ export async function claimNightlyErpSend(tenantId: string, toAddress: string, n
   return retried[0] ? String(retried[0].id) : null;
 }
 
-export async function finishNightlyClaim(id: string, status: string, error?: string | null): Promise<void> {
+export async function finishNightlyClaim(
+  tenantId: string,
+  id: string,
+  status: string,
+  error?: string | null
+): Promise<boolean> {
   const sql = getSql();
-  await sql(
-    "UPDATE public.service_notifications SET status = $2, error = $3, sent_at = CASE WHEN $2 = 'sent' THEN clock_timestamp() ELSE NULL END\n WHERE id = $1::uuid",
-    [id, status, error || null]
+  const rows = await sql(
+    "UPDATE public.service_notifications SET status = $2, error = $3, sent_at = CASE WHEN $2 = 'sent' THEN clock_timestamp() ELSE NULL END\n WHERE id = $1::uuid AND tenant_id = $4::uuid AND status = 'queued' -- lock:nightly-finish\n RETURNING id",
+    [id, status, error || null, tenantId]
   );
+  return Boolean(rows[0]);
 }
 
 /** N-E1: one queued row per invoice in the throttle window. Advisory lock + INSERT…SELECT. */
 export async function claimInvoiceEmailSend(tenantId: string, invoiceId: string, toAddress: string): Promise<string> {
   const sql = getSql();
   const inserted = await sql(
-    "WITH lock AS (\n SELECT pg_advisory_xact_lock(hashtext($1::text), hashtext($2::text))\n),\n ins AS (\n INSERT INTO public.service_notifications (tenant_id, invoice_id, channel, template, to_address, status)\n SELECT $1::uuid, $2::uuid, 'email', $3, $4, 'queued'\n FROM lock\n WHERE NOT EXISTS (\n SELECT 1 FROM public.service_notifications n\n WHERE " +
+    "WITH lock AS (\n SELECT pg_advisory_xact_lock(hashtext($1::text), hashtext($2::text))\n),\n ins AS (\n INSERT INTO public.service_notifications (tenant_id, invoice_id, channel, template, to_address, status)\n SELECT $1::uuid, inv_own.id, 'email', $3, $4, 'queued'\n FROM lock\n JOIN public.service_invoices inv_own ON inv_own.id = $2::uuid AND inv_own.tenant_id = $1::uuid -- lock:invoice-email-tenant\n WHERE NOT EXISTS (\n SELECT 1 FROM public.service_notifications n\n WHERE " +
       serviceTenantSql("n", "$1") +
       " AND n.invoice_id = $2::uuid AND n.channel = 'email' AND n.template = $3\n AND n.status IN ('queued','sent') AND n.created_at > now() - interval '" +
       INVOICE_EMAIL_THROTTLE_WINDOW +
@@ -222,6 +226,13 @@ export async function claimInvoiceEmailSend(tenantId: string, invoiceId: string,
     [tenantId, invoiceId, INVOICE_EMAIL_TEMPLATE, toAddress, INVOICE_EMAIL_TENANT_LIMIT]
   );
   if (inserted[0]) return String(inserted[0].id);
+  const owned = await sql(
+    "SELECT i.id FROM public.service_invoices i\n WHERE " +
+      serviceTenantSql("i", "$1") +
+      " AND i.id = $2::uuid\n LIMIT 1",
+    [tenantId, invoiceId]
+  );
+  if (!owned[0]) throw serviceClientError(404, "Invoice not found");
   const recent = await sql(
     "SELECT count(*) n FROM public.service_notifications n\n WHERE " +
       serviceTenantSql("n", "$1") +
@@ -255,7 +266,7 @@ export async function emailInvoiceCsv(
     html: "<p>Invoice INV-" + invoice.number + " is attached as CSV.</p>",
     attachments: [{ filename: filename, content: Buffer.from(csv, "utf8"), contentType: "text/csv" }],
   });
-  await finishNightlyClaim(claimId, result.sent ? "sent" : "failed", result.sent ? null : result.error);
+  await finishNightlyClaim(tenantId, claimId, result.sent ? "sent" : "failed", result.sent ? null : result.error);
   return { invoice: invoice, ...result };
 }
 
@@ -288,7 +299,7 @@ export async function emailPendingErpInvoicesForTenant(
   }
   const rows = await listPendingErpInvoiceRows(tenantId);
   if (!rows.length) {
-    await finishNightlyClaim(claimId, "skipped", null);
+    await finishNightlyClaim(tenantId, claimId, "skipped", null);
     return { tenantId: tenantId, sent: false, skipped: true, reason: "none_pending", invoiceCount: 0 };
   }
   const ids: Record<string, boolean> = {};
@@ -309,7 +320,7 @@ export async function emailPendingErpInvoicesForTenant(
     ],
   });
   if (!result.sent) {
-    await finishNightlyClaim(claimId, "failed", result.error);
+    await finishNightlyClaim(tenantId, claimId, "failed", result.error);
     return {
       tenantId: tenantId,
       sent: false,
@@ -318,7 +329,7 @@ export async function emailPendingErpInvoicesForTenant(
       reason: result.configured ? "send_failed" : "not_configured",
     };
   }
-  await finishNightlyClaim(claimId, "sent", null);
+  await finishNightlyClaim(tenantId, claimId, "sent", null);
   return { tenantId: tenantId, sent: true, invoiceCount: invoiceCount };
 }
 
