@@ -2,6 +2,7 @@ import { AUDIT_ACTIONS } from "../../../lib/audit/actions";
 import { auditActorFromTenant, writeAuditEvent } from "../../../lib/audit/write";
 import { serviceApi } from "../../../lib/service/routeHandler";
 import { createServiceTechnician, listServiceTechnicians } from "../../../lib/service/settingsStore";
+import { requireOfficeOnly } from "../../../lib/service/techScope";
 import type { ServiceTechnicianInput } from "../../../lib/service/types";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   return serviceApi(request, "service/technicians", async function (auth, sql) {
+    requireOfficeOnly(auth);
     return { technicians: await listServiceTechnicians(sql, auth.tenantId) };
   });
 }

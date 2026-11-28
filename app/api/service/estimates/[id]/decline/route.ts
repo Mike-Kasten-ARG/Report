@@ -1,13 +1,15 @@
 import { auditService, withServiceWrite } from "../../../_d";
 import { AUDIT_ACTIONS } from "../../../../../lib/audit/actions";
 import { declineEstimate } from "../../../../../lib/service/estimatesStore";
+import { ownJobScope } from "../../../../../lib/service/techScope";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(request: Request, ctx: { params: { id: string } }) {
   return withServiceWrite(request, "service/estimates/decline", async function (auth) {
-    const estimate = await declineEstimate(auth.tenantId, ctx.params.id);
+    const scope = await ownJobScope(auth);
+    const estimate = await declineEstimate(auth.tenantId, ctx.params.id, scope.techId);
     await auditService(
       request,
       auth.tenantId,
