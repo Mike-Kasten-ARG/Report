@@ -17,6 +17,9 @@ const FILES = {
   routeHandler: join(root, "app/lib/service/routeHandler.ts"),
   bApi: join(root, "app/lib/service/b/api.ts"),
   dWrite: join(root, "app/api/service/_d.ts"),
+  estimateGet: join(root, "app/api/service/estimates/[id]/route.ts"),
+  presentPost: join(root, "app/api/service/estimates/[id]/present/route.ts"),
+  strip: join(root, "app/lib/service/costMarginAccess.ts"),
 };
 
 const originals = {};
@@ -97,6 +100,42 @@ const mutants = [
         "return demoJson(await serviceJsonPayload(scoped, data, getSql()));",
         "return demoJson(data);",
         "CM4"
+      );
+    },
+  },
+  {
+    id: "CM5",
+    name: "present GET ?view=present always-strip",
+    apply: function () {
+      patch(
+        "estimateGet",
+        'return new URL(request.url).searchParams.get("view") === "present" ? servicePresentPayload(data) : data;',
+        "return data;",
+        "CM5"
+      );
+    },
+  },
+  {
+    id: "CM6",
+    name: "POST /present always-strip",
+    apply: function () {
+      patch(
+        "presentPost",
+        "return servicePresentPayload({ estimate: estimate });",
+        "return { estimate: estimate };",
+        "CM6"
+      );
+    },
+  },
+  {
+    id: "CM7",
+    name: "denylist materials/snapMaterials/nested price.cost companions",
+    apply: function () {
+      patch(
+        "strip",
+        "  snapMaterials: true,\n  snap_materials: true,\n  materials: true,\n",
+        "",
+        "CM7"
       );
     },
   },

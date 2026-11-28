@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { NextResponse } from "next/server";
 import { assertServiceSqlBinds, setServiceQueryForTests } from "./b/storeSql";
 import { setServiceSqlForTests as setASql } from "./db";
-import { createPart } from "./pricebookStore";
+import { createModel, createPart, createServiceItem } from "./pricebookStore";
 import { createServiceTechnician } from "./settingsStore";
-import { assertHasCostKeys, assertNoCostKeys } from "./costMarginAssert";
+import { assertAbsent, assertHasCostKeys, assertNoCostKeys } from "./costMarginAssert";
 import { loadViewCostMarginMap, setViewCostMarginOverride } from "./costMarginAccess";
 import { pgliteServiceDb } from "./testHarness";
 import type { ServiceRole } from "./types";
@@ -162,6 +162,8 @@ test("pricebook and settings GET: technician default strips keys; manager keeps 
       price: 165,
       laborHours: 0.5,
     });
+    await createServiceItem(TENANT, { sku: "SVC-DIAG", name: "Diagnostic", cost: 12, price: 89, laborHours: 1 });
+    await createModel(TENANT, { sku: "TC16-36", name: "3-ton condenser", cost: 2150, price: 5400, installHours: 8 });
 
     asRole("manager", null);
     const managerParts = await partsGET(new Request("http://local.test/api/service/pricebook/parts"));
@@ -185,6 +187,10 @@ test("pricebook and settings GET: technician default strips keys; manager keeps 
     assert.equal(techParts.status, 200);
     const techBody = await techParts.json();
     assert.equal(techBody.parts[0].price, 165);
+    assertAbsent(techBody.parts[0], "cost", "GET parts[].cost");
+    assertAbsent(techBody.parts[0], "margin", "GET parts[].margin");
+    assertAbsent(techBody.settings, "laborCost", "GET parts settings.laborCost");
+    assertAbsent(techBody.settings, "targetMargin", "GET parts settings.targetMargin");
     assertNoCostKeys(techBody);
     assert.equal(JSON.stringify(techBody).indexOf('"cost":'), -1);
     assert.equal(JSON.stringify(techBody).indexOf('"laborCost":'), -1);
@@ -197,17 +203,28 @@ test("pricebook and settings GET: technician default strips keys; manager keeps 
 
     const techServices = await servicesGET(new Request("http://local.test/api/service/pricebook/services"));
     assert.equal(techServices.status, 200);
-    assertNoCostKeys(await techServices.json());
+    const techServicesBody = await techServices.json();
+    assert.equal(techServicesBody.services[0].price, 89);
+    assertAbsent(techServicesBody.services[0], "cost", "GET services[].cost");
+    assertNoCostKeys(techServicesBody);
 
     const techModels = await modelsGET(new Request("http://local.test/api/service/pricebook/models"));
     assert.equal(techModels.status, 200);
-    assertNoCostKeys(await techModels.json());
+    const techModelsBody = await techModels.json();
+    assert.equal(techModelsBody.models[0].price, 5400);
+    assertAbsent(techModelsBody.models[0], "cost", "GET models[].cost");
+    assertAbsent(techModelsBody.models[0], "margin", "GET models[].margin");
+    assertAbsent(techModelsBody.settings, "laborCost", "GET models settings.laborCost");
+    assertAbsent(techModelsBody.settings, "targetMargin", "GET models settings.targetMargin");
+    assertNoCostKeys(techModelsBody);
 
     const techSettings = await settingsGET(new Request("http://local.test/api/service/settings"));
     assert.equal(techSettings.status, 200);
     const settingsBody = await techSettings.json();
     assert.ok(settingsBody.settings);
     assert.equal(Object.prototype.hasOwnProperty.call(settingsBody.settings, "laborRate"), true);
+    assertAbsent(settingsBody.settings, "laborCost", "GET settings.laborCost");
+    assertAbsent(settingsBody.settings, "targetMargin", "GET settings.targetMargin");
     assertNoCostKeys(settingsBody);
   });
 });

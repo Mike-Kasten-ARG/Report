@@ -32,6 +32,9 @@ const STRIP_KEYS: Record<string, true> = {
   target_margin: true,
   snapCost: true,
   snap_cost: true,
+  snapMaterials: true,
+  snap_materials: true,
+  materials: true,
   costTotal: true,
   costTotals: true,
   cost_total: true,
@@ -177,4 +180,9 @@ export async function serviceJsonPayload(
 ): Promise<unknown> {
   const allowed = await actorCanViewCostMargin(auth, sql);
   return allowed ? data : stripCostMargin(data);
+}
+
+/** Customer present view: always strip, including admins with the permission ON. */
+export function servicePresentPayload(data: unknown): unknown {
+  return stripCostMargin(data);
 }

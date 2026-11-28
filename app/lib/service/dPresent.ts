@@ -26,7 +26,7 @@ export async function loadEstimateForCustomer(
   id: string,
   fetcher: FetchLike = fetch as FetchLike
 ): Promise<PresentedEstimateLoad> {
-  const getRes = await fetcher("/api/service/estimates/" + encodeURIComponent(id));
+  const getRes = await fetcher("/api/service/estimates/" + encodeURIComponent(id) + "?view=present");
   const getBody = asRecord(await getRes.json());
   if (!getRes.ok || !getBody.estimate) {
     throw new Error(String(getBody.error || "Could not load estimate"));

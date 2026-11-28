@@ -24,6 +24,9 @@ test("pricebook hides cost columns and labor-cost tiles when the payload is stri
   assert.match(src, /const showCost = Object\.prototype\.hasOwnProperty\.call\(settings, "laborCost"\)/);
   assert.match(src, /\{showCost \? <th className=\{thClass\}>Cost<\/th> : null\}/);
   assert.match(src, /Labor cost \(burdened\)/);
+  assert.match(src, /Target margin/);
+  assert.match(src, /\{showCost \?\s*\(\s*<input className=\{inputClass\} placeholder="Cost"/);
+  assert.match(src, /\{showCost \?\s*\(\s*<td className=\{tdClass\}><input className=\{inputClass \+ " w-24"\} defaultValue=\{row\.cost\}/);
 });
 
 test("settings admin UI toggles View cost & margin per technician", function () {

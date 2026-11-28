@@ -46,9 +46,11 @@ test("stripCostMargin deletes cost/margin keys instead of nulling them", functio
     laborCost: 52,
     targetMargin: 0.5,
     snapCost: 3,
+    snapMaterials: 8,
+    materials: 9,
     profit: 6,
-    nested: { cost: 1, price: 2, unitCost: 9 },
-    lines: [{ cost: 1, amount: 8 }],
+    nested: { cost: 1, price: 2, unitCost: 9, materials: 3 },
+    lines: [{ cost: 1, amount: 8, price: { price: 12, cost: 4, materials: 7 } }],
   }) as Record<string, unknown>;
   assert.equal(stripped.price, 10);
   assert.equal(Object.prototype.hasOwnProperty.call(stripped, "cost"), false);
@@ -57,14 +59,21 @@ test("stripCostMargin deletes cost/margin keys instead of nulling them", functio
   assert.equal(Object.prototype.hasOwnProperty.call(stripped, "laborCost"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(stripped, "targetMargin"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(stripped, "snapCost"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(stripped, "snapMaterials"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(stripped, "materials"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(stripped, "profit"), false);
   const nested = stripped.nested as Record<string, unknown>;
   assert.equal(nested.price, 2);
   assert.equal(Object.prototype.hasOwnProperty.call(nested, "cost"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(nested, "unitCost"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(nested, "materials"), false);
   const line = (stripped.lines as Record<string, unknown>[])[0];
   assert.equal(line.amount, 8);
   assert.equal(Object.prototype.hasOwnProperty.call(line, "cost"), false);
+  const nestedPrice = line.price as Record<string, unknown>;
+  assert.equal(nestedPrice.price, 12);
+  assert.equal(Object.prototype.hasOwnProperty.call(nestedPrice, "cost"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(nestedPrice, "materials"), false);
   assertNoCostKeys(stripped);
 });
 
@@ -152,5 +161,14 @@ test("wrappers call serviceJsonPayload (gates live in routeHandler, b/api, and _
     /return demoJson\(await serviceJsonPayload\(scoped, await fn\(\{ \.\.\.scoped, request: request \}\)\)\)/
   );
   assert.match(read("app/api/service/_d.ts"), /return demoJson\(await serviceJsonPayload\(scoped, data, getSql\(\)\)\)/);
+  assert.match(
+    read("app/api/service/estimates/[id]/route.ts"),
+    /view"\) === "present" \? servicePresentPayload\(data\) : data/
+  );
+  assert.match(
+    read("app/api/service/estimates/[id]/present/route.ts"),
+    /return servicePresentPayload\(\{ estimate: estimate \}\)/
+  );
+  assert.match(read("app/lib/service/dPresent.ts"), /\?view=present/);
   assert.doesNotMatch(read("app/lib/service/owner-setup.sql"), /view_cost_margin|user_permissions/);
 });
