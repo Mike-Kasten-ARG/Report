@@ -601,6 +601,23 @@ test("inactive or deleted non-manager link: default OFF, writes 403, own-row sel
   await db.close();
 });
 
+test("actorCanViewCostMargin catch is fail-closed even when techId is null", async function () {
+  const boom: (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]> = async function () {
+    throw new Error("lookup failed");
+  };
+  const unlinked = {
+    ok: true as const,
+    tenantId: T1,
+    tenantName: "One",
+    userId: USER_A,
+    username: "mike",
+    isMaster: true,
+    techId: null,
+    serviceRole: "manager" as const,
+  };
+  assert.equal(await actorCanViewCostMargin(unlinked, boom), false);
+});
+
 test("fail closed: missing, inactive, deleted, or lookup error is OFF and non-admin", async function () {
   const { db, sql } = await pgliteServiceDb();
   const tech = await sql(

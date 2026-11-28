@@ -281,6 +281,18 @@ const mutants = [
     },
   },
   {
+    id: "CM20",
+    name: "view catch is fail-closed even when techId is null",
+    apply: function () {
+      patch(
+        "strip",
+        "    return resolveViewCostMargin(auth.serviceRole, auth.userId, map);\n  } catch {\n    return false;\n  }",
+        "    return resolveViewCostMargin(auth.serviceRole, auth.userId, map);\n  } catch {\n    if (auth.techId) return false;\n    return viewCostMarginRoleDefault(auth.serviceRole);\n  }",
+        "CM20"
+      );
+    },
+  },
+  {
     id: "CM21",
     name: "view default OFF only for technician, not advisor/dispatcher/office",
     apply: function () {

@@ -12,7 +12,7 @@
  *
  * Write deny is separate: any technician/advisor/dispatcher/office link in any
  * tenant, including inactive and deleted, cannot toggle. Manager-only and fully
- * unlinked actors can. techId lookup failure is fail-closed.
+ * unlinked actors can. Lookup failure and unexpected throws are fail-closed OFF.
  *
  * GET /technicians and User Master use the same view resolver as runtime.
  */
@@ -433,8 +433,7 @@ export async function actorCanViewCostMargin(auth: ServiceTenantOk, sql?: Servic
     if (linked.status === "ok") return resolveViewCostMargin(linked.role, auth.userId, map);
     return resolveViewCostMargin(auth.serviceRole, auth.userId, map);
   } catch {
-    if (auth.techId) return false;
-    return viewCostMarginRoleDefault(auth.serviceRole);
+    return false;
   }
 }
 
