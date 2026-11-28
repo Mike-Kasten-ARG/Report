@@ -9,6 +9,7 @@ import {
   isApWhatIfKind,
   isArWhatIfKind,
   isGlWhatIfKind,
+  isInvWhatIfKind,
   isOpenOrderWhatIfKind,
   isReturnsWhatIfKind,
   moneyWords,
@@ -55,6 +56,7 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
   const glDash = isGlPath(pathname);
   const arDash = isArPath(pathname);
   const apDash = isApPath(pathname);
+  const inventoryDash = isInventoryPath(pathname);
 
   if (isWhatIfPromptLanding(pathname)) return null;
 
@@ -73,7 +75,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
                   ? "These are the real AR numbers."
                   : apDash
                     ? "These are the real AP numbers."
-                    : "These are the real invoice numbers."}
+                    : inventoryDash
+                      ? "These are the real inventory numbers."
+                      : "These are the real invoice numbers."}
         </p>
         <Link href={askHref(pathname, searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
           Ask a what-if to rebuild them
@@ -88,7 +92,8 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
     isReturnsWhatIfKind(scenario.kind) ||
     isGlWhatIfKind(scenario.kind) ||
     isArWhatIfKind(scenario.kind) ||
-    isApWhatIfKind(scenario.kind);
+    isApWhatIfKind(scenario.kind) ||
+    isInvWhatIfKind(scenario.kind);
   const book = !operational && impact && impact.window;
 
   return (
@@ -120,7 +125,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
                     ? "Restating the AR dashboards…"
                     : apDash
                       ? "Restating the AP dashboards…"
-                      : "Restating the invoice dashboards…"}
+                      : inventoryDash
+                        ? "Restating the inventory dashboards…"
+                        : "Restating the invoice dashboards…"}
         </p>
       )}
       {book ? (
@@ -141,7 +148,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
                 ? "AR Open and AR Paid use these what-if dollars."
                 : apDash
                   ? "AP Open and AP Payments use these what-if dollars."
-                  : "Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars."}
+                  : inventoryDash
+                    ? "Overview, value, GMROI, and shorts use these what-if dollars. Frozen MoM stays as captured."
+                    : "Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars."}
       </p>
     </section>
   );
@@ -175,7 +184,9 @@ function askHref(pathname: string, searchParams: { toString(): string }) {
           ? "/what-if/ar"
           : isApPath(pathname)
             ? "/what-if/ap"
-            : "/what-if/invoice";
+            : isInventoryPath(pathname)
+              ? "/what-if/inventory"
+              : "/what-if/invoice";
   return qs ? path + "?" + qs : path;
 }
 
@@ -199,6 +210,10 @@ function isApPath(pathname: string) {
   return pathname.startsWith("/what-if/ap");
 }
 
+function isInventoryPath(pathname: string) {
+  return pathname.startsWith("/what-if/inventory") || pathname.startsWith("/inventory-dash");
+}
+
 function realNumbersHref(pathname: string, searchParams: { toString(): string }) {
   let path = pathname;
   if (pathname.startsWith("/what-if/invoice")) {
@@ -216,6 +231,8 @@ function realNumbersHref(pathname: string, searchParams: { toString(): string })
     if (rest === "/open" || rest === "") path = "/ar-ap-dash/ap-open";
     else if (rest === "/payments") path = "/ar-ap-dash/ap-payments";
     else path = "/ar-ap-dash" + rest;
+  } else if (pathname.startsWith("/what-if/inventory")) {
+    path = "/inventory-dash" + pathname.slice("/what-if/inventory".length);
   }
   const params = new URLSearchParams(searchParams.toString());
   params.delete("whatIf");

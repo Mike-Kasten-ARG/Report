@@ -2,6 +2,7 @@ import {
   isApWhatIfKind,
   isArWhatIfKind,
   isGlWhatIfKind,
+  isInvWhatIfKind,
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
@@ -49,7 +50,14 @@ export type AmountId =
   | "apDpoDays"
   | "apDpoTarget"
   | "apDiscountCapture"
-  | "apDiscountPct";
+  | "apDiscountPct"
+  | "invShortTop"
+  | "invShortPct"
+  | "invBuyAmt"
+  | "invValuePct"
+  | "invGmroiTarget"
+  | "invGmPts"
+  | "invDemandPct";
 
 export type Amounts = Record<AmountId, number>;
 
@@ -93,7 +101,7 @@ export type WhatIfCategory = {
   blurb: string;
 };
 
-/** Hub cards. Append Inventory, Purchasing, and later workspaces here. */
+/** Hub cards. Append Purchasing and later workspaces here. */
 export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
   {
     id: "invoice",
@@ -130,6 +138,12 @@ export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
     name: "AP",
     path: "/what-if/ap",
     blurb: "Payment timing, overdue payables, and early-payment discounts. Actuals stay as booked.",
+  },
+  {
+    id: "inventory",
+    name: "Inventory",
+    path: "/what-if/inventory",
+    blurb: "Shortages, stock value, GMROI, and demand. The snapshot stays as booked.",
   },
 ];
 
@@ -175,6 +189,13 @@ export const DEFAULT_AMOUNTS: Amounts = {
   apDpoTarget: 60,
   apDiscountCapture: 50,
   apDiscountPct: 50,
+  invShortTop: 20,
+  invShortPct: 25,
+  invBuyAmt: 500000,
+  invValuePct: 10,
+  invGmroiTarget: 2.5,
+  invGmPts: 3,
+  invDemandPct: 10,
 };
 
 export const INVOICE_EXAMPLES = [
@@ -212,6 +233,13 @@ export const AP_EXAMPLES = [
   "What if we reduced outstanding AP by 25%?",
   "What if we captured 50% of available early-payment discounts?",
   "What if our average days to pay increased from 51 to 60 days?",
+];
+
+export const INVENTORY_EXAMPLES = [
+  "What if we replenished our 20 highest-value inventory shortages?",
+  "What if we spent $500,000 against the shortage gap?",
+  "What if we reduced total inventory value by 10%?",
+  "What if we raised GMROI to 2.5 by reducing stock?",
 ];
 
 export const GL_EXAMPLES = [
@@ -929,7 +957,131 @@ export const AP_SECTIONS: PromptSection[] = [
   },
 ];
 
+export const INV_SHORT_PROMPTS: DashPrompt[] = [
+  {
+    id: "inv-short-top",
+    title: "Replenish the top X shortages",
+    blurb: "The highest-value short SKUs fill. Remaining shorts stay.",
+    input: { id: "invShortTop", label: "SKUs", suffix: "", min: 1, max: 50, defaultValue: 20 },
+    scenario: function (x) {
+      return { kind: "inv-short-top", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-short-pct",
+    title: "Cut shortage dollars X%",
+    blurb: "Every short SKU scales down by that percent. This is not a buy list.",
+    input: { id: "invShortPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 25 },
+    scenario: function (x) {
+      return { kind: "inv-short-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-buy-amt",
+    title: "Spend $X on the shortage gap",
+    blurb: "Dollar-for-dollar against the gap. Not a SKU replenishment plan.",
+    input: {
+      id: "invBuyAmt",
+      label: "Dollars",
+      prefix: "$",
+      suffix: "",
+      min: 0,
+      max: 5000000,
+      step: 100000,
+      defaultValue: 500000,
+    },
+    scenario: function (x) {
+      return { kind: "inv-buy-amt", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-receive-po",
+    title: "Receive outstanding POs today",
+    blurb: "On PO and inbound fill shorts. Open POs are not a purchasing what-if.",
+    scenario: function () {
+      return { kind: "inv-receive-po", amount: 1, hold: "cost" };
+    },
+  },
+];
+
+export const INV_VALUE_PROMPTS: DashPrompt[] = [
+  {
+    id: "inv-value-pct",
+    title: "Reduce inventory value X%",
+    blurb: "Stock dollars and on-hand qty scale down. GMROI and turns move with the new stock.",
+    input: { id: "invValuePct", label: "Percent", suffix: "%", min: 1, max: 50, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "inv-value-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const INV_GMROI_PROMPTS: DashPrompt[] = [
+  {
+    id: "inv-gmroi-target",
+    title: "Raise GMROI to X by cutting stock",
+    blurb: "12-week GP stays. Stock falls until GMROI hits the target.",
+    input: { id: "invGmroiTarget", label: "GMROI", suffix: "", min: 0.5, max: 8, step: 0.1, defaultValue: 2.5 },
+    scenario: function (x) {
+      return { kind: "inv-gmroi-target", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-gm-points",
+    title: "Gross margin +X points, stock stays",
+    blurb: "GMROI moves with the new margin. On-hand value does not.",
+    input: { id: "invGmPts", label: "Points", suffix: "pts", min: 1, max: 20, defaultValue: 3 },
+    scenario: function (x) {
+      return { kind: "inv-gm-points", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const INV_DEMAND_PROMPTS: DashPrompt[] = [
+  {
+    id: "inv-demand-pct",
+    title: "12-week demand X% higher",
+    blurb: "Shipped demand and shortage need scale up. Stock stays.",
+    input: { id: "invDemandPct", label: "Percent", suffix: "%", min: 1, max: 50, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "inv-demand-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const INVENTORY_SECTIONS: PromptSection[] = [
+  {
+    heading: "Replenishment",
+    blurb: "Rebuilds Inventory Shorts. Slide the amount where the prompt needs X.",
+    prompts: INV_SHORT_PROMPTS,
+    dest: "/what-if/inventory/shorts",
+    action: "Rebuild shorts",
+  },
+  {
+    heading: "Value",
+    blurb: "Rebuilds Inventory Value. Frozen MoM does not change.",
+    prompts: INV_VALUE_PROMPTS,
+    dest: "/what-if/inventory/value",
+    action: "Rebuild value",
+  },
+  {
+    heading: "GMROI",
+    blurb: "Rebuilds GMROI / Turns. GMROI and turns are derived from stock and 12-week GP.",
+    prompts: INV_GMROI_PROMPTS,
+    dest: "/what-if/inventory/gmroi",
+    action: "Rebuild GMROI",
+  },
+  {
+    heading: "Demand",
+    blurb: "Rebuilds Overview demand and the cover gap on Shorts.",
+    prompts: INV_DEMAND_PROMPTS,
+    dest: "/what-if/inventory/overview",
+    action: "Rebuild overview",
+  },
+];
+
 export function destForScenario(scenario: WhatIfScenario) {
+  if (isInvWhatIfKind(scenario.kind)) return destForInventoryQuestion(scenario) || "/what-if/inventory/overview";
   if (isArWhatIfKind(scenario.kind)) return destForArQuestion(scenario) || "/what-if/ar/open";
   if (isApWhatIfKind(scenario.kind)) return destForApQuestion(scenario) || "/what-if/ap/open";
   if (isGlWhatIfKind(scenario.kind)) return destForGlQuestion(scenario) || "/what-if/gl/overview";
@@ -946,11 +1098,27 @@ export function destForInvoiceQuestion(scenario: WhatIfScenario) {
     isReturnsWhatIfKind(scenario.kind) ||
     isGlWhatIfKind(scenario.kind) ||
     isArWhatIfKind(scenario.kind) ||
-    isApWhatIfKind(scenario.kind)
+    isApWhatIfKind(scenario.kind) ||
+    isInvWhatIfKind(scenario.kind)
   ) {
     return null;
   }
   return "/what-if/invoice/overview";
+}
+
+export function destForInventoryQuestion(scenario: WhatIfScenario) {
+  if (
+    scenario.kind === "inv-short-top" ||
+    scenario.kind === "inv-short-pct" ||
+    scenario.kind === "inv-buy-amt" ||
+    scenario.kind === "inv-receive-po"
+  ) {
+    return "/what-if/inventory/shorts";
+  }
+  if (scenario.kind === "inv-value-pct") return "/what-if/inventory/value";
+  if (scenario.kind === "inv-gmroi-target" || scenario.kind === "inv-gm-points") return "/what-if/inventory/gmroi";
+  if (isInvWhatIfKind(scenario.kind)) return "/what-if/inventory/overview";
+  return null;
 }
 
 export function destForArQuestion(scenario: WhatIfScenario) {
@@ -971,7 +1139,7 @@ export function destForReturnsQuestion(scenario: WhatIfScenario) {
 }
 
 export function destForGlQuestion(scenario: WhatIfScenario) {
-  if (isArWhatIfKind(scenario.kind) || isApWhatIfKind(scenario.kind)) return null;
+  if (isArWhatIfKind(scenario.kind) || isApWhatIfKind(scenario.kind) || isInvWhatIfKind(scenario.kind)) return null;
   if (
     scenario.kind === "gl-opex-pct" ||
     scenario.kind === "gl-gm-points" ||
@@ -1001,7 +1169,13 @@ export function destForGlQuestion(scenario: WhatIfScenario) {
 export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
   if (isQuoteWhatIfKind(scenario.kind)) return "/what-if/open-orders/quotes";
   if (isOpenOrderWhatIfKind(scenario.kind)) return "/what-if/open-orders/orders";
-  if (isReturnsWhatIfKind(scenario.kind) || isGlWhatIfKind(scenario.kind) || isArWhatIfKind(scenario.kind) || isApWhatIfKind(scenario.kind)) {
+  if (
+    isReturnsWhatIfKind(scenario.kind) ||
+    isGlWhatIfKind(scenario.kind) ||
+    isArWhatIfKind(scenario.kind) ||
+    isApWhatIfKind(scenario.kind) ||
+    isInvWhatIfKind(scenario.kind)
+  ) {
     return null;
   }
   if (
@@ -1022,6 +1196,7 @@ export function isWhatIfPromptLanding(pathname: string) {
     pathname === "/what-if/returns" ||
     pathname === "/what-if/gl" ||
     pathname === "/what-if/ar" ||
-    pathname === "/what-if/ap"
+    pathname === "/what-if/ap" ||
+    pathname === "/what-if/inventory"
   );
 }

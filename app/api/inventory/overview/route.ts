@@ -3,6 +3,8 @@ import { parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { resolveDemoInventoryQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
+import { restateInventoryOverview } from "../../../lib/whatIf/inventory";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +17,9 @@ export async function GET(request: Request) {
     const companyTag = scoped.companyTag;
     const q = await resolveDemoInventoryQuery(Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag }));
     const bundle = await loadInventoryBundle(companyTag);
-    return demoJson(buildOverview(bundle, q));
+    const payload = buildOverview(bundle, q);
+    const scenario = scenarioFromRequest(request);
+    return demoJson(scenario ? restateInventoryOverview(payload, scenario) : payload);
   } catch (e: any) {
     return internalErrorResponse(e, "inventory/overview");
   }

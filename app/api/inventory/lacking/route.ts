@@ -5,6 +5,8 @@ import { resolveDemoInventoryQuery } from "../../../lib/demo/resolveIdentityFilt
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { demoJson } from "../../../lib/demo/session";
+import { restateInventoryShorts } from "../../../lib/whatIf/inventory";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +23,9 @@ export async function GET(request: Request) {
     const bundle = await loadInventoryBundle(companyTag);
 
     if (!format) {
-      return demoJson(buildLacking(bundle, q));
+      const payload = buildLacking(bundle, q);
+      const scenario = scenarioFromRequest(request);
+      return demoJson(scenario ? restateInventoryShorts(payload, scenario) : payload);
     }
 
     const rows = lackingExportRows(bundle, q);

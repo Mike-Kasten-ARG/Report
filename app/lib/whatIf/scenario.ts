@@ -2,6 +2,7 @@ import {
   isApWhatIfKind,
   isArWhatIfKind,
   isGlWhatIfKind,
+  isInvWhatIfKind,
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
@@ -17,6 +18,7 @@ export {
   isApWhatIfKind,
   isArWhatIfKind,
   isGlWhatIfKind,
+  isInvWhatIfKind,
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
@@ -81,6 +83,13 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
     return amount >= 1 && amount <= 365;
   }
   if (kind === "ar-top-overdue") return amount >= 1 && amount <= 12;
+  if (kind === "inv-short-top") return amount >= 1 && amount <= 50;
+  if (kind === "inv-buy-amt") return amount >= 0 && amount <= 5000000;
+  if (kind === "inv-receive-po") return amount > 0;
+  if (kind === "inv-gmroi-target") return amount > 0 && amount <= 20;
+  if (kind === "inv-gm-points") return amount !== 0 && amount >= -80 && amount <= 80;
+  if (kind === "inv-short-pct" || kind === "inv-value-pct") return amount > 0 && amount <= 100;
+  if (kind === "inv-demand-pct") return amount !== 0 && amount >= -90 && amount <= 500;
   if (
     kind === "ar-collect-pct" ||
     kind === "ar-overdue-pct" ||
@@ -244,8 +253,54 @@ function wordCount(raw: string, fallback: number) {
   const n = String(raw || "").toLowerCase();
   if (n === "five") return 5;
   if (n === "ten") return 10;
+  if (n === "twenty") return 20;
   const parsed = Number(n);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function parseInvQuestion(q: string): WhatIfScenario | null {
+  const top =
+    /replenish(?:ed)? (?:our )?(\d+|twenty|ten)\s+highest-value (?:inventory )?shortages/.exec(q) ||
+    /(\d+|twenty|ten)\s+highest-value inventory shortages/.exec(q);
+  if (top) return { kind: "inv-short-top", amount: wordCount(top[1], 20), hold: "cost" };
+
+  const shortPct =
+    /eliminat(?:e|ed)\s+(\d+(?:\.\d+)?)\s*%[^0-9]{0,48}shortage/.exec(q) ||
+    /reduced inventory shortages by\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (shortPct) return { kind: "inv-short-pct", amount: Math.abs(Number(shortPct[1])), hold: "cost" };
+
+  const spend =
+    /(?:spend|spent|invest(?:ed)?)[^0-9]{0,40}\$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?[^0-9]{0,48}(?:inventory|shortage)/.exec(q) ||
+    /next \$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?[^0-9]{0,32}(?:on )?inventory/.exec(q) ||
+    /\$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?[^0-9]{0,24}against (?:the )?shortage/.exec(q);
+  if (spend) return { kind: "inv-buy-amt", amount: parseDollars(spend[1], spend[2]), hold: "cost" };
+
+  if (/received? all outstanding purchase orders/.test(q) || /receive outstanding pos? today/.test(q)) {
+    return { kind: "inv-receive-po", amount: 1, hold: "cost" };
+  }
+
+  const value =
+    /(?:total )?inventory value[^0-9]{0,40}(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /reduced total inventory(?: value)? by\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (value) return { kind: "inv-value-pct", amount: Math.abs(Number(value[1])), hold: "cost" };
+
+  const gmroi =
+    /gmroi[^0-9]{0,40}to\s+(\d+(?:\.\d+)?)/.exec(q) || /raised? gmroi to\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (gmroi) return { kind: "inv-gmroi-target", amount: Math.abs(Number(gmroi[1])), hold: "cost" };
+
+  const gm =
+    /gross margin[^0-9]{0,48}(\d+(?:\.\d+)?).{0,60}inventory/.exec(q) ||
+    /inventory.{0,48}gross margin[^0-9]{0,24}(\d+(?:\.\d+)?)/.exec(q);
+  if (gm && /point|pts|improved|higher|lower|while/.test(q)) {
+    return { kind: "inv-gm-points", amount: direction(q, Number(gm[1])), hold: "cost" };
+  }
+
+  const demand =
+    /(?:12[- ]week )?demand (?:increased|increase[d]?|up|higher)\s+(\d+(?:\.\d+)?)/.exec(q) ||
+    /demand[^0-9]{0,24}(\d+(?:\.\d+)?)\s*%.{0,24}higher/.exec(q);
+  if (demand) return { kind: "inv-demand-pct", amount: direction(q, Number(demand[1])), hold: "cost" };
+
+  return null;
 }
 
 function parseArQuestion(q: string): WhatIfScenario | null {
@@ -427,6 +482,8 @@ export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
   if (ar && amountAllowed(ar.kind, ar.amount)) return ar;
   const ap = parseApQuestion(q);
   if (ap && amountAllowed(ap.kind, ap.amount)) return ap;
+  const inv = parseInvQuestion(q);
+  if (inv && amountAllowed(inv.kind, inv.amount)) return inv;
   const gl = parseGlQuestion(q);
   if (gl && amountAllowed(gl.kind, gl.amount)) return gl;
   const openOrder = parseOpenOrderQuestion(q);
@@ -614,6 +671,30 @@ export function whatIfAssumption(scenario: WhatIfScenario) {
   if (scenario.kind === "ap-discount-pct") {
     return "If vendors reduced available discounts by " + trimNum(scenario.amount) + "%.";
   }
+  if (scenario.kind === "inv-short-top") {
+    return "If we replenished the " + trimNum(scenario.amount) + " highest-value inventory shortages.";
+  }
+  if (scenario.kind === "inv-short-pct") {
+    return "If we eliminated " + trimNum(scenario.amount) + "% of shortage dollars.";
+  }
+  if (scenario.kind === "inv-buy-amt") {
+    return "If we spent " + moneyWords(scenario.amount) + " against the shortage gap, dollar for dollar.";
+  }
+  if (scenario.kind === "inv-receive-po") {
+    return "If outstanding purchase orders arrived today.";
+  }
+  if (scenario.kind === "inv-value-pct") {
+    return "If total inventory value fell " + trimNum(scenario.amount) + "% and on-hand stock moved with it.";
+  }
+  if (scenario.kind === "inv-gmroi-target") {
+    return "If GMROI moved to " + trimNum(scenario.amount) + " by changing stock while 12-week GP stayed put.";
+  }
+  if (scenario.kind === "inv-gm-points") {
+    return "If inventory gross margin were " + pointsPhrase(scenario.amount) + " and stock stayed the same.";
+  }
+  if (scenario.kind === "inv-demand-pct") {
+    return "If 12-week demand were " + pctPhrase(scenario.amount) + " and on-hand stock stayed the same.";
+  }
   return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
 }
 
@@ -666,6 +747,14 @@ export function whatIfLabel(scenario: WhatIfScenario) {
   if (scenario.kind === "ap-dpo-target") return "Days to pay set to " + trimNum(scenario.amount);
   if (scenario.kind === "ap-discount-capture") return "Capture " + trimNum(scenario.amount) + "% of AP discounts";
   if (scenario.kind === "ap-discount-pct") return "Vendor discounts down " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "inv-short-top") return "Replenish top " + trimNum(scenario.amount) + " shortages";
+  if (scenario.kind === "inv-short-pct") return "Shortage dollars down " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "inv-buy-amt") return "Spend " + moneyWords(scenario.amount) + " on the shortage gap";
+  if (scenario.kind === "inv-receive-po") return "Receive outstanding POs today";
+  if (scenario.kind === "inv-value-pct") return "Inventory value down " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "inv-gmroi-target") return "GMROI to " + trimNum(scenario.amount);
+  if (scenario.kind === "inv-gm-points") return "Inventory gross margin " + pointsPhrase(scenario.amount);
+  if (scenario.kind === "inv-demand-pct") return "12-week demand " + pctPhrase(scenario.amount);
   return "Sales " + pctPhrase(scenario.amount);
 }
 
@@ -712,7 +801,8 @@ export function describeWhatIf(input: {
     isReturnsWhatIfKind(input.scenario.kind) ||
     isGlWhatIfKind(input.scenario.kind) ||
     isArWhatIfKind(input.scenario.kind) ||
-    isApWhatIfKind(input.scenario.kind)
+    isApWhatIfKind(input.scenario.kind) ||
+    isInvWhatIfKind(input.scenario.kind)
   ) {
     return {
       label: whatIfLabel(input.scenario),
@@ -725,11 +815,13 @@ export function describeWhatIf(input: {
             ? " AR Open and AR Paid rebuild with that change."
             : isApWhatIfKind(input.scenario.kind)
               ? " AP Open and AP Payments rebuild with that change."
-              : isReturnsWhatIfKind(input.scenario.kind)
-                ? " Returns overview, lines, customers, and products rebuild with that change."
-                : isQuoteWhatIfKind(input.scenario.kind)
-                  ? " Quotes and customer breakdown rebuild with that change."
-                  : " Open orders, backorders, and customer breakdown rebuild with that change."),
+              : isInvWhatIfKind(input.scenario.kind)
+                ? " Inventory overview, value, GMROI, and shorts rebuild with that change. Frozen MoM stays as captured."
+                : isReturnsWhatIfKind(input.scenario.kind)
+                  ? " Returns overview, lines, customers, and products rebuild with that change."
+                  : isQuoteWhatIfKind(input.scenario.kind)
+                    ? " Quotes and customer breakdown rebuild with that change."
+                    : " Open orders, backorders, and customer breakdown rebuild with that change."),
     };
   }
   const parts = [
