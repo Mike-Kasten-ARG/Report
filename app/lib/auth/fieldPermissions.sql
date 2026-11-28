@@ -10,5 +10,4 @@ CREATE TABLE IF NOT EXISTS public.membership_field_permissions (
   PRIMARY KEY (user_id, tenant_id)
 );
 
--- Replace authenticator with the role in DATABASE_URL if different.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.membership_field_permissions TO authenticator;
