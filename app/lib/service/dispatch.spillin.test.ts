@@ -9,7 +9,6 @@ import {
   boardGridRange,
   boardInitialScrollLeft,
   boardJobsForGrid,
-  bookedHours,
   COMPACT_PX_PER_HOUR,
   formatShortMonthDay,
   isSpillInOnDay,
@@ -70,14 +69,6 @@ test("lookback cap: a 24h job spills at most onto the next calendar day", functi
   assert.equal(isSpillInOnDay(long.scheduledStart, 24, NEXT2, TZ), false);
   const tooOld = zonedHourToInstant("2026-11-25", 1, TZ);
   assert.equal(isSpillInOnDay(tooOld, 24, NEXT, TZ), false);
-});
-
-test("bookedHours is unchanged by spill-in tails", function () {
-  const onDay = { technicianId: "t1", durationHours: 2, status: "scheduled" };
-  const spill = { technicianId: "t1", durationHours: 4, status: "scheduled" };
-  assert.equal(bookedHours([onDay], "t1"), 2);
-  assert.equal(bookedHours([onDay, spill], "t1"), 6);
-  assert.equal(bookedHours([onDay], "t1"), bookedHours([onDay], "t1"));
 });
 
 test("boardGridRange includes a 00:00–02:00 spill-in tail", function () {

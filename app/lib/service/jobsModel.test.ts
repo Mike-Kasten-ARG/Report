@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   applyAssign,
   arrivalRange,
@@ -8,6 +11,8 @@ import {
   defaultSummaryForType,
   formatOverlapToast,
   illegalTransitionMessage,
+  JOB_DURATIONS,
+  MAX_DURATION_HOURS,
   mapsUrl,
   nextStatus,
   parseStartHour,
@@ -177,4 +182,15 @@ test("mapsUrl encodes address parts", function () {
   assert.ok(url.indexOf("%20") >= 0 || url.indexOf("Town") >= 0);
   assert.equal(telHref("(555) 010-0001"), "tel:5550100001");
   assert.equal(telHref(null), null);
+});
+
+test("UI job forms still cap duration at 8h", function () {
+  assert.equal(MAX_DURATION_HOURS, 8);
+  assert.equal(JOB_DURATIONS[JOB_DURATIONS.length - 1], 8);
+  assert.equal((JOB_DURATIONS as readonly number[]).indexOf(24), -1);
+  const here = dirname(fileURLToPath(import.meta.url));
+  const modal = readFileSync(join(here, "../../components/service/NewJobModal.tsx"), "utf8");
+  const schedule = readFileSync(join(here, "../../components/service/jobs/JobScheduleCard.tsx"), "utf8");
+  assert.match(modal, /JOB_DURATIONS\.map/);
+  assert.match(schedule, /JOB_DURATIONS\.map/);
 });

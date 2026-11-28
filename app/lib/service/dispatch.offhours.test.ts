@@ -14,6 +14,7 @@ import {
   cueScrollBehavior,
   formatHour,
   hourColumnIndex,
+  hourColumns,
   initialScrollLeft,
   jobBlockLayout,
   jobsOnDrawnTechs,
@@ -22,6 +23,7 @@ import {
   offHoursCueLabel,
   offHoursCuePlainText,
   offHoursCueRevealed,
+  offHoursCueStripMounted,
   resolveCueFocusTarget,
   scrollLeftToHour,
   scrollLeftToShowEnd,
@@ -338,12 +340,13 @@ test("before/after hour cues count assigned jobs and format header hours", funct
   assert.equal(twoEarly.count, 2);
   assert.equal(twoEarly.targetStartHour, 1);
   assert.equal(twoEarly.targetJobId, "earliest");
+  assert.notEqual(twoEarly.targetJobId, "late-early");
   assert.equal(offHoursCueLabel("before", twoEarly.count, 7), "← 2 jobs before 7 AM");
 
   const twoLate = afterHoursCue(
     [
-      { ...jobAt(DAY, 21, 3), id: "long-end" },
       { ...jobAt(DAY, 22, 1), id: "later-start" },
+      { ...jobAt(DAY, 21, 3), id: "long-end" },
     ],
     DAY,
     TZ,
@@ -353,6 +356,7 @@ test("before/after hour cues count assigned jobs and format header hours", funct
   assert.equal(twoLate.count, 2);
   assert.equal(twoLate.targetEndHour, 24);
   assert.equal(twoLate.targetJobId, "long-end");
+  assert.notEqual(twoLate.targetJobId, "later-start");
 
   const late = afterHoursCue([{ ...jobAt(DAY, 21, 2), id: "nine-pm" }], DAY, TZ, 19);
   assert.ok(late);
@@ -449,6 +453,8 @@ test("BoardGrid applies opening scroll via shouldApplyInitialScroll and a view-k
   assert.doesNotMatch(src, /el\.scrollLeft\s*=\s*initialScrollLeft\(/);
   assert.match(src, /jobsOnDrawnTechs/);
   assert.match(src, /data-svc-board-scroll/);
+  assert.match(src, /offHoursCueStripMounted/);
+  assert.doesNotMatch(src, /\{before \|\| after \?/);
   assert.match(src, /data-svc-offhours-cue="before"/);
   assert.match(src, /data-svc-offhours-cue="after"/);
   assert.match(src, /tabIndex=\{-1\}/);
@@ -488,4 +494,96 @@ test("TechRow and BoardGrid pass gridStart into layoutJobOnBoard and workingHour
   assert.doesNotMatch(techSrc, /workingHoursBand\(\s*dayStart,\s*dayEnd,\s*dayStart\s*,/);
   assert.doesNotMatch(gridSrc, /gridStart=\{board\.dayStartHour\}/);
   assert.doesNotMatch(gridSrc, /workingHoursBand\(\s*board\.dayStartHour,\s*board\.dayEndHour,\s*board\.dayStartHour\s*,/);
+});
+
+test("after-cue for a spill-in tail past the band describes later work, not previous day", function () {
+  const spill = { ...jobAt("2026-12-04", 20, 24, "America/New_York"), id: "tail-past-band" };
+  const cue = afterHoursCue([], "2026-12-05", TZ, 19, [spill]);
+  assert.ok(cue);
+  assert.equal(cue.count, 0);
+  assert.equal(cue.spillInCount, 1);
+  assert.ok(cue.targetEndHour > 19);
+  assert.equal(offHoursCuePlainText("after", cue.count, 19), "Continues after 7 PM");
+  assert.equal(offHoursCuePlainText("after", cue.count, 19, true), "later");
+  assert.equal(offHoursCueLabel("after", cue.count, 19), "Continues after 7 PM →");
+  assert.equal(offHoursCueLabel("after", cue.count, 19, true), "later →");
+  assert.equal(offHoursCueAriaLabel("after", cue.count, 19), "later, Continues after 7 PM");
+  assert.equal(offHoursCuePlainText("before", 0, 7), "continued from previous day");
+  assert.equal(offHoursCueLabel("before", 0, 7), "← continued from previous day");
+});
+
+test("cue strip stays reserved all day from before||after, even after buttons hide", function () {
+  assert.equal(offHoursCueStripMounted(false, false), false);
+  assert.equal(offHoursCueStripMounted(true, false), true);
+  assert.equal(offHoursCueStripMounted(false, true), true);
+  assert.equal(offHoursCueStripMounted(true, true), true);
+
+  const src = readFileSync(join(repoRoot, "app/components/service/dispatch/BoardGrid.tsx"), "utf8");
+  assert.match(src, /offHoursCueStripMounted\(\!\!before,\s*\!\!after\)/);
+  assert.doesNotMatch(
+    src,
+    /offHoursCueStripMounted\(\!\!\(showBeforeCue && before\),\s*\!\!\(showAfterCue && after\)\)/
+  );
+
+  const stripStart = src.indexOf('data-svc-offhours-cue-strip="true"');
+  const stripEnd = src.indexOf('data-svc-board-scroll="true"');
+  assert.ok(stripStart >= 0 && stripEnd > stripStart, "cue strip wraps both slots");
+  const strip = src.slice(stripStart, stripEnd);
+  const slots = strip.match(/svc-offhours-cue-slot/g);
+  assert.equal(slots && slots.length, 2);
+  assert.match(strip, /showBeforeCue && before \?/);
+  assert.match(strip, /showAfterCue && after \?/);
+  assert.match(strip, /className="svc-offhours-cue-slot"/);
+
+  const inHours = jobAt(DAY, 8, 2);
+  assert.equal(beforeHoursCue([inHours], DAY, TZ, 7), null);
+  assert.equal(afterHoursCue([inHours], DAY, TZ, 19), null);
+  assert.equal(offHoursCueStripMounted(false, false), false);
+});
+
+test("fractional working hours round the grid outward so columns match the lane", function () {
+  const job = jobAt(DAY, 1, 2);
+  const grid = boardGridRange([job], DAY, TZ, 7.5, 18.5);
+  assert.equal(grid.gridStart, 1);
+  assert.equal(grid.gridEnd, 19);
+  const hours = hourColumns(grid.gridStart, grid.gridEnd);
+  assert.equal(hours.length, 18);
+  assert.equal(hours[0], 1);
+  assert.equal(hours[hours.length - 1], 18);
+  assert.equal(grid.gridEnd - grid.gridStart, hours.length);
+  const unroundedLane = 18.5 - 1;
+  assert.notEqual(unroundedLane, hours.length);
+  const empty = boardGridRange([], DAY, TZ, 7.5, 18.5);
+  assert.equal(empty.gridStart, 7);
+  assert.equal(empty.gridEnd, 19);
+  const emptyHours = hourColumns(empty.gridStart, empty.gridEnd);
+  assert.equal(emptyHours.length, 12);
+  assert.equal(empty.gridEnd - empty.gridStart, emptyHours.length);
+  const band = workingHoursBand(7.5, 18.5, empty.gridStart, PX);
+  assert.equal(band.left, 0.5 * PX);
+  assert.equal(band.width, 11 * PX);
+});
+
+test("duration <= 0 still lays out at the 8px minimum block width", function () {
+  const zero = jobAt(DAY, 8, 0);
+  const slice = visibleJobSlice(zero.scheduledStart, 0, DAY, TZ);
+  assert.ok(slice);
+  assert.equal(slice.startHour, 8);
+  assert.equal(slice.endHour, 8);
+  const box = jobBlockLayout(slice, 7, PX);
+  assert.equal(box.width, 8);
+  const laid = layoutJobOnBoard(zero, DAY, TZ, 7, PX);
+  assert.ok(laid);
+  assert.equal(laid.width, 8);
+  const neg = visibleJobSlice(jobAt(DAY, 10, -1).scheduledStart, -1, DAY, TZ);
+  assert.ok(neg);
+  assert.equal(jobBlockLayout(neg, 7, PX).width, 8);
+  const blockSrc = readFileSync(join(repoRoot, "app/components/service/dispatch/JobBlock.tsx"), "utf8");
+  assert.match(blockSrc, /Math\.max\(width,\s*8\)/);
+});
+
+test("UnassignedPanel offers start times from the job duration, not a 1h default", function () {
+  const src = readFileSync(join(repoRoot, "app/components/service/dispatch/UnassignedPanel.tsx"), "utf8");
+  assert.match(src, /startTimeOptions\(board\.dayStartHour,\s*board\.dayEndHour,\s*job\.durationHours\)/);
+  assert.doesNotMatch(src, /startTimeOptions\([^)]*,\s*1\s*\)/);
 });

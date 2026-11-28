@@ -8,6 +8,8 @@ import { zonedHourToInstant } from "./dispatch";
 import { reassignLockedMessage, type JobActor } from "./jobsModel";
 import {
   DB_MAX_DURATION_HOURS,
+  DURATION_HOURS_RANGE_ERROR,
+  assertDurationHoursInDbRange,
   assignJob,
   createJob,
   getJobDetail,
@@ -17,6 +19,7 @@ import {
   loadFormOptions,
   loadMyDay,
   setJobStatus,
+  spillInOverlapsDayStart,
   updateJob,
 } from "./jobsStore";
 
@@ -954,22 +957,26 @@ test("PGlite: board jobs query lower-bounds scheduled_start to the day window", 
   await db.close();
 });
 
-test("PGlite: duration 0 at dayStart and duration -1h are off the board with no overlaps", async function () {
-  const { db, sql } = await setup();
-  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
-  const dayStart = zonedHourToInstant("2026-11-27", 0, "America/New_York");
-  await sql(
-    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1001, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 0)",
-    [T1, a.customerId, a.locationId, a.techId, dayStart.toISOString()]
-  );
-  await sql(
-    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1002, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, -1)",
-    [T1, a.customerId, a.locationId, a.techId, dayStart.toISOString()]
-  );
-  const board = await loadBoard(T1, "2026-11-27", sql);
-  assert.equal(board.jobs.length, 0);
-  assert.equal(board.overlaps.length, 0);
-  await db.close();
+test("jobsStore duration guard allows 24 and rejects 0, 24.01, and non-finite values", function () {
+  assert.equal(assertDurationHoursInDbRange(24), 24);
+  assert.equal(assertDurationHoursInDbRange(8), 8);
+  assert.equal(assertDurationHoursInDbRange("24"), 24);
+  const bad = [0, 24.01, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, "", null, undefined];
+  for (let i = 0; i < bad.length; i++) {
+    try {
+      assertDurationHoursInDbRange(bad[i]);
+      assert.fail("expected reject for " + String(bad[i]));
+    } catch (e) {
+      if (e instanceof assert.AssertionError) throw e;
+      assert.equal(clientStatus(e), 400);
+      assert.equal((e as { publicMessage?: string }).publicMessage || (e as Error).message, DURATION_HOURS_RANGE_ERROR);
+    }
+  }
+  const src = readFileSync(join(here, "jobsStore.ts"), "utf8");
+  assert.match(src, /assertDurationHoursInDbRange\(rawBody\.durationHours\)/);
+  assert.match(src, /assertDurationHoursInDbRange\(value\.durationHours\)/);
+  assert.match(src, /assertDurationHoursInDbRange\(patch\.durationHours\)/);
+  assert.match(src, /assertDurationHoursInDbRange\(num\(existing\.duration_hours\)\)/);
 });
 
 test("M16: listJobs customer INNER JOIN ON includes tenant predicate", function () {
@@ -1158,5 +1165,120 @@ test("PGlite: lookback cap excludes a 24h job that ended before D 00:00", async 
   const board = await loadBoard(T1, "2026-11-28", sql);
   assert.equal(board.jobs.length, 0);
   assert.equal(board.spillIns.length, 0);
+  await db.close();
+});
+
+test("PGlite: duration CHECK rejects 0, -1, and 24.01 and allows 24", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const start = zonedHourToInstant("2026-11-27", 8, "America/New_York");
+  const insert = function (n: number, hours: number) {
+    return sql(
+      "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, $2, $3::uuid, $4::uuid, 'scheduled', $5::uuid, $6::timestamptz, $7) RETURNING id",
+      [T1, n, a.customerId, a.locationId, a.techId, start.toISOString(), hours]
+    );
+  };
+  await assert.rejects(insert(1001, 0));
+  await assert.rejects(insert(1002, -1));
+  await assert.rejects(insert(1003, 24.01));
+  const ok = await insert(1004, 24);
+  assert.equal(ok.length, 1);
+  const board = await loadBoard(T1, "2026-11-27", sql);
+  assert.equal(board.jobs.length, 1);
+  assert.equal(board.jobs[0].durationHours, 24);
+  await db.close();
+});
+
+test("PGlite: create and update reject duration 0, 24.01, and NaN; 8 and 24-on-row are ok", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const base = { customerId: a.customerId, locationId: a.locationId, jobType: "Repair" as const };
+
+  async function expectDurationError(promise: Promise<unknown>) {
+    try {
+      await promise;
+      assert.fail("expected duration reject");
+    } catch (e) {
+      assert.equal(clientStatus(e), 400);
+      assert.equal((e as { publicMessage?: string }).publicMessage || (e as Error).message, DURATION_HOURS_RANGE_ERROR);
+    }
+  }
+
+  await expectDurationError(createJob(T1, { ...base, durationHours: 0 }, office, sql));
+  await expectDurationError(createJob(T1, { ...base, durationHours: 24.01 }, office, sql));
+  await expectDurationError(createJob(T1, { ...base, durationHours: Number.NaN }, office, sql));
+
+  const created = await createJob(T1, { ...base, durationHours: 8 }, office, sql);
+  assert.equal(created.job.job.durationHours, 8);
+
+  await expectDurationError(updateJob(T1, created.job.job.id, { durationHours: 0 }, office, sql));
+  await expectDurationError(updateJob(T1, created.job.job.id, { durationHours: 24.01 }, office, sql));
+  await expectDurationError(updateJob(T1, created.job.job.id, { durationHours: Number.NaN }, office, sql));
+  const updated = await updateJob(T1, created.job.job.id, { durationHours: 8 }, office, sql);
+  assert.equal(updated.job.job.durationHours, 8);
+
+  await sql("UPDATE public.service_jobs SET duration_hours = 24 WHERE id = $1::uuid", [created.job.job.id]);
+  const assigned = await assignJob(
+    T1,
+    created.job.job.id,
+    { technicianId: a.techId, date: "2026-11-27", startHour: 9 },
+    office,
+    sql
+  );
+  assert.equal(assigned.job.job.durationHours, 24);
+  await db.close();
+});
+
+test("PGlite: a job starting or ending exactly at D 00:00 is not a spill-in", async function () {
+  const { db, sql } = await setup();
+  const a = await seedTenant(sql, T1, { customer: "Customer 1", tech: "Tech A" });
+  const day = "2026-12-05";
+  const dayStart = zonedHourToInstant(day, 0, "America/New_York");
+  const dayStartMs = dayStart.getTime();
+  const endsAtMidnight = zonedHourToInstant("2026-12-04", 22, "America/New_York");
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1201, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T1, a.customerId, a.locationId, a.techId, dayStart.toISOString()]
+  );
+  await sql(
+    "INSERT INTO public.service_jobs (tenant_id, number, customer_id, location_id, status, technician_id, scheduled_start, duration_hours) VALUES ($1::uuid, 1202, $2::uuid, $3::uuid, 'scheduled', $4::uuid, $5::timestamptz, 2)",
+    [T1, a.customerId, a.locationId, a.techId, endsAtMidnight.toISOString()]
+  );
+
+  assert.equal(spillInOverlapsDayStart(dayStartMs, 2, dayStartMs), false);
+  assert.equal(spillInOverlapsDayStart(endsAtMidnight.getTime(), 2, dayStartMs), false);
+
+  const queries: string[] = [];
+  const wrapped: ServiceSql = async function (q, p) {
+    queries.push(q);
+    return sql(q, p);
+  };
+  const board = await loadBoard(T1, day, wrapped);
+  assert.equal(
+    board.spillIns.filter(function (j) {
+      return j.number === 1201 || j.number === 1202;
+    }).length,
+    0
+  );
+  assert.equal(board.jobs.filter(function (j) { return j.number === 1201; }).length, 1);
+  const spillQuery = queries.filter(function (q) {
+    return (
+      q.indexOf("j.technician_id IS NOT NULL") >= 0 &&
+      q.indexOf("j.scheduled_start < $2::timestamptz") >= 0 &&
+      q.indexOf("NOT (") < 0 &&
+      q.indexOf("interval '24 hours'") >= 0 &&
+      q.indexOf("$3::timestamptz") < 0
+    );
+  })[0];
+  assert.ok(spillQuery, "expected spill-in query");
+  assert.ok(spillQuery.indexOf("j.scheduled_start < $2::timestamptz") >= 0);
+  assert.equal(spillQuery.indexOf("j.scheduled_start <= $2::timestamptz"), -1);
+  assert.ok(spillQuery.indexOf("j.scheduled_start + (j.duration_hours * interval '1 hour') > $2::timestamptz") >= 0);
+  assert.equal(spillQuery.indexOf("j.scheduled_start + (j.duration_hours * interval '1 hour') >= $2::timestamptz"), -1);
+
+  const storeSrc = readFileSync(join(here, "jobsStore.ts"), "utf8");
+  assert.match(storeSrc, /scheduledStartMs < dayStartMs && scheduledStartMs \+ durationHours \* 3600 \* 1000 > dayStartMs/);
+  assert.doesNotMatch(storeSrc, /scheduledStartMs <= dayStartMs/);
+  assert.doesNotMatch(storeSrc, /durationHours \* 3600 \* 1000 >= dayStartMs/);
   await db.close();
 });

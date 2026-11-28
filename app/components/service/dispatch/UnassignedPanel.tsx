@@ -23,7 +23,6 @@ export default function UnassignedPanel({
   onDragStart: (event: DragEvent<HTMLDivElement>, jobId: string, durationHours: number) => void;
   onUnassign: (event: DragEvent<HTMLElement>) => void;
 }) {
-  const times = startTimeOptions(board.dayStartHour, board.dayEndHour, 1);
   const techs: FormTechnicianDto[] = board.technicians.map(function (t) {
     return { id: t.id, name: t.name, initials: t.initials, trade: t.trade, colorHue: t.colorHue };
   });
@@ -54,7 +53,7 @@ export default function UnassignedPanel({
                 key={job.id}
                 job={job}
                 technicians={techs}
-                times={times}
+                times={startTimeOptions(board.dayStartHour, board.dayEndHour, job.durationHours)}
                 timezone={board.timezone}
                 canDrag={canDrag}
                 onOpen={onOpen}

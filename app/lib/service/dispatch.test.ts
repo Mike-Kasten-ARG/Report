@@ -48,6 +48,44 @@ test("startTimeOptions for dur 2 from 7–19", function () {
   assert.equal(opts.length, 21);
 });
 
+test("startTimeOptions only offers starts that finish by the working-day end", function () {
+  const oneHour = startTimeOptions(7, 19, 1);
+  assert.equal(oneHour[0], 7);
+  assert.equal(oneHour[oneHour.length - 1], 18);
+  assert.ok(oneHour.indexOf(18) >= 0);
+
+  const twoHour = startTimeOptions(7, 19, 2);
+  assert.equal(twoHour[twoHour.length - 1], 17);
+  assert.equal(twoHour.indexOf(18), -1);
+  assert.ok(twoHour.every(function (h) {
+    return h + 2 <= 19 + 1e-9;
+  }));
+
+  const eightHour = startTimeOptions(7, 19, 8);
+  assert.equal(eightHour[0], 7);
+  assert.equal(eightHour[eightHour.length - 1], 11);
+  assert.equal(eightHour.indexOf(12), -1);
+  assert.ok(eightHour.every(function (h) {
+    return h + 8 <= 19 + 1e-9;
+  }));
+
+  const oneAndHalf = startTimeOptions(7, 19, 1.5);
+  assert.equal(oneAndHalf[oneAndHalf.length - 1], 17.5);
+  assert.equal(oneAndHalf.indexOf(18), -1);
+  assert.ok(oneAndHalf.indexOf(17.5) >= 0);
+
+  const fractionalDay = startTimeOptions(7.5, 18.5, 1);
+  assert.equal(fractionalDay[0], 7.5);
+  assert.equal(fractionalDay[fractionalDay.length - 1], 17.5);
+  assert.ok(fractionalDay.every(function (h) {
+    return h + 1 <= 18.5 + 1e-9;
+  }));
+
+  const twoOnFractional = startTimeOptions(7.5, 18.5, 2);
+  assert.equal(twoOnFractional[twoOnFractional.length - 1], 16.5);
+  assert.equal(twoOnFractional.indexOf(17), -1);
+});
+
 test("findOverlaps: intersect yes, back-to-back no, other tech no, canceled ignored", function () {
   const a = {
     id: "a",
